@@ -1,0 +1,223 @@
+import Foundation
+
+struct MapRegionProvider: Equatable, Sendable {
+    let id: String
+    let name: String
+    let navRegions: [NavRegion]
+}
+
+struct NavRegionConditionsReport: Equatable, Sendable {
+    let name: String?
+    let description: String?
+    let url: String
+}
+
+struct NavRegionInfo: Equatable, Sendable {
+    let description: String?
+    let demPrecision: String?
+    let conditionsReport: NavRegionConditionsReport?
+}
+
+struct RegionBounds: Equatable, Sendable {
+    let north: Double
+    let east: Double
+    let south: Double
+    let west: Double
+}
+
+struct NavRegion: Equatable, Sendable {
+    let id: String
+    let name: String
+    let bounds: RegionBounds?
+    let available: Bool
+    let subRegions: [NavRegion]
+    let availableStyleIDs: [String]
+    let defaultStyleID: String?
+    let info: NavRegionInfo?
+}
+
+struct RefreshAvailableRegionsResult: Equatable, Sendable {
+    let providers: [MapRegionProvider]
+    let changed: Bool
+}
+
+enum AvailableRegionsRepositoryError: Error, Equatable {
+    case invalidResponse(statusCode: Int)
+    case parseFailed
+}
+
+struct AvailableRegionsRepository {
+    private let store: any AvailableRegionsCacheStoring
+    private let client: SharedAuthenticatedHTTPClient
+    private let endpoints: ServerEndpointBuilder
+    private let now: () -> Int64
+
+    init(
+        store: any AvailableRegionsCacheStoring = AvailableRegionsStore(),
+        client: SharedAuthenticatedHTTPClient,
+        endpoints: ServerEndpointBuilder = ServerEndpointBuilder(),
+        now: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
+    ) {
+        self.store = store
+        self.client = client
+        self.endpoints = endpoints
+        self.now = now
+    }
+
+    func loadCachedRegions() throws -> [MapRegionProvider]? {
+        guard let snapshot = try store.loadSnapshot() else {
+            return nil
+        }
+        return Self.parseProviders(from: Data(snapshot.rawJSON.utf8))
+    }
+
+    func refreshRegions() async throws -> RefreshAvailableRegionsResult {
+        let response = try await client.send(
+            HTTPRequest(url: try endpoints.availableRegionsURL())
+        )
+
+        guard (200..<300).contains(response.statusCode) else {
+            throw AvailableRegionsRepositoryError.invalidResponse(statusCode: response.statusCode)
+        }
+
+        guard let providers = Self.parseProviders(from: response.body), !providers.isEmpty else {
+            throw AvailableRegionsRepositoryError.parseFailed
+        }
+
+        let rawJSON = String(decoding: response.body, as: UTF8.self)
+        let nextHash = NetworkCacheSupport.hashPayload(rawJSON)
+        let currentSnapshot = try store.loadSnapshot()
+        let changed = currentSnapshot?.contentHash != nextHash
+        if changed {
+            try store.saveSnapshot(
+                AvailableRegionsCacheSnapshot(
+                    rawJSON: rawJSON,
+                    contentHash: nextHash,
+                    updatedAtEpochMs: now()
+                )
+            )
+        }
+
+        return RefreshAvailableRegionsResult(providers: providers, changed: changed)
+    }
+
+    static func parseProviders(from data: Data) -> [MapRegionProvider]? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+
+        var providers: [MapRegionProvider] = []
+        for (providerID, value) in json {
+            guard let providerJSON = value as? [String: Any] else { continue }
+            let providerName = (providerJSON["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            var navRegions: [NavRegion] = []
+            for item in ((providerJSON["nav_regions"] as? [Any]) ?? []) {
+                guard let regionJSON = item as? [String: Any] else { continue }
+                if let region = parseNavRegion(regionJSON) {
+                    navRegions.append(region)
+                }
+            }
+            providers.append(MapRegionProvider(
+                id: providerID,
+                name: (providerName?.isEmpty == false ? providerName! : providerID),
+                navRegions: navRegions
+            ))
+        }
+
+        return providers.isEmpty ? nil : providers
+    }
+
+    private static func parseNavRegion(_ json: [String: Any]) -> NavRegion? {
+        let id = ((json["tile_id"] as? String) ?? "")
+        let name = ((json["name"] as? String) ?? "")
+        guard !name.isEmpty else { return nil }
+
+        let available = (json["available"] as? Bool) ?? true
+        var subRegions: [NavRegion] = []
+        for item in ((json["subRegions"] as? [Any]) ?? []) {
+            guard let regionJSON = item as? [String: Any] else { continue }
+            if let region = parseNavRegion(regionJSON) {
+                subRegions.append(region)
+            }
+        }
+        let bounds = parseBounds(json["bounds"] as? [String: Any])
+        if bounds == nil && subRegions.isEmpty && available {
+            return nil
+        }
+
+        var availableStyleIDs: [String] = []
+        for item in ((json["available_styles"] as? [Any]) ?? []) {
+            guard let styleID = item as? String else { continue }
+            let trimmed = styleID.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                availableStyleIDs.append(trimmed)
+            }
+        }
+        let defaultStyleID = ((json["default_style"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let info = parseInfo(json["info"] as? [String: Any])
+
+        return NavRegion(
+            id: id,
+            name: name,
+            bounds: bounds,
+            available: available,
+            subRegions: subRegions,
+            availableStyleIDs: availableStyleIDs,
+            defaultStyleID: defaultStyleID.isEmpty ? nil : defaultStyleID,
+            info: info
+        )
+    }
+
+    private static func parseBounds(_ json: [String: Any]?) -> RegionBounds? {
+        guard let json else { return nil }
+        return RegionBounds(
+            north: json["north"] as? Double ?? 0,
+            east: json["east"] as? Double ?? 0,
+            south: json["south"] as? Double ?? 0,
+            west: json["west"] as? Double ?? 0
+        )
+    }
+
+    private static func parseInfo(_ json: [String: Any]?) -> NavRegionInfo? {
+        guard let json else { return nil }
+        let description = ((json["description"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let demPrecision = ((json["dem_precision"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let conditionsReport = parseConditionsReport(json["conditions_report"] as? [String: Any])
+        if description.isEmpty && demPrecision.isEmpty && conditionsReport == nil {
+            return nil
+        }
+        return NavRegionInfo(
+            description: description.isEmpty ? nil : description,
+            demPrecision: demPrecision.isEmpty ? nil : demPrecision,
+            conditionsReport: conditionsReport
+        )
+    }
+
+    private static func parseConditionsReport(_ json: [String: Any]?) -> NavRegionConditionsReport? {
+        guard let json,
+              let rawURL = json["url"] as? String,
+              let url = validatedExternalHTTPURL(rawURL) else {
+            return nil
+        }
+        let name = ((json["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let description = ((json["description"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return NavRegionConditionsReport(
+            name: name.isEmpty ? nil : name,
+            description: description.isEmpty ? nil : description,
+            url: url
+        )
+    }
+
+    private static func validatedExternalHTTPURL(_ rawURL: String) -> String? {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https"),
+              let host = components.host,
+              !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        return trimmed
+    }
+}

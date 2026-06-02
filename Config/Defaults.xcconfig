@@ -1,0 +1,4 @@
+SERVER_URL = https:/$()/example.com
+GOOGLE_IOS_CLIENT_ID = example-ios-client-id.apps.googleusercontent.com
+GOOGLE_SERVER_CLIENT_ID = example-web-client-id.apps.googleusercontent.com
+GOOGLE_REVERSED_IOS_CLIENT_ID = com.googleusercontent.apps.example-ios-client-id

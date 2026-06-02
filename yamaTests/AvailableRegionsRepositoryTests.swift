@@ -1,0 +1,229 @@
+import Foundation
+import Testing
+@testable import yama
+
+@MainActor
+struct AvailableRegionsRepositoryTests {
+
+    @Test func loadCachedRegionsParsesStoredSnapshot() throws {
+        let payload = """
+        {
+          "provider-a": {
+            "name": "Provider A",
+            "nav_regions": [
+              {
+                "tile_id": "region-1",
+                "name": "Region 1",
+                "available": false
+              }
+            ]
+          }
+        }
+        """
+        let store = StubAvailableRegionsCacheStore(snapshot: AvailableRegionsCacheSnapshot(
+            rawJSON: payload,
+            contentHash: "hash-1",
+            updatedAtEpochMs: 100
+        ))
+        let repository = AvailableRegionsRepository(
+            store: store,
+            client: SharedAuthenticatedHTTPClient(
+                transport: StubAvailableRegionsHTTPTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data())),
+                tokenStore: SecureTokenStore(keychain: SharedInMemoryKeychainStore()),
+                unauthorizedNotifier: UnauthorizedNotifier(),
+                connectionMonitor: nil
+            )
+        )
+
+        let providers = try #require(try repository.loadCachedRegions())
+
+        #expect(providers.count == 1)
+        #expect(providers[0].id == "provider-a")
+    }
+
+    @Test func refreshRegionsFetchesExpectedEndpointAndParsesProviders() async throws {
+        let payload = """
+        {
+          "provider-a": {
+            "name": "Provider A",
+            "nav_regions": [
+              {
+                "tile_id": "region-1",
+                "name": "Region 1",
+                "bounds": { "north": 1, "east": 2, "south": 3, "west": 4 },
+                "available_styles": ["satellite", "", "terrain"],
+                "default_style": " terrain ",
+                "info": {
+                  "description": "Desc",
+                  "dem_precision": "10m",
+                  "conditions_report": {
+                    "name": "Report",
+                    "description": "Weather",
+                    "url": "https://example.com/report"
+                  }
+                }
+              }
+            ]
+          },
+          "provider-b": {
+            "name": "   ",
+            "nav_regions": []
+          },
+          "skip-me": 1
+        }
+        """
+        let transport = StubAvailableRegionsHTTPTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data(payload.utf8)))
+        let store = StubAvailableRegionsCacheStore(snapshot: nil)
+        let repository = makeRepository(transport: transport, store: store, now: { 1234 })
+
+        let result = try await repository.refreshRegions()
+        let providers = result.providers
+
+        #expect(result.changed)
+        #expect(transport.requests.count == 1)
+        #expect(transport.requests[0].url.absoluteString == "https://example.com/v0/available_regions")
+        #expect(store.savedSnapshots.count == 1)
+        #expect(store.savedSnapshots[0].updatedAtEpochMs == 1234)
+        #expect(providers.count == 2)
+        let providerA = providers.first { $0.id == "provider-a" }!
+        #expect(providerA.name == "Provider A")
+        #expect(providerA.navRegions.count == 1)
+        let region = providerA.navRegions[0]
+        #expect(region.id == "region-1")
+        #expect(region.name == "Region 1")
+        #expect(region.availableStyleIDs == ["satellite", "terrain"])
+        #expect(region.defaultStyleID == "terrain")
+        #expect(region.info?.conditionsReport?.url == "https://example.com/report")
+        let providerB = providers.first { $0.id == "provider-b" }!
+        #expect(providerB.name == "provider-b")
+    }
+
+    @Test func refreshRegionsSkipsWriteWhenPayloadHashIsUnchanged() async throws {
+        let payload = """
+        {
+          "provider-a": {
+            "name": "Provider A",
+            "nav_regions": []
+          }
+        }
+        """
+        let transport = StubAvailableRegionsHTTPTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data(payload.utf8)))
+        let store = StubAvailableRegionsCacheStore(snapshot: AvailableRegionsCacheSnapshot(
+            rawJSON: payload,
+            contentHash: BaseMapStylesStore.hashPayload(payload),
+            updatedAtEpochMs: 100
+        ))
+        let repository = makeRepository(transport: transport, store: store)
+
+        let result = try await repository.refreshRegions()
+
+        #expect(!result.changed)
+        #expect(store.savedSnapshots.isEmpty)
+    }
+
+    @Test func refreshRegionsFailsOnInvalidPayload() async {
+        let payload = """
+        {
+          "provider-a": 1
+        }
+        """
+        let repository = makeRepository(
+            transport: StubAvailableRegionsHTTPTransport(
+                response: HTTPResponse(statusCode: 200, headers: [:], body: Data(payload.utf8))
+            ),
+            store: StubAvailableRegionsCacheStore(snapshot: nil)
+        )
+
+        await #expect(throws: AvailableRegionsRepositoryError.parseFailed) {
+            _ = try await repository.refreshRegions()
+        }
+    }
+
+    @Test func refreshRegionsDropsInvalidConditionsReportURLAndAllowsUnavailableLeafWithoutBounds() async throws {
+        let payload = """
+        {
+          "provider-a": {
+            "name": "Provider A",
+            "nav_regions": [
+              {
+                "tile_id": "region-1",
+                "name": "Region 1",
+                "available": false,
+                "info": {
+                  "conditions_report": {
+                    "url": "file:///bad"
+                  }
+                }
+              }
+            ]
+          }
+        }
+        """
+        let repository = makeRepository(
+            transport: StubAvailableRegionsHTTPTransport(
+                response: HTTPResponse(statusCode: 200, headers: [:], body: Data(payload.utf8))
+            ),
+            store: StubAvailableRegionsCacheStore(snapshot: nil)
+        )
+
+        let result = try await repository.refreshRegions()
+        let providers = result.providers
+
+        #expect(providers[0].navRegions[0].bounds == nil)
+        #expect(providers[0].navRegions[0].info == nil)
+    }
+
+    private func makeRepository(
+        transport: StubAvailableRegionsHTTPTransport,
+        store: StubAvailableRegionsCacheStore,
+        now: @escaping () -> Int64 = { 0 }
+    ) -> AvailableRegionsRepository {
+        AvailableRegionsRepository(
+            store: store,
+            client: SharedAuthenticatedHTTPClient(
+                transport: transport,
+                tokenStore: SecureTokenStore(keychain: SharedInMemoryKeychainStore()),
+                unauthorizedNotifier: UnauthorizedNotifier(),
+                connectionMonitor: nil
+            ),
+            endpoints: ServerEndpointBuilder(
+                environmentProvider: RuntimeServerEnvironment(
+                    configProvider: StubServerBaseURLProvider(serverURL: "https://example.com"),
+                    allowsRuntimeOverride: true
+                )
+            ),
+            now: now
+        )
+    }
+}
+
+private final class StubAvailableRegionsHTTPTransport: HTTPTransporting {
+    let response: HTTPResponse
+    private(set) var requests: [HTTPRequest] = []
+
+    init(response: HTTPResponse) {
+        self.response = response
+    }
+
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        requests.append(request)
+        return response
+    }
+}
+
+private final class StubAvailableRegionsCacheStore: AvailableRegionsCacheStoring {
+    let snapshot: AvailableRegionsCacheSnapshot?
+    private(set) var savedSnapshots: [AvailableRegionsCacheSnapshot] = []
+
+    init(snapshot: AvailableRegionsCacheSnapshot?) {
+        self.snapshot = snapshot
+    }
+
+    func loadSnapshot() throws -> AvailableRegionsCacheSnapshot? {
+        snapshot
+    }
+
+    func saveSnapshot(_ snapshot: AvailableRegionsCacheSnapshot) throws {
+        savedSnapshots.append(snapshot)
+    }
+}

@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		A10000052FC91DAE009B15DA /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = A10000062FC91DAE009B15DA /* GoogleSignIn */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		9A7CB2D62FC91DB0009B15DA /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -27,6 +31,9 @@
 		9A7CB2C82FC91DAE009B15DA /* yama.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = yama.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9A7CB2D52FC91DB0009B15DA /* yamaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = yamaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9A7CB2DF2FC91DB0009B15DA /* yamaUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = yamaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000012FC91DAE009B15DA /* AppConfig.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = AppConfig.xcconfig; sourceTree = "<group>"; };
+		A10000022FC91DAE009B15DA /* Defaults.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Defaults.xcconfig; sourceTree = "<group>"; };
+		A10000032FC91DAE009B15DA /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig.example; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -65,6 +72,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000052FC91DAE009B15DA /* GoogleSignIn in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -88,6 +96,7 @@
 		9A7CB2BF2FC91DAE009B15DA = {
 			isa = PBXGroup;
 			children = (
+				A10000042FC91DAE009B15DA /* Config */,
 				9A7CB2CA2FC91DAE009B15DA /* yama */,
 				9A7CB2D82FC91DB0009B15DA /* yamaTests */,
 				9A7CB2E22FC91DB0009B15DA /* yamaUITests */,
@@ -103,6 +112,16 @@
 				9A7CB2DF2FC91DB0009B15DA /* yamaUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		A10000042FC91DAE009B15DA /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				A10000012FC91DAE009B15DA /* AppConfig.xcconfig */,
+				A10000022FC91DAE009B15DA /* Defaults.xcconfig */,
+				A10000032FC91DAE009B15DA /* Local.xcconfig.example */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -125,6 +144,7 @@
 			);
 			name = yama;
 			packageProductDependencies = (
+				A10000062FC91DAE009B15DA /* GoogleSignIn */,
 			);
 			productName = yama;
 			productReference = 9A7CB2C82FC91DAE009B15DA /* yama.app */;
@@ -208,6 +228,9 @@
 			);
 			mainGroup = 9A7CB2BF2FC91DAE009B15DA;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				9AB7454D2FCEB55E00A2A68C /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 9A7CB2C92FC91DAE009B15DA /* Products */;
 			projectDirPath = "";
@@ -403,6 +426,7 @@
 		};
 		9A7CB2EA2FC91DB0009B15DA /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000012FC91DAE009B15DA /* AppConfig.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -439,6 +463,7 @@
 		};
 		9A7CB2EB2FC91DB0009B15DA /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000012FC91DAE009B15DA /* AppConfig.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -593,6 +618,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		9AB7454D2FCEB55E00A2A68C /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/google/GoogleSignIn-iOS";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 9.1.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A10000062FC91DAE009B15DA /* GoogleSignIn */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 9AB7454D2FCEB55E00A2A68C /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
+			productName = GoogleSignIn;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 9A7CB2C02FC91DAE009B15DA /* Project object */;
 }

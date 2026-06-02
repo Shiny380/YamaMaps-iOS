@@ -1,0 +1,38 @@
+import Testing
+@testable import yama
+
+struct AuthStateTests {
+
+    @Test func snapshotsMatchStableStates() {
+        #expect(AuthState.signedOut.snapshot == .signedOut)
+        #expect(AuthState.signingIn(method: .google).snapshot == .signingIn)
+        #expect(AuthState.signedIn.snapshot == .signedIn)
+        #expect(AuthState.loggingOut.snapshot == .loggingOut)
+    }
+
+    @Test func errorKeepsPreviousStateSnapshot() {
+        let state = AuthState.failed(
+            message: "Google sign-in canceled",
+            previousState: .signingIn
+        )
+
+        #expect(state.snapshot == .signingIn)
+        #expect(state.errorMessage == "Google sign-in canceled")
+    }
+
+    @Test func busyFlagOnlyCoversInFlightStates() {
+        #expect(AuthState.signedOut.isBusy == false)
+        #expect(AuthState.signingIn(method: .emailOtp).isBusy)
+        #expect(AuthState.signedIn.isBusy == false)
+        #expect(AuthState.loggingOut.isBusy)
+        #expect(AuthState.failed(message: "No session").isBusy == false)
+    }
+
+    @Test func authenticatedFlagOnlyCoversSignedInState() {
+        #expect(AuthState.signedOut.isAuthenticated == false)
+        #expect(AuthState.signingIn(method: nil).isAuthenticated == false)
+        #expect(AuthState.signedIn.isAuthenticated)
+        #expect(AuthState.loggingOut.isAuthenticated == false)
+        #expect(AuthState.failed(message: "Session expired", previousState: .signedIn).isAuthenticated == false)
+    }
+}

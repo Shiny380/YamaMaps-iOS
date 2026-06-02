@@ -5,15 +5,12 @@
 
 import SwiftUI
 
+@MainActor
 struct ContentView: View {
+    @State private var sessionController = AuthSessionController()
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
-        }
-        .padding()
+        AppAuthGateView(sessionController: sessionController)
     }
 }
 
