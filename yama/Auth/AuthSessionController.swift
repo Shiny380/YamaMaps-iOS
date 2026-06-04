@@ -5,7 +5,7 @@ import Observation
 @Observable
 final class AuthSessionController {
     private var cachedUserStore: CachedUserStore
-    private let unauthorizedNotifier: UnauthorizedNotifier
+    let unauthorizedNotifier: UnauthorizedNotifier
     private var unauthorizedListenerID: UUID?
 
     private(set) var currentUser: User?
@@ -23,11 +23,15 @@ final class AuthSessionController {
         restoreCachedUser()
     }
 
-    convenience init(cachedUserStore: CachedUserStore = CachedUserStore()) {
+    convenience init(cachedUserStore: CachedUserStore) {
         self.init(
             cachedUserStore: cachedUserStore,
             unauthorizedNotifier: UnauthorizedNotifier()
         )
+    }
+
+    convenience init() {
+        self.init(cachedUserStore: CachedUserStore())
     }
 
 

@@ -1,0 +1,64 @@
+import Foundation
+
+func resolveLoadedStyleID(
+    loadedStyleURI: String,
+    activeMode: MapSceneMode,
+    selectedStyleID: String?
+) -> String? {
+    let styleIDFromLoadedURI = styleIDFromLoadedStyleURI(loadedStyleURI)
+    switch activeMode {
+    case .online:
+        return styleIDFromLoadedURI ?? selectedStyleID
+    case .offline:
+        return selectedStyleID ?? styleIDFromLoadedURI
+    }
+}
+
+func applyStyleLoadedCallback(
+    currentBucket: StyleStateBucket,
+    loadedStyleURI: String?,
+    loadedStyleJSON: String?,
+    resolvedStyleID: String?,
+    layerOverrides: [String: LayerGroupOverride]? = nil
+) -> StyleStateBucket? {
+    guard let loadedStyleURI = loadedStyleURI?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !loadedStyleURI.isEmpty,
+          loadedStyleURI == currentBucket.requestedStyleURI else {
+        return nil
+    }
+
+    let parsedRuntime: (tileSources: [String: TileSource], layerGroups: [String: LayerGroup])?
+    if loadedStyleURI == defaultMapStyleURI {
+        parsedRuntime = nil
+    } else {
+        parsedRuntime = loadedStyleJSON.flatMap { try? parseStyleRuntime(styleJSON: $0) }
+    }
+    let rawLayerGroups = parsedRuntime?.layerGroups ?? [:]
+    let overriddenLayerGroups = mergeLayerGroupOverrides(
+        parsedLayerGroups: rawLayerGroups,
+        overrides: layerOverrides ?? [:]
+    )
+
+    return currentBucket.withLoadedStyle(
+        styleURI: loadedStyleURI,
+        styleJSON: loadedStyleJSON,
+        styleID: resolvedStyleID,
+        parsedTileSettings: parsedRuntime?.tileSources ?? [:],
+        parsedLayerGroups: overriddenLayerGroups
+    )
+}
+
+private func styleIDFromLoadedStyleURI(_ styleURI: String) -> String? {
+    guard let range = styleURI.range(of: "/styles/"),
+          let endRange = styleURI.range(of: "/style.json", range: range.upperBound..<styleURI.endIndex),
+          range.upperBound < endRange.lowerBound else {
+        return nil
+    }
+    return String(styleURI[range.upperBound..<endRange.lowerBound]).nilIfEmpty
+}
+
+private extension String {
+    var nilIfEmpty: String? {
+        isEmpty ? nil : self
+    }
+}

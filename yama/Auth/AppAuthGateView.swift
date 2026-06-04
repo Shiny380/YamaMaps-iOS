@@ -14,28 +14,15 @@ struct AppAuthGateView: View {
         Group {
             if let user = sessionController.currentUser,
                sessionController.authState.isAuthenticated {
-                SignedInPlaceholderView(user: user)
+                AppShellView(
+                    user: user,
+                    unauthorizedNotifier: sessionController.unauthorizedNotifier
+                )
+                .id(user.id)
             } else {
                 LoginView(controller: loginController)
             }
         }
-    }
-}
-
-private struct SignedInPlaceholderView: View {
-    let user: User
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "person.crop.circle.badge.checkmark")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Signed in")
-            Text(user.email ?? user.id)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        .padding()
     }
 }
 

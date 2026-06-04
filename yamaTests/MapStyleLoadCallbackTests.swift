@@ -1,0 +1,341 @@
+import Testing
+@testable import yama
+
+@MainActor
+struct MapStyleLoadCallbackTests {
+    @Test func loadedStyleIDResolutionUsesLoadedURIForOnlineMode() {
+        #expect(
+            resolveLoadedStyleID(
+                loadedStyleURI: "https://example.com/v0/tiles/styles/satellite/style.json",
+                activeMode: .online,
+                selectedStyleID: "terrain"
+            ) == "satellite"
+        )
+    }
+
+    @Test func loadedStyleIDResolutionPrefersSelectedStyleForOfflineMode() {
+        #expect(
+            resolveLoadedStyleID(
+                loadedStyleURI: "https://example.com/v0/tiles/styles/satellite/style.json",
+                activeMode: .offline,
+                selectedStyleID: "terrain"
+            ) == "terrain"
+        )
+        #expect(
+            resolveLoadedStyleID(
+                loadedStyleURI: "https://example.com/v0/tiles/styles/satellite/style.json",
+                activeMode: .offline,
+                selectedStyleID: nil
+            ) == "satellite"
+        )
+    }
+
+    @Test func staleLoadedStyleCallbackIsIgnoredWhenURIsDoNotMatch() {
+        let bucket = StyleStateBucket(
+            selectedStyleID: "terrain",
+            requestedStyleURI: "https://example.com/terrain.json"
+        )
+
+        let updated = applyStyleLoadedCallback(
+            currentBucket: bucket,
+            loadedStyleURI: "https://example.com/satellite.json",
+            loadedStyleJSON: "{\"version\":8}",
+            resolvedStyleID: "satellite"
+        )
+
+        #expect(updated == nil)
+    }
+
+    @Test func missingLoadedStyleURIIsIgnoredAsStale() {
+        let bucket = StyleStateBucket(
+            selectedStyleID: "terrain",
+            requestedStyleURI: "https://example.com/terrain.json"
+        )
+
+        let updated = applyStyleLoadedCallback(
+            currentBucket: bucket,
+            loadedStyleURI: nil,
+            loadedStyleJSON: "{\"version\":8}",
+            resolvedStyleID: "terrain"
+        )
+
+        #expect(updated == nil)
+    }
+
+    @Test func matchingLoadedStyleCallbackUpdatesLoadedFieldsAndMergesOverrides() {
+        let bucket = StyleStateBucket(
+            selectedStyleID: "terrain",
+            requestedStyleURI: "https://example.com/terrain.json"
+        )
+        let styleJSON = #"""
+        {
+          "sources": {
+            "raster-source": { "type": "raster" }
+          },
+          "layer-groups": {
+            "imagery": {
+              "label": "Imagery",
+              "layers": ["imagery-layer"]
+            }
+          },
+          "layers": [
+            {
+              "id": "imagery-layer",
+              "source": "raster-source"
+            }
+          ]
+        }
+        """#
+        let overrides: [String: LayerGroupOverride] = [
+            "imagery": LayerGroupOverride(visible: false, opacity: 0.25)
+        ]
+
+        let updated = applyStyleLoadedCallback(
+            currentBucket: bucket,
+            loadedStyleURI: "https://example.com/terrain.json",
+            loadedStyleJSON: styleJSON,
+            resolvedStyleID: "terrain",
+            layerOverrides: overrides
+        )
+
+        #expect(updated?.selectedStyleID == "terrain")
+        #expect(updated?.requestedStyleURI == "https://example.com/terrain.json")
+        #expect(updated?.loadedStyleURI == "https://example.com/terrain.json")
+        #expect(updated?.loadedStyleJSON == styleJSON)
+        #expect(updated?.tileSettings == [
+            "raster-source": TileSource(
+                id: "raster-source",
+                label: "Raster Source",
+                type: "raster",
+                isRaster: true,
+                layers: [StyleLayer(id: "imagery-layer")],
+                legend: nil,
+                provider: nil
+            )
+        ])
+        #expect(updated?.layerGroups["imagery"]?.visible == false)
+        #expect(updated?.layerGroups["imagery"]?.opacity == 0.25)
+        #expect(updated?.layerGroups["imagery"]?.isRaster == true)
+    }
+
+    @Test func matchingCallbackUsesParsedDefaultsWhenOverridesAreNil() {
+        let bucket = StyleStateBucket(
+            selectedStyleID: "terrain",
+            requestedStyleURI: "https://example.com/terrain.json"
+        )
+        let styleJSON = #"""
+        {
+          "sources": {
+            "raster-source": { "type": "raster" }
+          },
+          "layer-groups": {
+            "imagery": {
+              "label": "Imagery",
+              "layers": ["imagery-layer"]
+            }
+          },
+          "layers": [
+            {
+              "id": "imagery-layer",
+              "source": "raster-source"
+            }
+          ]
+        }
+        """#
+
+        let updated = applyStyleLoadedCallback(
+            currentBucket: bucket,
+            loadedStyleURI: "https://example.com/terrain.json",
+            loadedStyleJSON: styleJSON,
+            resolvedStyleID: "terrain",
+            layerOverrides: nil
+        )
+
+        // Defaults from style JSON: visible=true, opacity=0.6
+        #expect(updated?.layerGroups["imagery"]?.visible == true)
+        #expect(updated?.layerGroups["imagery"]?.opacity == 0.6)
+    }
+
+    @Test func matchingCallbackMergesOverrideVisibleOnlyWithoutChangingOpacity() {
+        let bucket = StyleStateBucket(
+            selectedStyleID: "terrain",
+            requestedStyleURI: "https://example.com/terrain.json"
+        )
+        let styleJSON = #"""
+        {
+          "sources": {
+            "raster-source": { "type": "raster" }
+          },
+          "layer-groups": {
+            "imagery": {
+              "label": "Imagery",
+              "layers": ["imagery-layer"]
+            }
+          },
+          "layers": [
+            {
+              "id": "imagery-layer",
+              "source": "raster-source"
+            }
+          ]
+        }
+        """#
+        let overrides: [String: LayerGroupOverride] = [
+            "imagery": LayerGroupOverride(visible: false, opacity: nil)
+        ]
+
+        let updated = applyStyleLoadedCallback(
+            currentBucket: bucket,
+            loadedStyleURI: "https://example.com/terrain.json",
+            loadedStyleJSON: styleJSON,
+            resolvedStyleID: "terrain",
+            layerOverrides: overrides
+        )
+
+        #expect(updated?.layerGroups["imagery"]?.visible == false)
+        // Opacity should stay at the parsed default (0.6) since override didn't set it
+        #expect(updated?.layerGroups["imagery"]?.opacity == 0.6)
+    }
+
+    @Test func matchingCallbackPreservesGroupFieldsNotInOverride() {
+        let bucket = StyleStateBucket(
+            selectedStyleID: "terrain",
+            requestedStyleURI: "https://example.com/terrain.json"
+        )
+        let styleJSON = #"""
+        {
+          "sources": {
+            "raster-source": { "type": "raster" }
+          },
+          "layer-groups": {
+            "imagery": {
+              "label": "Imagery",
+              "layers": ["imagery-layer"]
+            }
+          },
+          "layers": [
+            {
+              "id": "imagery-layer",
+              "source": "raster-source"
+            }
+          ]
+        }
+        """#
+        let overrides: [String: LayerGroupOverride] = [
+            "imagery": LayerGroupOverride(visible: nil, opacity: 0.8)
+        ]
+
+        let updated = applyStyleLoadedCallback(
+            currentBucket: bucket,
+            loadedStyleURI: "https://example.com/terrain.json",
+            loadedStyleJSON: styleJSON,
+            resolvedStyleID: "terrain",
+            layerOverrides: overrides
+        )
+
+        // Visible stays as parsed (true), only opacity changed
+        #expect(updated?.layerGroups["imagery"]?.visible == true)
+        #expect(updated?.layerGroups["imagery"]?.opacity == 0.8)
+        #expect(updated?.layerGroups["imagery"]?.label == "Imagery")
+        #expect(updated?.layerGroups["imagery"]?.isRaster == true)
+    }
+
+    @Test func matchingCallbackIgnoresOverrideForNonexistentGroupID() {
+        let bucket = StyleStateBucket(
+            selectedStyleID: "terrain",
+            requestedStyleURI: "https://example.com/terrain.json"
+        )
+        let styleJSON = #"""
+        {
+          "sources": {
+            "raster-source": { "type": "raster" }
+          },
+          "layer-groups": {
+            "imagery": {
+              "label": "Imagery",
+              "layers": ["imagery-layer"]
+            }
+          },
+          "layers": [
+            {
+              "id": "imagery-layer",
+              "source": "raster-source"
+            }
+          ]
+        }
+        """#
+        let overrides: [String: LayerGroupOverride] = [
+            "nonexistent": LayerGroupOverride(visible: false, opacity: 0.1)
+        ]
+
+        let updated = applyStyleLoadedCallback(
+            currentBucket: bucket,
+            loadedStyleURI: "https://example.com/terrain.json",
+            loadedStyleJSON: styleJSON,
+            resolvedStyleID: "terrain",
+            layerOverrides: overrides
+        )
+
+        // Imagery group should not be affected by the override for a different group
+        #expect(updated?.layerGroups["imagery"]?.visible == true)
+        #expect(updated?.layerGroups["imagery"]?.opacity == 0.6)
+    }
+
+    @Test func defaultStyleCallbackSkipsCustomRuntimeParsing() {
+        let bucket = StyleStateBucket(
+            selectedStyleID: nil,
+            requestedStyleURI: defaultMapStyleURI
+        )
+        let styleJSON = #"""
+        {
+          "sources": {
+            "raster-source": { "type": "raster" }
+          },
+          "layer-groups": {
+            "imagery": {
+              "label": "Imagery",
+              "layers": ["imagery-layer"]
+            }
+          },
+          "layers": [
+            {
+              "id": "imagery-layer",
+              "source": "raster-source"
+            }
+          ]
+        }
+        """#
+
+        let updated = applyStyleLoadedCallback(
+            currentBucket: bucket,
+            loadedStyleURI: defaultMapStyleURI,
+            loadedStyleJSON: styleJSON,
+            resolvedStyleID: nil
+        )
+
+        #expect(updated?.loadedStyleURI == defaultMapStyleURI)
+        #expect(updated?.loadedStyleJSON == styleJSON)
+        #expect(updated?.tileSettings.isEmpty == true)
+        #expect(updated?.layerGroups.isEmpty == true)
+    }
+
+    @Test func staleCallbackStillReturnsNilEvenWhenOverridesAreProvided() {
+        let bucket = StyleStateBucket(
+            selectedStyleID: "terrain",
+            requestedStyleURI: "https://example.com/terrain.json"
+        )
+        let overrides: [String: LayerGroupOverride] = [
+            "imagery": LayerGroupOverride(visible: false, opacity: 0.25)
+        ]
+
+        let updated = applyStyleLoadedCallback(
+            currentBucket: bucket,
+            loadedStyleURI: "https://example.com/satellite.json",
+            loadedStyleJSON: "{\"version\":8}",
+            resolvedStyleID: "satellite",
+            layerOverrides: overrides
+        )
+
+        #expect(updated == nil)
+    }
+}

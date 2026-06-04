@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import yama
 
+@MainActor
 struct BaseMapStylesStoreTests {
 
     @Test func hashPayloadIsStableForIdenticalPayloads() {
@@ -27,6 +28,25 @@ struct BaseMapStylesStoreTests {
         #expect(snapshot.rawJSON == "[{\"id\":\"satellite\",\"name\":\"Satellite\"}]")
         #expect(snapshot.contentHash == BaseMapStylesStore.hashPayload(snapshot.rawJSON))
         #expect(snapshot.updatedAtEpochMs == 0)
+    }
+
+    @Test func parseStylesBuildsBaseStyleModels() {
+        let styles = BaseMapStylesStore.parseStyles(
+            rawJSON: #"[{"id":"satellite","name":"Satellite"},{"id":"terrain","name":"Terrain"}]"#
+        )
+
+        #expect(styles == [
+            MapStyle(id: "satellite", label: "Satellite"),
+            MapStyle(id: "terrain", label: "Terrain")
+        ])
+    }
+
+    @Test func parseStylesRejectsEntriesMissingRequiredFields() {
+        let styles = BaseMapStylesStore.parseStyles(
+            rawJSON: #"[{"id":"satellite"}]"#
+        )
+
+        #expect(styles == nil)
     }
 }
 

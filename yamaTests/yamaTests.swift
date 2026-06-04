@@ -6,6 +6,7 @@
 import Testing
 @testable import yama
 
+@MainActor
 struct yamaTests {
 
     @Test func example() async throws {

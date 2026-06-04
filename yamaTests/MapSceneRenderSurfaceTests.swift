@@ -1,0 +1,116 @@
+import Testing
+@testable import yama
+
+@MainActor
+struct MapSceneRenderSurfaceTests {
+    @Test func offlineSurfaceUsesResolvedOfflineStyleURL() throws {
+        let target = try #require(
+            SelectedOfflineMapTarget(
+                offlineRegionID: "pack-1",
+                sourceRegionID: "region-1",
+                styleURI: "https://example.com/styles/offline.json"
+            )
+        )
+        let offlineEffect = try #require(
+            resolveOfflineRegionOpenEffect(
+                offlineTarget: target,
+                previousMapOpenKey: nil,
+                savedCamera: nil
+            )
+        )
+        let input = MapSceneInput(
+            selectedTarget: .offline(target),
+            regionNavigationNonce: 1,
+            baseMapStyles: [],
+            hasServerConnectionIssue: false,
+            onlineRegionOpenEffect: nil,
+            offlineRegionOpenEffect: offlineEffect,
+            routeDisplay: MapRouteDisplayState(),
+            pendingLibraryOpenRequest: nil,
+            pendingExternalOpenRequest: nil,
+            resolvedOpenAction: nil,
+            initialCamera: SavedMapCamera(latitude: -36, longitude: 148, zoom: 9, bearing: 0, pitch: 0)
+        )
+
+        let state = MapSceneRenderSurfaceState(input: input)
+
+        #expect(state.mode == .offline)
+        #expect(state.styleURLString == "https://example.com/styles/offline.json")
+        #expect(state.offlineRegionDefinition == nil)
+        #expect(state.initialCamera == SavedMapCamera(latitude: -36, longitude: 148, zoom: 9, bearing: 0, pitch: 0))
+    }
+
+    @Test func onlineSurfaceUsesResolvedOnlineStyleURLWhenAvailable() throws {
+        let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
+        let effect = OnlineRegionOpenEffectState(
+            mapOpenKey: try #require(MapOpenKey(onlineRegionID: "region-1")),
+            activeRegionID: "region-1",
+            activeRegionName: "Region One",
+            setsMapConnected: true,
+            styleSelection: ResolvedStyleSelection(
+                styleID: "terrain",
+                styleURI: "https://example.com/v0/tiles/styles/terrain/style.json"
+            ),
+            cameraAction: .none
+        )
+        let input = MapSceneInput(
+            selectedTarget: .online(target),
+            regionNavigationNonce: 2,
+            baseMapStyles: [],
+            hasServerConnectionIssue: false,
+            onlineRegionOpenEffect: effect,
+            offlineRegionOpenEffect: nil,
+            routeDisplay: MapRouteDisplayState(),
+            pendingLibraryOpenRequest: nil,
+            pendingExternalOpenRequest: nil,
+            resolvedOpenAction: nil,
+            initialCamera: SavedMapCamera(latitude: -35, longitude: 149, zoom: 7, bearing: 0, pitch: 0)
+        )
+
+        let state = MapSceneRenderSurfaceState(input: input)
+
+        #expect(state.mode == .online)
+        #expect(state.styleURLString == "https://example.com/v0/tiles/styles/terrain/style.json")
+        #expect(state.offlineRegionDefinition == nil)
+        #expect(state.initialCamera == SavedMapCamera(latitude: -35, longitude: 149, zoom: 7, bearing: 0, pitch: 0))
+    }
+
+    @Test func offlineSurfaceCarriesResolvedOfflineDefinition() throws {
+        let target = try #require(
+            SelectedOfflineMapTarget(
+                offlineRegionID: "pack-2",
+                metadataJSON: "{\"bounds\":{\"latN\":2.0,\"lonE\":3.0,\"latS\":1.0,\"lonW\":0.0},\"selected_source_ids\":[\"roads\"]}",
+                styleURI: "https://example.com/styles/offline-2.json"
+            )
+        )
+        let offlineEffect = try #require(
+            resolveOfflineRegionOpenEffect(
+                offlineTarget: target,
+                previousMapOpenKey: nil,
+                savedCamera: nil
+            )
+        )
+        let input = MapSceneInput(
+            selectedTarget: .offline(target),
+            regionNavigationNonce: 3,
+            baseMapStyles: [],
+            hasServerConnectionIssue: false,
+            onlineRegionOpenEffect: nil,
+            offlineRegionOpenEffect: offlineEffect,
+            routeDisplay: MapRouteDisplayState(),
+            pendingLibraryOpenRequest: nil,
+            pendingExternalOpenRequest: nil,
+            resolvedOpenAction: nil,
+            initialCamera: SavedMapCamera(latitude: -34, longitude: 150, zoom: 8, bearing: 0, pitch: 0)
+        )
+
+        let state = MapSceneRenderSurfaceState(input: input)
+
+        #expect(state.offlineRegionDefinition == MapSceneOfflineRegionDefinition(
+            styleURI: "https://example.com/styles/offline-2.json",
+            bounds: RegionBounds(north: 2.0, east: 3.0, south: 1.0, west: 0.0),
+            selectedSourceIDs: ["roads"],
+            maximumZoom: 25.5
+        ))
+    }
+}

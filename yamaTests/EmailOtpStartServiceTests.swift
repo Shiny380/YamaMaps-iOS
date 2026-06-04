@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import yama
 
+@MainActor
 struct EmailOtpStartServiceTests {
 
     @Test func payloadMatchesAndroidContract() throws {

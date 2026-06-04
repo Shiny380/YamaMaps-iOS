@@ -27,7 +27,7 @@ struct BaseMapStylesRepository {
         guard let snapshot = try store.loadSnapshot() else {
             return []
         }
-        return Self.parseStyles(from: Data(snapshot.rawJSON.utf8)) ?? []
+        return BaseMapStylesStore.parseStyles(rawJSON: snapshot.rawJSON) ?? []
     }
 
     func refreshStyles() async throws -> [MapStyle] {
@@ -39,11 +39,11 @@ struct BaseMapStylesRepository {
             throw BaseMapStylesRepositoryError.invalidResponse(statusCode: response.statusCode)
         }
 
-        guard let styles = Self.parseStyles(from: response.body) else {
+        let rawJSON = String(decoding: response.body, as: UTF8.self)
+        guard let styles = BaseMapStylesStore.parseStyles(rawJSON: rawJSON) else {
             throw BaseMapStylesRepositoryError.parseFailed
         }
 
-        let rawJSON = String(decoding: response.body, as: UTF8.self)
         let nextHash = NetworkCacheSupport.hashPayload(rawJSON)
         let currentSnapshot = try store.loadSnapshot()
         if currentSnapshot?.contentHash != nextHash {
@@ -54,25 +54,6 @@ struct BaseMapStylesRepository {
                     updatedAtEpochMs: now()
                 )
             )
-        }
-
-        return styles
-    }
-
-    static func parseStyles(from data: Data) -> [MapStyle]? {
-        guard let jsonArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-            return nil
-        }
-
-        var styles: [MapStyle] = []
-        styles.reserveCapacity(jsonArray.count)
-
-        for item in jsonArray {
-            guard let id = item["id"] as? String,
-                  let name = item["name"] as? String else {
-                return nil
-            }
-            styles.append(MapStyle(id: id, label: name))
         }
 
         return styles

@@ -1,0 +1,190 @@
+import SwiftUI
+
+struct MapSceneLayerSheetView: View {
+    let state: MapSceneLayerSheetState
+    let onDismiss: () -> Void
+    let onBaseMapSelected: (MapStyle) -> Void
+    let onLayerVisibilityChange: (String, Bool) -> Void
+    let onLayerOpacityChange: (String, Double) -> Void
+    let onAllowLayeringChange: (Bool) -> Void
+
+    @State private var viewState: MapSceneLayerSheetState
+
+    init(
+        state: MapSceneLayerSheetState,
+        onDismiss: @escaping () -> Void,
+        onBaseMapSelected: @escaping (MapStyle) -> Void,
+        onLayerVisibilityChange: @escaping (String, Bool) -> Void = { _, _ in },
+        onLayerOpacityChange: @escaping (String, Double) -> Void = { _, _ in },
+        onAllowLayeringChange: @escaping (Bool) -> Void = { _ in }
+    ) {
+        self.state = state
+        self.onDismiss = onDismiss
+        self.onBaseMapSelected = onBaseMapSelected
+        self.onLayerVisibilityChange = onLayerVisibilityChange
+        self.onLayerOpacityChange = onLayerOpacityChange
+        self.onAllowLayeringChange = onAllowLayeringChange
+        _viewState = State(initialValue: state)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Base Maps") {
+                    if viewState.baseMaps.isEmpty {
+                        Text("No base maps available.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(viewState.baseMaps, id: \.id) { mapStyle in
+                            Button {
+                                onBaseMapSelected(mapStyle)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: mapStyle.id == viewState.selectedBaseMap?.id ? "largecircle.fill.circle" : "circle")
+                                        .foregroundStyle(.tint)
+                                    Text(mapStyle.label)
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!viewState.baseMapSelectionEnabled)
+                        }
+                    }
+                }
+
+                Section("Layers") {
+                    if viewState.layerGroups.isEmpty {
+                        Text("No layers available for the current style.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(viewState.normalLayerGroups, id: \.id) { group in
+                            MapSceneLayerGroupRow(
+                                group: group,
+                                isExpanded: viewState.isExpanded(groupID: group.id),
+                                useRadioIcon: false,
+                                onExpansionToggle: {
+                                    viewState = viewState.togglingExpanded(groupID: group.id)
+                                },
+                                onVisibilityChange: { isVisible in
+                                    viewState = viewState.updatingVisibility(groupID: group.id, isVisible: isVisible)
+                                    onLayerVisibilityChange(group.id, isVisible)
+                                },
+                                onOpacityChange: { opacity in
+                                    viewState = viewState.updatingOpacity(groupID: group.id, opacity: opacity)
+                                    onLayerOpacityChange(group.id, opacity)
+                                }
+                            )
+                        }
+
+                        if !viewState.normalLayerGroups.isEmpty && !viewState.overlapLayerGroups.isEmpty {
+                            Divider()
+                        }
+
+                        if viewState.hasOverlapLayerGroups {
+                            Button {
+                                let updatedAllowLayering = !viewState.allowLayering
+                                viewState = viewState.updatingAllowLayering(updatedAllowLayering)
+                                onAllowLayeringChange(updatedAllowLayering)
+                            } label: {
+                                HStack {
+                                    Image(systemName: viewState.allowLayering ? "checkmark.square.fill" : "square")
+                                        .foregroundStyle(.tint)
+                                    Text("Allow layering")
+                                        .foregroundStyle(.primary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        ForEach(viewState.overlapLayerGroups, id: \.id) { group in
+                            MapSceneLayerGroupRow(
+                                group: group,
+                                isExpanded: viewState.isExpanded(groupID: group.id),
+                                useRadioIcon: !viewState.allowLayering,
+                                onExpansionToggle: {
+                                    viewState = viewState.togglingExpanded(groupID: group.id)
+                                },
+                                onVisibilityChange: { isVisible in
+                                    viewState = viewState.updatingVisibility(groupID: group.id, isVisible: isVisible)
+                                    onLayerVisibilityChange(group.id, isVisible)
+                                },
+                                onOpacityChange: { opacity in
+                                    viewState = viewState.updatingOpacity(groupID: group.id, opacity: opacity)
+                                    onLayerOpacityChange(group.id, opacity)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Layers")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done", action: onDismiss)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .onChange(of: state) { _, newState in
+            viewState = newState
+        }
+    }
+}
+
+private struct MapSceneLayerGroupRow: View {
+    let group: LayerGroup
+    let isExpanded: Bool
+    let useRadioIcon: Bool
+    let onExpansionToggle: () -> Void
+    let onVisibilityChange: (Bool) -> Void
+    let onOpacityChange: (Double) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Button(action: onExpansionToggle) {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+
+                Text(group.label)
+                Spacer()
+
+                Button {
+                    onVisibilityChange(!group.visible)
+                } label: {
+                    Image(systemName: symbolName)
+                        .foregroundStyle(.tint)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Opacity")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Slider(
+                        value: Binding(
+                            get: { group.opacity },
+                            set: { onOpacityChange($0) }
+                        ),
+                        in: 0...1,
+                        step: 0.05
+                    )
+                }
+                .padding(.leading, 28)
+            }
+        }
+    }
+
+    private var symbolName: String {
+        if useRadioIcon {
+            return group.visible ? "largecircle.fill.circle" : "circle"
+        }
+        return group.visible ? "checkmark.square.fill" : "square"
+    }
+}

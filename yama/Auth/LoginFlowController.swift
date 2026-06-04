@@ -19,11 +19,11 @@ final class LoginFlowController {
 
     init(
         sessionController: AuthSessionController,
-        tokenStore: SecureTokenStore = SecureTokenStore(),
-        googleSignInService: any GoogleIDTokenFetching = GoogleSignInService(),
-        googleBackendSignInService: any GoogleBackendSigningIn = GoogleBackendSignInService(),
-        emailOtpStartService: any EmailOtpStarting = EmailOtpStartService(),
-        emailOtpVerifyService: any EmailOtpVerifying = EmailOtpVerifyService(),
+        tokenStore: SecureTokenStore,
+        googleSignInService: any GoogleIDTokenFetching,
+        googleBackendSignInService: any GoogleBackendSigningIn,
+        emailOtpStartService: any EmailOtpStarting,
+        emailOtpVerifyService: any EmailOtpVerifying,
         debugSkipLoginEnabled: Bool = _isDebugAssertConfiguration()
     ) {
         self.sessionController = sessionController
@@ -33,6 +33,21 @@ final class LoginFlowController {
         self.emailOtpStartService = emailOtpStartService
         self.emailOtpVerifyService = emailOtpVerifyService
         self.debugSkipLoginEnabled = debugSkipLoginEnabled
+    }
+
+    convenience init(
+        sessionController: AuthSessionController,
+        debugSkipLoginEnabled: Bool = _isDebugAssertConfiguration()
+    ) {
+        self.init(
+            sessionController: sessionController,
+            tokenStore: SecureTokenStore(),
+            googleSignInService: GoogleSignInService(),
+            googleBackendSignInService: GoogleBackendSignInService(),
+            emailOtpStartService: EmailOtpStartService(),
+            emailOtpVerifyService: EmailOtpVerifyService(),
+            debugSkipLoginEnabled: debugSkipLoginEnabled
+        )
     }
 
     var isLoading: Bool {

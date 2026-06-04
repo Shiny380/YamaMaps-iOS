@@ -55,6 +55,26 @@ struct BaseMapStylesStore: BaseMapStylesCacheStoring {
         storage.set(String(snapshot.updatedAtEpochMs), forKey: Keys.updatedAtEpochMs)
     }
 
+    static func parseStyles(rawJSON: String) -> [MapStyle]? {
+        guard let data = rawJSON.data(using: .utf8),
+              let jsonArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            return nil
+        }
+
+        var styles: [MapStyle] = []
+        styles.reserveCapacity(jsonArray.count)
+
+        for item in jsonArray {
+            guard let id = item["id"] as? String,
+                  let name = item["name"] as? String else {
+                return nil
+            }
+            styles.append(MapStyle(id: id, label: name))
+        }
+
+        return styles
+    }
+
     static func hashPayload(_ rawJSON: String) -> String {
         NetworkCacheSupport.hashPayload(rawJSON)
     }

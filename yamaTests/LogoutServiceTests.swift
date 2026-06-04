@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import yama
 
+@MainActor
 struct LogoutServiceTests {
 
     @Test func logoutCallsBackendSignOutEndpoint() async throws {

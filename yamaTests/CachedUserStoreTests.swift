@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import yama
 
+@MainActor
 struct CachedUserStoreTests {
 
     @Test func saveAndLoadUser() throws {
@@ -19,7 +20,7 @@ struct CachedUserStoreTests {
     @Test func loadUserUsesCachedMemoryAfterFirstRead() throws {
         let storage = InMemoryKeyValueStore()
         let user = User(id: "user-2", displayName: nil, email: "person@example.com")
-        storage.values["user"] = try user.jsonString()
+        storage.values["user"] = #"{"id":"user-2","email":"person@example.com"}"#
         var store = CachedUserStore(storage: storage)
 
         let firstLoad = try store.loadUser()
@@ -65,9 +66,3 @@ private final class InMemoryKeyValueStore: KeyValueStoring {
     }
 }
 
-private extension User {
-    func jsonString() throws -> String {
-        let data = try JSONEncoder().encode(self)
-        return String(decoding: data, as: UTF8.self)
-    }
-}

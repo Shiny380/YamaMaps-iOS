@@ -18,7 +18,7 @@ struct NavRegionInfo: Equatable, Sendable {
     let conditionsReport: NavRegionConditionsReport?
 }
 
-struct RegionBounds: Equatable, Sendable {
+struct RegionBounds: Equatable, Sendable, Codable {
     let north: Double
     let east: Double
     let south: Double

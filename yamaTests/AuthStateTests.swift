@@ -1,6 +1,7 @@
 import Testing
 @testable import yama
 
+@MainActor
 struct AuthStateTests {
 
     @Test func snapshotsMatchStableStates() {
