@@ -37,7 +37,7 @@ extension MainMenuTab {
             MainMenuTabPresentation(
                 title: "Settings",
                 systemImage: "gearshape",
-                placeholderMessage: "Settings arrive in a later parity slice."
+                placeholderMessage: nil
             )
         }
     }

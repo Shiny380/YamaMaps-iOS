@@ -17,6 +17,9 @@ final class MapShellController {
     private let loadCachedStyles: CachedStylesLoader
     private let refreshStyles: StylesRefresher
     private let connectionMonitor: ServerConnectionMonitor?
+    private let runtimeServerEnvironment: RuntimeServerEnvironment
+    private let mapUIPreferencesStore: MapUIPreferencesStore
+    private let introSeenStore: IntroSeenStore
 
     private(set) var regionProviders: [MapRegionProvider] = []
     private(set) var baseMapStyles: [MapStyle] = []
@@ -35,11 +38,14 @@ final class MapShellController {
     private(set) var offlineRegionOpenEffect: OfflineRegionOpenEffectState?
     private(set) var routeDisplay = MapRouteDisplayState()
     private(set) var sceneUIState = MapSceneUIState()
+    private(set) var settingsState: SettingsScreenState
     private(set) var pendingLibraryOpenRequest: PendingLibraryMapOpenRequest?
     private(set) var pendingExternalOpenRequest: PendingExternalMapOpenRequest?
     private(set) var resolvedOpenAction: ResolvedMapSceneOpenAction?
     private(set) var onlineStyleBucket = StyleStateBucket()
     private(set) var offlineStyleBucket = StyleStateBucket()
+    private(set) var showsIntroductionDialog = false
+    private(set) var isCompletingIntroduction = false
 
     private var lastMapOpenKey: MapOpenKey?
     private var lastViewedCamera: SavedMapCamera?
@@ -53,6 +59,9 @@ final class MapShellController {
         user: User,
         mapSessionStore: any MapSessionStoring,
         connectionMonitor: ServerConnectionMonitor? = nil,
+        runtimeServerEnvironment: RuntimeServerEnvironment = .shared,
+        mapUIPreferencesStore: MapUIPreferencesStore = MapUIPreferencesStore(),
+        introSeenStore: IntroSeenStore = IntroSeenStore(),
         loadCachedRegions: @escaping CachedRegionsLoader,
         refreshRegions: @escaping RegionsRefresher,
         loadCachedStyles: @escaping CachedStylesLoader,
@@ -61,6 +70,9 @@ final class MapShellController {
         self.user = user
         self.mapSessionStore = mapSessionStore
         self.connectionMonitor = connectionMonitor
+        self.runtimeServerEnvironment = runtimeServerEnvironment
+        self.mapUIPreferencesStore = mapUIPreferencesStore
+        self.introSeenStore = introSeenStore
         self.loadCachedRegions = loadCachedRegions
         self.refreshRegions = refreshRegions
         self.loadCachedStyles = loadCachedStyles
@@ -77,7 +89,20 @@ final class MapShellController {
         self.savedLayerOverridesByKey = restoredSnapshot?.savedLayerOverridesByKey ?? [:]
         self.savedAllowLayeringByKey = restoredSnapshot?.savedAllowLayeringByKey ?? [:]
         self.preferredOnlineStyleIDsByRegion = restoredSnapshot?.preferredOnlineStyleIDsByRegion ?? [:]
-        self.sceneUIState = MapSceneUIState(actionDockSide: restoredSnapshot?.actionDockSide ?? .bottomRight)
+
+        let initialActionDockSide = mapUIPreferencesStore.storedActionDockSide() ?? restoredSnapshot?.actionDockSide ?? .bottomRight
+        let initialActiveColorPreset = mapUIPreferencesStore.storedActiveColorPreset() ?? .teal
+        let initialServerBaseURL = (try? runtimeServerEnvironment.currentServerBaseURLString()) ?? ""
+        self.settingsState = SettingsScreenState(
+            userID: user.id,
+            userEmail: user.email,
+            actionDockSide: initialActionDockSide,
+            activeColorPreset: initialActiveColorPreset,
+            currentServerBaseURL: initialServerBaseURL,
+            showsDebugServerOverride: runtimeServerEnvironment.isRuntimeOverrideEnabled
+        )
+        self.sceneUIState = MapSceneUIState(actionDockSide: initialActionDockSide)
+        self.showsIntroductionDialog = !introSeenStore.hasSeenIntro(userID: user.id)
     }
 
     convenience init(
@@ -86,7 +111,8 @@ final class MapShellController {
         mapSessionStore: (any MapSessionStoring)? = nil
     ) {
         let resolvedMapSessionStore = mapSessionStore ?? MapSessionStore()
-        let serverBaseURL = (try? RuntimeServerEnvironment.shared.currentServerBaseURLString()) ?? ""
+        let runtimeServerEnvironment = RuntimeServerEnvironment.shared
+        let serverBaseURL = (try? runtimeServerEnvironment.currentServerBaseURLString()) ?? ""
         let connectionMonitor = ServerConnectionMonitor(serverBaseURL: serverBaseURL)
         let tokenStore = SecureTokenStore()
         let client = SharedAuthenticatedHTTPClient(
@@ -106,6 +132,7 @@ final class MapShellController {
             user: user,
             mapSessionStore: resolvedMapSessionStore,
             connectionMonitor: connectionMonitor,
+            runtimeServerEnvironment: runtimeServerEnvironment,
             loadCachedRegions: {
                 try availableRegionsRepository.loadCachedRegions()
             },
@@ -550,7 +577,51 @@ final class MapShellController {
             return
         }
         sceneUIState = sceneUIState.settingActionDockSide(actionDockSide)
+        settingsState = settingsState.settingActionDockSide(actionDockSide)
+        mapUIPreferencesStore.saveActionDockSide(actionDockSide)
         persistSessionSnapshot()
+    }
+
+    func setActiveColorPreset(_ activeColorPreset: ActiveColorPreset) {
+        guard settingsState.activeColorPreset != activeColorPreset else {
+            return
+        }
+        settingsState = settingsState.settingActiveColorPreset(activeColorPreset)
+        mapUIPreferencesStore.saveActiveColorPreset(activeColorPreset)
+    }
+
+    func isValidDebugServerBaseURL(_ serverURL: String) -> Bool {
+        runtimeServerEnvironment.isValidServerBaseURL(serverURL)
+    }
+
+    func applyDebugServerBaseURLOverride(_ serverURL: String) throws {
+        try runtimeServerEnvironment.applyDebugOverride(serverURL)
+        let currentServerBaseURL = try runtimeServerEnvironment.currentServerBaseURLString()
+        settingsState = settingsState.settingCurrentServerBaseURL(currentServerBaseURL)
+        connectionMonitor?.updateTrackedServerBaseURL(currentServerBaseURL)
+    }
+
+    func resetDebugServerBaseURLOverride() {
+        runtimeServerEnvironment.resetDebugOverride()
+        let currentServerBaseURL = (try? runtimeServerEnvironment.currentServerBaseURLString()) ?? ""
+        settingsState = settingsState.settingCurrentServerBaseURL(currentServerBaseURL)
+        connectionMonitor?.updateTrackedServerBaseURL(currentServerBaseURL)
+    }
+
+    func completeIntroduction() {
+        guard showsIntroductionDialog, !isCompletingIntroduction else {
+            return
+        }
+        isCompletingIntroduction = true
+        introSeenStore.markIntroSeen(userID: user.id)
+        showsIntroductionDialog = false
+        isCompletingIntroduction = false
+    }
+
+    func resetIntroduction() {
+        introSeenStore.resetIntroSeen(userID: user.id)
+        showsIntroductionDialog = true
+        isCompletingIntroduction = false
     }
 
     func setDrawingCanvasVisible(_ isVisible: Bool) {
@@ -796,8 +867,7 @@ final class MapShellController {
             savedCamerasByMapKey: savedCamerasByMapKey,
             savedLayerOverridesByKey: savedLayerOverridesByKey,
             savedAllowLayeringByKey: savedAllowLayeringByKey,
-            preferredOnlineStyleIDsByRegion: preferredOnlineStyleIDsByRegion,
-            actionDockSide: sceneUIState.actionDockSide == .bottomRight ? nil : sceneUIState.actionDockSide
+            preferredOnlineStyleIDsByRegion: preferredOnlineStyleIDsByRegion
         )
         try? mapSessionStore.saveSnapshot(snapshot)
     }

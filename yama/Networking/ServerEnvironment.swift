@@ -72,6 +72,10 @@ final class RuntimeServerEnvironment: ServerEnvironmentProviding {
     private let configProvider: any ServerBaseURLProviding
     private let allowsRuntimeOverride: Bool
 
+    var isRuntimeOverrideEnabled: Bool {
+        allowsRuntimeOverride
+    }
+
     init(
         configProvider: any ServerBaseURLProviding = BundleServerBaseURLProvider(),
         allowsRuntimeOverride: Bool = RuntimeServerEnvironment.defaultAllowsRuntimeOverride

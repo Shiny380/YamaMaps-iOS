@@ -3,35 +3,72 @@ import SwiftUI
 @MainActor
 struct AppShellView: View {
     @State private var controller: MapShellController
+    private let onSubmitFeedback: (String, String?, String?, String) async throws -> Void
+    private let onSignOut: () async -> Void
 
-    init(user: User, unauthorizedNotifier: UnauthorizedNotifier) {
+    init(
+        user: User,
+        unauthorizedNotifier: UnauthorizedNotifier,
+        onSubmitFeedback: @escaping (String, String?, String?, String) async throws -> Void,
+        onSignOut: @escaping () async -> Void
+    ) {
         _controller = State(
             initialValue: MapShellController(
                 user: user,
                 unauthorizedNotifier: unauthorizedNotifier
             )
         )
+        self.onSubmitFeedback = onSubmitFeedback
+        self.onSignOut = onSignOut
     }
 
     var body: some View {
-        AppShellRouteHostView(controller: controller)
-            .task {
-                await controller.loadServerDataIfNeeded()
-            }
+        AppShellRouteHostView(
+            controller: controller,
+            onSubmitFeedback: onSubmitFeedback,
+            onSignOut: onSignOut
+        )
+        .tint(controller.settingsState.activeColorPreset.color)
+        .task {
+            await controller.loadServerDataIfNeeded()
+        }
     }
 }
 
 @MainActor
 private struct AppShellRouteHostView: View {
     let controller: MapShellController
+    let onSubmitFeedback: (String, String?, String?, String) async throws -> Void
+    let onSignOut: () async -> Void
+
+    private var shouldShowIntroductionDialog: Bool {
+        shouldRenderIntroductionDialog(
+            showIntroductionDialog: controller.showsIntroductionDialog,
+            hasExternalConfirm: false,
+            hasCanvasCloseDialog: false,
+            hasCanvasSaveDialog: false
+        )
+    }
 
     var body: some View {
         NavigationStack {
             switch controller.activeShellRoute {
             case .mainMenu:
-                MainMenuShellView(controller: controller)
+                MainMenuShellView(
+                    controller: controller,
+                    onSubmitFeedback: onSubmitFeedback,
+                    onSignOut: onSignOut
+                )
             case .map:
                 MapScreenRouteView(controller: controller)
+            }
+        }
+        .overlay {
+            if shouldShowIntroductionDialog {
+                IntroductionDialogView(
+                    isCompleting: controller.isCompletingIntroduction,
+                    onDone: controller.completeIntroduction
+                )
             }
         }
     }
@@ -60,6 +97,8 @@ private struct MapScreenRouteView: View {
 @MainActor
 private struct MainMenuShellView: View {
     let controller: MapShellController
+    let onSubmitFeedback: (String, String?, String?, String) async throws -> Void
+    let onSignOut: () async -> Void
 
     private var selectedTab: Binding<MainMenuTab> {
         Binding(
@@ -71,10 +110,10 @@ private struct MainMenuShellView: View {
     var body: some View {
         TabView(selection: selectedTab) {
             RegionsScreenView(controller: controller)
-            .tabItem {
-                Label(MainMenuTab.regions.presentation.title, systemImage: MainMenuTab.regions.presentation.systemImage)
-            }
-            .tag(MainMenuTab.regions)
+                .tabItem {
+                    Label(MainMenuTab.regions.presentation.title, systemImage: MainMenuTab.regions.presentation.systemImage)
+                }
+                .tag(MainMenuTab.regions)
 
             PlaceholderFeatureScreen(
                 title: MainMenuTab.library.presentation.title,
@@ -106,10 +145,15 @@ private struct MainMenuShellView: View {
             }
             .tag(MainMenuTab.profile)
 
-            PlaceholderFeatureScreen(
-                title: MainMenuTab.settings.presentation.title,
-                systemImage: MainMenuTab.settings.presentation.systemImage,
-                message: MainMenuTab.settings.presentation.placeholderMessage ?? ""
+            SettingsScreenView(
+                state: controller.settingsState,
+                onSubmitFeedback: onSubmitFeedback,
+                onActionDockSideChange: controller.setActionDockSide,
+                onActiveColorPresetChange: controller.setActiveColorPreset,
+                onApplyServerBaseURL: controller.applyDebugServerBaseURLOverride,
+                onResetServerBaseURL: controller.resetDebugServerBaseURLOverride,
+                onResetIntroduction: controller.resetIntroduction,
+                onSignOut: onSignOut
             )
             .tabItem {
                 Label(MainMenuTab.settings.presentation.title, systemImage: MainMenuTab.settings.presentation.systemImage)

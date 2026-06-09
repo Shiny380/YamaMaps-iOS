@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import yama
 
@@ -989,11 +990,32 @@ struct MapShellControllerTests {
         #expect(controller.sceneInput.uiState.actionDockSide == .bottomLeft)
     }
 
-    @Test func settingActionDockSidePersistsNonDefaultPreference() throws {
-        let store = StubMapSessionStore(snapshot: nil)
+    @Test func storedActionDockSideOverridesLegacySnapshotPreference() {
+        let preferencesStorage = MapUIPreferencesStoreStub()
+        let preferencesStore = MapUIPreferencesStore(storage: preferencesStorage)
+        preferencesStore.saveActionDockSide(.bottomLeft)
+
         let controller = MapShellController(
             user: User(id: "user-1", displayName: nil, email: nil),
-            mapSessionStore: store,
+            mapSessionStore: StubMapSessionStore(snapshot: MapSessionSnapshot(actionDockSide: .bottomRight)),
+            mapUIPreferencesStore: preferencesStore,
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        #expect(controller.sceneInput.uiState.actionDockSide == .bottomLeft)
+        #expect(controller.settingsState.actionDockSide == .bottomLeft)
+    }
+
+    @Test func settingActionDockSidePersistsPreferenceStoreValue() {
+        let preferencesStorage = MapUIPreferencesStoreStub()
+        let preferencesStore = MapUIPreferencesStore(storage: preferencesStorage)
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            mapUIPreferencesStore: preferencesStore,
             loadCachedRegions: { nil },
             refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
             loadCachedStyles: { [] },
@@ -1002,16 +1024,16 @@ struct MapShellControllerTests {
 
         controller.setActionDockSide(.bottomLeft)
 
-        let savedSnapshot = try #require(store.savedSnapshots.last)
-        let persistedSnapshot = try #require(savedSnapshot)
-        #expect(persistedSnapshot.actionDockSide == .bottomLeft)
+        #expect(preferencesStore.storedActionDockSide() == .bottomLeft)
     }
 
-    @Test func resettingActionDockSideToDefaultOmitsPersistedPreference() throws {
-        let store = StubMapSessionStore(snapshot: nil)
+    @Test func resettingActionDockSideToDefaultClearsStoredPreference() {
+        let preferencesStorage = MapUIPreferencesStoreStub()
+        let preferencesStore = MapUIPreferencesStore(storage: preferencesStorage)
         let controller = MapShellController(
             user: User(id: "user-1", displayName: nil, email: nil),
-            mapSessionStore: store,
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            mapUIPreferencesStore: preferencesStore,
             loadCachedRegions: { nil },
             refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
             loadCachedStyles: { [] },
@@ -1021,9 +1043,7 @@ struct MapShellControllerTests {
         controller.setActionDockSide(.bottomLeft)
         controller.setActionDockSide(.bottomRight)
 
-        let savedSnapshot = try #require(store.savedSnapshots.last)
-        let persistedSnapshot = try #require(savedSnapshot)
-        #expect(persistedSnapshot.actionDockSide == nil)
+        #expect(preferencesStore.storedActionDockSide() == nil)
     }
 
     @Test func actionDockSidePropagatesIntoSceneInput() {
@@ -1039,11 +1059,178 @@ struct MapShellControllerTests {
         controller.setActionDockSide(.bottomLeft)
 
         #expect(controller.sceneInput.uiState.actionDockSide == .bottomLeft)
+        #expect(controller.settingsState.actionDockSide == .bottomLeft)
         let placement = MapSceneChromePlacementState(
             input: controller.sceneInput,
             containerState: MapSceneContainerState(input: controller.sceneInput, selectedOnlineRegionName: nil)
         )
         #expect(placement.actionDockSide == .bottomLeft)
+    }
+
+    @Test func initializesSettingsStateFromUserAndRuntimeServerEnvironment() throws {
+        let runtimeServerEnvironment = RuntimeServerEnvironment(
+            configProvider: StubServerBaseURLProvider(serverURL: "https://example.com/"),
+            allowsRuntimeOverride: true
+        )
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: "Test", email: "user@example.com"),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            runtimeServerEnvironment: runtimeServerEnvironment,
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        #expect(controller.settingsState.userID == "user-1")
+        #expect(controller.settingsState.userEmail == "user@example.com")
+        #expect(controller.settingsState.activeColorPreset == .teal)
+        #expect(controller.settingsState.currentServerBaseURL == "https://example.com")
+        #expect(controller.settingsState.showsDebugServerOverride)
+    }
+
+    @Test func storedActiveColorPresetRestoresIntoSettingsState() {
+        let preferencesStorage = MapUIPreferencesStoreStub()
+        let preferencesStore = MapUIPreferencesStore(storage: preferencesStorage)
+        preferencesStore.saveActiveColorPreset(.red)
+
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            mapUIPreferencesStore: preferencesStore,
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        #expect(controller.settingsState.activeColorPreset == .red)
+    }
+
+    @Test func releaseLikeRuntimeEnvironmentHidesDebugServerOverride() {
+        let runtimeServerEnvironment = RuntimeServerEnvironment(
+            configProvider: StubServerBaseURLProvider(serverURL: "https://example.com/"),
+            allowsRuntimeOverride: false
+        )
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            runtimeServerEnvironment: runtimeServerEnvironment,
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        #expect(controller.settingsState.showsDebugServerOverride == false)
+    }
+
+    @Test func settingActiveColorPresetUpdatesSettingsState() {
+        let preferencesStorage = MapUIPreferencesStoreStub()
+        let preferencesStore = MapUIPreferencesStore(storage: preferencesStorage)
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            mapUIPreferencesStore: preferencesStore,
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        controller.setActiveColorPreset(.red)
+
+        #expect(controller.settingsState.activeColorPreset == .red)
+        #expect(preferencesStore.storedActiveColorPreset() == .red)
+    }
+
+    @Test func unseenUserShowsIntroductionOnControllerInit() {
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            introSeenStore: IntroSeenStore(storage: IntroSeenStoreTestStorage()),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        #expect(controller.showsIntroductionDialog)
+        #expect(controller.isCompletingIntroduction == false)
+    }
+
+    @Test func completingIntroductionPersistsSeenStateAndClosesDialog() {
+        let storage = IntroSeenStoreTestStorage()
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            introSeenStore: IntroSeenStore(storage: storage),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        controller.completeIntroduction()
+
+        #expect(storage.values["intro_seen_user-1"] as? Bool == true)
+        #expect(controller.showsIntroductionDialog == false)
+        #expect(controller.isCompletingIntroduction == false)
+    }
+
+    @Test func resettingIntroductionClearsSeenStateAndReopensDialog() {
+        let storage = IntroSeenStoreTestStorage()
+        let introSeenStore = IntroSeenStore(storage: storage)
+        introSeenStore.markIntroSeen(userID: "user-1")
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            introSeenStore: introSeenStore,
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        #expect(controller.showsIntroductionDialog == false)
+
+        controller.resetIntroduction()
+
+        #expect(storage.values["intro_seen_user-1"] == nil)
+        #expect(controller.showsIntroductionDialog)
+        #expect(controller.isCompletingIntroduction == false)
+    }
+
+    @Test func applyingAndResettingDebugServerOverrideUpdatesSettingsStateAndConnectionMonitor() throws {
+        let runtimeServerEnvironment = RuntimeServerEnvironment(
+            configProvider: StubServerBaseURLProvider(serverURL: "https://example.com"),
+            allowsRuntimeOverride: true
+        )
+        let connectionMonitor = ServerConnectionMonitor(serverBaseURL: "https://example.com")
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            connectionMonitor: connectionMonitor,
+            runtimeServerEnvironment: runtimeServerEnvironment,
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        #expect(controller.isValidDebugServerBaseURL("http://10.0.2.2:9000/"))
+        #expect(controller.isValidDebugServerBaseURL("https://example.com/path"))
+        #expect(controller.isValidDebugServerBaseURL("https://example.com?query=1") == false)
+
+        try controller.applyDebugServerBaseURLOverride(" http://10.0.2.2:9000/ ")
+
+        #expect(controller.settingsState.currentServerBaseURL == "http://10.0.2.2:9000")
+        #expect(connectionMonitor.tracks(url: try #require(URL(string: "http://10.0.2.2:9000/v0/available_regions"))))
+
+        controller.resetDebugServerBaseURLOverride()
+
+        #expect(controller.settingsState.currentServerBaseURL == "https://example.com")
+        #expect(connectionMonitor.tracks(url: try #require(URL(string: "https://example.com/v0/available_regions"))))
     }
 
     @Test func activeStyleLoadedPopulatesSceneInputTileSourcesAndLayerGroups() async throws {
@@ -1449,5 +1636,37 @@ private final class StubMapSessionStore: MapSessionStoring {
 
     func saveSnapshot(_ snapshot: MapSessionSnapshot?) throws {
         savedSnapshots.append(snapshot)
+    }
+}
+
+private final class MapUIPreferencesStoreStub: MapUIPreferencesKeyValueStoring {
+    private var values: [String: String] = [:]
+
+    func string(forKey defaultName: String) -> String? {
+        values[defaultName]
+    }
+
+    func set(_ value: Any?, forKey defaultName: String) {
+        values[defaultName] = value as? String
+    }
+
+    func removeObject(forKey defaultName: String) {
+        values.removeValue(forKey: defaultName)
+    }
+}
+
+private final class IntroSeenStoreTestStorage: IntroSeenKeyValueStoring {
+    var values: [String: Any] = [:]
+
+    func object(forKey defaultName: String) -> Any? {
+        values[defaultName]
+    }
+
+    func set(_ value: Any?, forKey defaultName: String) {
+        values[defaultName] = value
+    }
+
+    func removeObject(forKey defaultName: String) {
+        values.removeValue(forKey: defaultName)
     }
 }

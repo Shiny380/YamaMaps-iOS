@@ -1,0 +1,505 @@
+import SwiftUI
+import UIKit
+
+fileprivate enum SettingsScreenLayout {
+    static let bottomInsetHeight: CGFloat = 136
+    static let toastBottomPadding: CGFloat = 28
+    static let buttonSpacing: CGFloat = 8
+    static let sectionSpacing: CGFloat = 12
+    static let horizontalPadding: CGFloat = 16
+    static let verticalPadding: CGFloat = 8
+}
+
+@MainActor
+struct SettingsScreenView: View {
+    let state: SettingsScreenState
+    let onSubmitFeedback: (String, String?, String?, String) async throws -> Void
+    let onActionDockSideChange: (MapActionDockSide) -> Void
+    let onActiveColorPresetChange: (ActiveColorPreset) -> Void
+    let onApplyServerBaseURL: (String) throws -> Void
+    let onResetServerBaseURL: () -> Void
+    let onResetIntroduction: () throws -> Void
+    let onSignOut: () async -> Void
+
+    @Environment(\.openURL) private var openURL
+    @State private var isFeedbackDialogPresented = false
+    @State private var isResettingIntroduction = false
+    @State private var isSigningOut = false
+    @State private var serverBaseURLInput: String
+    @State private var serverBaseURLError: String?
+    @State private var isServerURLFocused = false
+    @State private var toastMessage: String?
+
+    init(
+        state: SettingsScreenState,
+        onSubmitFeedback: @escaping (String, String?, String?, String) async throws -> Void,
+        onActionDockSideChange: @escaping (MapActionDockSide) -> Void,
+        onActiveColorPresetChange: @escaping (ActiveColorPreset) -> Void,
+        onApplyServerBaseURL: @escaping (String) throws -> Void,
+        onResetServerBaseURL: @escaping () -> Void,
+        onResetIntroduction: @escaping () throws -> Void,
+        onSignOut: @escaping () async -> Void
+    ) {
+        self.state = state
+        self.onSubmitFeedback = onSubmitFeedback
+        self.onActionDockSideChange = onActionDockSideChange
+        self.onActiveColorPresetChange = onActiveColorPresetChange
+        self.onApplyServerBaseURL = onApplyServerBaseURL
+        self.onResetServerBaseURL = onResetServerBaseURL
+        self.onResetIntroduction = onResetIntroduction
+        self.onSignOut = onSignOut
+        _serverBaseURLInput = State(initialValue: state.currentServerBaseURL)
+    }
+
+    private var alignsTrailingControlsLeading: Bool {
+        state.actionDockSide == .bottomLeft
+    }
+
+    var body: some View {
+        ZStack {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    actionDockSection
+                    Divider()
+                    activeColorSection
+                    Divider()
+                    introductionSection
+                    if state.showsDebugServerOverride {
+                        Divider()
+                        debugSection
+                    }
+                    Color.clear
+                        .frame(height: 16)
+                }
+                .padding(.bottom, SettingsScreenLayout.bottomInsetHeight)
+            }
+            .background(Color(uiColor: .systemBackground))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                isServerURLFocused = false
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) {
+                bottomActions
+            }
+
+            if let toastMessage {
+                MapSceneToastView(message: toastMessage)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, SettingsScreenLayout.toastBottomPadding)
+                    .transition(.opacity)
+            }
+
+            if isFeedbackDialogPresented {
+                FeedbackDialogView(
+                    userID: state.userID,
+                    userEmail: state.userEmail,
+                    onSubmitFeedback: onSubmitFeedback,
+                    onDismiss: { isFeedbackDialogPresented = false },
+                    onFeedbackSubmitted: {
+                        showToast("Feedback sent. Thank you!")
+                    }
+                )
+            }
+        }
+        .onChange(of: state.currentServerBaseURL) { _, newValue in
+            serverBaseURLInput = newValue
+            serverBaseURLError = nil
+        }
+        .onChange(of: serverBaseURLInput) { _, _ in
+            serverBaseURLError = nil
+        }
+        .task(id: toastMessage) {
+            guard let toastMessage else {
+                return
+            }
+            try? await Task.sleep(for: .seconds(2.5))
+            guard self.toastMessage == toastMessage else {
+                return
+            }
+            withAnimation(.easeInOut) {
+                self.toastMessage = nil
+            }
+        }
+    }
+
+    private var actionDockSection: some View {
+        SettingsListRow(
+            title: "Main action button position",
+            titleSpacing: 16,
+            trailing: {
+                HStack(spacing: 8) {
+                    DockSideOptionButton(
+                        label: "Left",
+                        selected: state.actionDockSide == .bottomLeft,
+                        action: { onActionDockSideChange(.bottomLeft) }
+                    )
+                    DockSideOptionButton(
+                        label: "Right",
+                        selected: state.actionDockSide == .bottomRight,
+                        action: { onActionDockSideChange(.bottomRight) }
+                    )
+                }
+            }
+        )
+    }
+
+    private var activeColorSection: some View {
+        SettingsListRow(title: "Active Colour") {
+            VStack(alignment: .leading, spacing: SettingsScreenLayout.sectionSpacing) {
+                Text("Also used as the app primary colour")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+
+                trailingAlignedControls {
+                    Menu {
+                        ForEach(ActiveColorPreset.allCases, id: \.self) { preset in
+                            Button {
+                                onActiveColorPresetChange(preset)
+                            } label: {
+                                Label {
+                                    Text(preset.title)
+                                } icon: {
+                                    ColorPresetSwatchView(color: preset.color, label: preset.title)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            ColorPresetSwatchView(
+                                color: state.activeColorPreset.color,
+                                label: state.activeColorPreset.title
+                            )
+                            Text(state.activeColorPreset.title)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                            Image(systemName: "chevron.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .stroke(Color.secondary.opacity(0.3), lineWidth: 1)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private var introductionSection: some View {
+        SettingsListRow(
+            title: "Introduction",
+            supporting: {
+                Text("Show the intro dialog again for this account on this device.")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+            },
+            trailing: {
+                Button(isResettingIntroduction ? "Resetting..." : "Reset") {
+                    resetIntroduction()
+                }
+                .disabled(state.userID == nil || isResettingIntroduction)
+            }
+        )
+    }
+
+    private var debugSection: some View {
+        SettingsListRow(title: "Debug") {
+            VStack(alignment: .leading, spacing: SettingsScreenLayout.sectionSpacing) {
+                LabeledSelectableTextField(
+                    title: "Server URL",
+                    text: $serverBaseURLInput,
+                    isFocused: $isServerURLFocused
+                )
+
+                if let serverBaseURLError {
+                    Text(serverBaseURLError)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+
+                trailingAlignedControls {
+                    Button("Apply") {
+                        applyServerBaseURL()
+                    }
+                    .buttonStyle(.borderedProminent)
+
+                    Button("Reset") {
+                        resetServerBaseURL()
+                    }
+                }
+            }
+        }
+    }
+
+    private var bottomActions: some View {
+        VStack(spacing: SettingsScreenLayout.buttonSpacing) {
+            Button(action: openBuyMeACoffee) {
+                Label("Buy Me A Coffee", systemImage: "cup.and.saucer.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(state.activeColorPreset.color)
+
+            Button("Send feedback") {
+                isFeedbackDialogPresented = true
+            }
+            .buttonStyle(.borderedProminent)
+
+            Button("Logout") {
+                beginSignOut()
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(isSigningOut)
+        }
+        .padding(.horizontal, SettingsScreenLayout.horizontalPadding)
+        .padding(.top, SettingsScreenLayout.verticalPadding)
+        .padding(.bottom, SettingsScreenLayout.verticalPadding)
+        .background(.regularMaterial)
+    }
+
+    private func openBuyMeACoffee() {
+        guard let url = URL(string: buyMeACoffeeURLString) else {
+            return
+        }
+        openURL(url)
+    }
+
+    private func beginSignOut() {
+        isSigningOut = true
+        Task {
+            await onSignOut()
+            isSigningOut = false
+        }
+    }
+
+    private func applyServerBaseURL() {
+        let trimmed = serverBaseURLInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, hostSelectionRange(trimmed) != nil else {
+            serverBaseURLError = "Enter valid base URL."
+            return
+        }
+
+        do {
+            try onApplyServerBaseURL(trimmed)
+            serverBaseURLError = nil
+            isServerURLFocused = false
+        } catch {
+            serverBaseURLError = "Enter valid base URL."
+        }
+    }
+
+    private func resetServerBaseURL() {
+        onResetServerBaseURL()
+        serverBaseURLError = nil
+        isServerURLFocused = false
+    }
+
+    @ViewBuilder
+    private func trailingAlignedControls<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: SettingsScreenLayout.buttonSpacing) {
+            if !alignsTrailingControlsLeading {
+                Spacer(minLength: 0)
+            }
+
+            content()
+
+            if alignsTrailingControlsLeading {
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func resetIntroduction() {
+        guard state.userID != nil, !isResettingIntroduction else {
+            return
+        }
+
+        isResettingIntroduction = true
+        do {
+            try onResetIntroduction()
+            showToast("Introduction reset.")
+        } catch {
+            showToast("Unable to reset introduction.")
+        }
+        isResettingIntroduction = false
+    }
+
+    private func showToast(_ message: String) {
+        withAnimation(.easeInOut) {
+            toastMessage = message
+        }
+    }
+}
+
+private struct SettingsListRow<Supporting: View, Trailing: View>: View {
+    let title: String
+    let titleSpacing: CGFloat
+    @ViewBuilder let supporting: Supporting
+    @ViewBuilder let trailing: Trailing
+
+    init(
+        title: String,
+        titleSpacing: CGFloat = 12,
+        @ViewBuilder supporting: () -> Supporting = { EmptyView() },
+        @ViewBuilder trailing: () -> Trailing = { EmptyView() }
+    ) {
+        self.title = title
+        self.titleSpacing = titleSpacing
+        self.supporting = supporting()
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: titleSpacing) {
+                Text(title)
+                    .font(.headline)
+                supporting
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            trailing
+        }
+        .padding(.horizontal, SettingsScreenLayout.horizontalPadding)
+        .padding(.vertical, SettingsScreenLayout.horizontalPadding)
+    }
+}
+
+private struct DockSideOptionButton: View {
+    let label: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                    .font(.body)
+                Text(label)
+                    .font(.body)
+            }
+            .frame(minWidth: 84, minHeight: 40, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+    }
+}
+
+private struct ColorPresetSwatchView: View {
+    let color: Color
+    let label: String
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .overlay(
+                Circle()
+                    .stroke(color == .white ? Color.secondary.opacity(0.6) : .clear, lineWidth: 2)
+            )
+            .frame(width: 18, height: 18)
+            .accessibilityLabel(label)
+    }
+}
+
+private struct LabeledSelectableTextField: View {
+    let title: String
+    @Binding var text: String
+    @Binding var isFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HostSelectableTextField(text: $text, isFocused: $isFocused)
+                .frame(height: 52)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.secondary.opacity(0.3), lineWidth: 1)
+                )
+        }
+    }
+}
+
+private struct HostSelectableTextField: UIViewRepresentable {
+    @Binding var text: String
+    @Binding var isFocused: Bool
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(text: $text, isFocused: $isFocused)
+    }
+
+    func makeUIView(context: Context) -> UITextField {
+        let textField = UITextField(frame: .zero)
+        textField.borderStyle = .none
+        textField.autocapitalizationType = .none
+        textField.autocorrectionType = .no
+        textField.keyboardType = .URL
+        textField.clearButtonMode = .whileEditing
+        textField.delegate = context.coordinator
+        textField.addTarget(context.coordinator, action: #selector(Coordinator.textDidChange(_:)), for: .editingChanged)
+        textField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        textField.text = text
+        textField.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 1))
+        textField.leftViewMode = .always
+        textField.rightView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 1))
+        textField.rightViewMode = .always
+        return textField
+    }
+
+    func updateUIView(_ uiView: UITextField, context: Context) {
+        if uiView.text != text {
+            uiView.text = text
+        }
+
+        if isFocused, !uiView.isFirstResponder {
+            uiView.becomeFirstResponder()
+        } else if !isFocused, uiView.isFirstResponder {
+            uiView.resignFirstResponder()
+        }
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        @Binding var text: String
+        @Binding var isFocused: Bool
+
+        init(text: Binding<String>, isFocused: Binding<Bool>) {
+            _text = text
+            _isFocused = isFocused
+        }
+
+        @objc func textDidChange(_ textField: UITextField) {
+            text = textField.text ?? ""
+        }
+
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            isFocused = true
+            guard let range = hostSelectionRange(textField.text ?? "") else {
+                return
+            }
+            DispatchQueue.main.async {
+                guard let start = textField.position(from: textField.beginningOfDocument, offset: range.location),
+                      let end = textField.position(from: start, offset: range.length) else {
+                    return
+                }
+                textField.selectedTextRange = textField.textRange(from: start, to: end)
+            }
+        }
+
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            isFocused = false
+        }
+
+        func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            textField.resignFirstResponder()
+            return true
+        }
+    }
+}

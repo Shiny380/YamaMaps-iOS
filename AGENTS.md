@@ -10,10 +10,10 @@ This is a SwiftUI iOS app.
 - Xcode project: `yama.xcodeproj`.
 
 ## Build / Test
-make sure to use `ctx_execute` when doing any building and testing
-- Build: `xcodebuild -project yama.xcodeproj -scheme yama -destination 'platform=iOS Simulator,name=iPhone 17' build`.
-- Test all: `xcodebuild -project yama.xcodeproj -scheme yama -destination 'platform=iOS Simulator,name=iPhone 17' test`.
-- Need real Xcode path if broken: `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.
+- Use `ctx_execute` for all builds/tests.
+- Prefer: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project yama.xcodeproj -scheme yama -destination 'platform=iOS Simulator,name=iPhone 17' build`
+- Prefer: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project yama.xcodeproj -scheme yama -destination 'platform=iOS Simulator,name=iPhone 17' test`
+- If `xcodebuild` points at CommandLineTools, run: `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`
 
 ## Runtime Config
 - Runtime config is wired through `yama/Info.plist` using build settings, not hardcoded values.

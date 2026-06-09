@@ -4,6 +4,16 @@ enum FeedbackAPIError: Error, Equatable {
     case invalidResponse(statusCode: Int, message: String)
 }
 
+extension FeedbackAPIError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .invalidResponse(let statusCode, let message):
+            let suffix = message.isEmpty ? "" : ": \(message)"
+            return "Feedback submit failed with code \(statusCode)\(suffix)"
+        }
+    }
+}
+
 struct FeedbackAPI {
     private let client: SharedAuthenticatedHTTPClient
     private let endpoints: ServerEndpointBuilder

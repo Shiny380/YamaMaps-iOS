@@ -1,0 +1,68 @@
+import Testing
+@testable import yama
+
+struct MapUIPreferencesStoreTests {
+    @Test func missingDockSideDefaultsToNilStoredValue() {
+        let store = MapUIPreferencesStore(storage: MapUIPreferencesStoreTestStorage())
+
+        #expect(store.storedActionDockSide() == nil)
+    }
+
+    @Test func savingDockSideStoresNonDefaultRawValue() {
+        let storage = MapUIPreferencesStoreTestStorage()
+        let store = MapUIPreferencesStore(storage: storage)
+
+        store.saveActionDockSide(.bottomLeft)
+
+        #expect(store.storedActionDockSide() == .bottomLeft)
+        #expect(storage.values["action_dock_position"] == MapActionDockSide.bottomLeft.rawValue)
+    }
+
+    @Test func savingDefaultDockSideClearsStoredValue() {
+        let storage = MapUIPreferencesStoreTestStorage()
+        let store = MapUIPreferencesStore(storage: storage)
+
+        store.saveActionDockSide(.bottomLeft)
+        store.saveActionDockSide(.bottomRight)
+
+        #expect(store.storedActionDockSide() == nil)
+        #expect(storage.values["action_dock_position"] == nil)
+    }
+
+    @Test func savingActiveColorStoresNonDefaultRawValue() {
+        let storage = MapUIPreferencesStoreTestStorage()
+        let store = MapUIPreferencesStore(storage: storage)
+
+        store.saveActiveColorPreset(.red)
+
+        #expect(store.storedActiveColorPreset() == .red)
+        #expect(storage.values["active_color_preset"] == ActiveColorPreset.red.rawValue)
+    }
+
+    @Test func savingDefaultActiveColorClearsStoredValue() {
+        let storage = MapUIPreferencesStoreTestStorage()
+        let store = MapUIPreferencesStore(storage: storage)
+
+        store.saveActiveColorPreset(.red)
+        store.saveActiveColorPreset(.teal)
+
+        #expect(store.storedActiveColorPreset() == nil)
+        #expect(storage.values["active_color_preset"] == nil)
+    }
+}
+
+private final class MapUIPreferencesStoreTestStorage: MapUIPreferencesKeyValueStoring {
+    var values: [String: String] = [:]
+
+    func string(forKey defaultName: String) -> String? {
+        values[defaultName]
+    }
+
+    func set(_ value: Any?, forKey defaultName: String) {
+        values[defaultName] = value as? String
+    }
+
+    func removeObject(forKey defaultName: String) {
+        values.removeValue(forKey: defaultName)
+    }
+}

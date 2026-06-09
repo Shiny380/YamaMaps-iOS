@@ -16,13 +16,55 @@ struct AppAuthGateView: View {
                sessionController.authState.isAuthenticated {
                 AppShellView(
                     user: user,
-                    unauthorizedNotifier: sessionController.unauthorizedNotifier
+                    unauthorizedNotifier: sessionController.unauthorizedNotifier,
+                    onSubmitFeedback: submitFeedback,
+                    onSignOut: signOut
                 )
                 .id(user.id)
             } else {
                 LoginView(controller: loginController)
             }
         }
+    }
+
+    private func submitFeedback(
+        userID: String,
+        name: String?,
+        email: String?,
+        feedback: String
+    ) async throws {
+        try await FeedbackAPI(client: makeFeedbackClient()).submitFeedback(
+            userID: userID,
+            name: name,
+            email: email,
+            feedback: feedback
+        )
+    }
+
+    private func signOut() async {
+        var service = makeLogoutService()
+        try? await service.logout()
+        sessionController.completeLocalSignOut()
+    }
+
+    private func makeFeedbackClient() -> SharedAuthenticatedHTTPClient {
+        let runtimeServerEnvironment = RuntimeServerEnvironment.shared
+        let serverBaseURL = (try? runtimeServerEnvironment.currentServerBaseURLString()) ?? ""
+        let connectionMonitor = ServerConnectionMonitor(serverBaseURL: serverBaseURL)
+        return SharedAuthenticatedHTTPClient(
+            tokenStore: SecureTokenStore(),
+            unauthorizedNotifier: sessionController.unauthorizedNotifier,
+            connectionMonitor: connectionMonitor
+        )
+    }
+
+    private func makeLogoutService() -> LogoutService {
+        LogoutService(
+            cachedUserStore: CachedUserStore(),
+            tokenStore: SecureTokenStore(),
+            requestPerformer: URLSessionAuthRequestPerformer(),
+            googleCredentialCleaner: GoogleSignInService()
+        )
     }
 }
 
