@@ -25,6 +25,15 @@ struct RegionBounds: Equatable, Sendable, Codable {
     let west: Double
 }
 
+extension RegionBounds {
+    func contains(latitude: Double, longitude: Double) -> Bool {
+        latitude <= north &&
+            latitude >= south &&
+            longitude <= east &&
+            longitude >= west
+    }
+}
+
 struct NavRegion: Equatable, Sendable {
     let id: String
     let name: String

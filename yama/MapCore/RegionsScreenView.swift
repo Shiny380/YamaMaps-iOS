@@ -179,6 +179,8 @@ private struct RegionRow: View {
                     Image(systemName: rowIcon)
                         .foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(!region.available)
@@ -190,6 +192,8 @@ private struct RegionRow: View {
                 .buttonStyle(.borderless)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .opacity(region.available ? 1 : 0.6)
     }
 }

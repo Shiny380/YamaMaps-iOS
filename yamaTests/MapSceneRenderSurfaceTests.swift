@@ -36,6 +36,9 @@ struct MapSceneRenderSurfaceTests {
 
         #expect(state.mode == .offline)
         #expect(state.styleURLString == "https://example.com/styles/offline.json")
+        #expect(state.cameraAction == .none)
+        #expect(state.regionOpenToken == "offline:pack-1#1")
+        #expect(state.activeRegionBounds == nil)
         #expect(state.offlineRegionDefinition == nil)
         #expect(state.initialCamera == SavedMapCamera(latitude: -36, longitude: 148, zoom: 9, bearing: 0, pitch: 0))
     }
@@ -46,12 +49,13 @@ struct MapSceneRenderSurfaceTests {
             mapOpenKey: try #require(MapOpenKey(onlineRegionID: "region-1")),
             activeRegionID: "region-1",
             activeRegionName: "Region One",
+            bounds: RegionBounds(north: 2, east: 2, south: 1, west: 1),
             setsMapConnected: true,
             styleSelection: ResolvedStyleSelection(
                 styleID: "terrain",
                 styleURI: "https://example.com/v0/tiles/styles/terrain/style.json"
             ),
-            cameraAction: .none
+            cameraAction: .fitBounds(RegionBounds(north: 2, east: 2, south: 1, west: 1))
         )
         let input = MapSceneInput(
             selectedTarget: .online(target),
@@ -71,6 +75,9 @@ struct MapSceneRenderSurfaceTests {
 
         #expect(state.mode == .online)
         #expect(state.styleURLString == "https://example.com/v0/tiles/styles/terrain/style.json")
+        #expect(state.cameraAction == .fitBounds(RegionBounds(north: 2, east: 2, south: 1, west: 1)))
+        #expect(state.regionOpenToken == "online:region-1#2")
+        #expect(state.activeRegionBounds == RegionBounds(north: 2, east: 2, south: 1, west: 1))
         #expect(state.offlineRegionDefinition == nil)
         #expect(state.initialCamera == SavedMapCamera(latitude: -35, longitude: 149, zoom: 7, bearing: 0, pitch: 0))
     }
@@ -106,6 +113,9 @@ struct MapSceneRenderSurfaceTests {
 
         let state = MapSceneRenderSurfaceState(input: input)
 
+        #expect(state.cameraAction == .fitBounds(RegionBounds(north: 2.0, east: 3.0, south: 1.0, west: 0.0)))
+        #expect(state.regionOpenToken == "offline:pack-2#3")
+        #expect(state.activeRegionBounds == RegionBounds(north: 2.0, east: 3.0, south: 1.0, west: 0.0))
         #expect(state.offlineRegionDefinition == MapSceneOfflineRegionDefinition(
             styleURI: "https://example.com/styles/offline-2.json",
             bounds: RegionBounds(north: 2.0, east: 3.0, south: 1.0, west: 0.0),

@@ -23,14 +23,6 @@ func mergeLayerGroupOverrides(
             return group
         }
 
-        return LayerGroup(
-            id: group.id,
-            label: group.label,
-            isRaster: group.isRaster,
-            layers: group.layers,
-            visible: override.visible ?? group.visible,
-            opacity: override.opacity ?? group.opacity,
-            avoidOverlap: group.avoidOverlap
-        )
+        return group.applyingOverride(override)
     }
 }

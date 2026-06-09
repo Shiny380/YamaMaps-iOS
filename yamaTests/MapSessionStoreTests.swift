@@ -53,7 +53,8 @@ struct MapSessionStoreTests {
             preferredOnlineStyleIDsByRegion: [
                 "region-1": "terrain",
                 "region-2": "satellite"
-            ]
+            ],
+            actionDockSide: .bottomLeft
         )
 
         try store.saveSnapshot(snapshot)
@@ -69,6 +70,7 @@ struct MapSessionStoreTests {
         #expect(loaded.savedLayerOverridesByKey == snapshot.savedLayerOverridesByKey)
         #expect(loaded.savedAllowLayeringByKey == snapshot.savedAllowLayeringByKey)
         #expect(loaded.preferredOnlineStyleIDsByRegion == snapshot.preferredOnlineStyleIDsByRegion)
+        #expect(loaded.actionDockSide == .bottomLeft)
     }
 
     @Test func saveAndLoadSnapshotRoundTripsSelectedRegionsTabOnly() throws {

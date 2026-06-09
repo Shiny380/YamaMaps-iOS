@@ -18,6 +18,7 @@ struct MapSceneLayerSheetStateTests {
                 mapOpenKey: try #require(MapOpenKey(onlineRegionID: "region-1")),
                 activeRegionID: "region-1",
                 activeRegionName: "Region One",
+                bounds: nil,
                 setsMapConnected: true,
                 styleSelection: ResolvedStyleSelection(styleID: "satellite", styleURI: "https://example.com/styles/satellite/style.json"),
                 cameraAction: .none

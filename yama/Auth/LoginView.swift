@@ -19,7 +19,6 @@ struct LoginView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.blue)
                 .frame(maxWidth: .infinity)
                 .disabled(controller.isLoading)
 

@@ -58,6 +58,26 @@ struct MapSceneUIStateTests {
         #expect(updated.activeSheet == .recordingPicker)
     }
 
+    @Test func settingActionDockSidePreservesOtherTransientState() {
+        let state = MapSceneUIState(
+            activityState: .draw,
+            actionDockSide: .bottomRight,
+            activeSheet: .layers,
+            selectedPOIDistanceDisplay: "25m",
+            isDrawingCanvasVisible: true,
+            isDisplayedRouteVisible: false
+        )
+
+        let updated = state.settingActionDockSide(.bottomLeft)
+
+        #expect(updated.actionDockSide == .bottomLeft)
+        #expect(updated.activityState == .draw)
+        #expect(updated.activeSheet == .layers)
+        #expect(updated.selectedPOIDistanceDisplay == "25m")
+        #expect(updated.isDrawingCanvasVisible)
+        #expect(updated.isDisplayedRouteVisible == false)
+    }
+
     @Test func settingDrawingCanvasVisibilityPreservesOtherTransientState() {
         let state = MapSceneUIState(
             activityState: .draw,

@@ -19,5 +19,7 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Yama uses your location to center the map on your position and enable follow mode.</string>
 </dict>
 </plist>

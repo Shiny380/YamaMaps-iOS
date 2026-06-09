@@ -16,20 +16,11 @@ struct MapSceneLayerSheetState: Equatable, Sendable {
         allowLayering: Bool = false,
         expandedGroupIDs: Set<String> = []
     ) {
-        let selectedStyle: ResolvedStyleSelection? = switch input.selectedTarget {
-        case .online:
-            input.onlineRegionOpenEffect?.styleSelection
-        case .offline:
-            input.offlineRegionOpenEffect?.styleSelection
-        case nil:
-            nil
-        }
-
         let resolvedSelectedBaseMap = resolveBaseMapChoice(
             baseMapStyles: input.baseMapStyles,
-            styleID: selectedStyle?.styleID
+            styleID: input.activeStyleSelection?.styleID
         )
-        let baseMapSelectionEnabled = input.selectedTarget?.kind == .online
+        let baseMapSelectionEnabled = input.isOnlineTargetSelected
         let baseMaps: [MapStyle]
         if baseMapSelectionEnabled {
             baseMaps = resolveAvailableBaseMapStyles(
@@ -109,15 +100,7 @@ struct MapSceneLayerSheetState: Equatable, Sendable {
             updatedLayerGroups = remapLayerGroups(using: update.groups)
         } else {
             let update = updateLayerGroups(currentGroups: layerGroupsByID, groupID: groupID) { group in
-                LayerGroup(
-                    id: group.id,
-                    label: group.label,
-                    isRaster: group.isRaster,
-                    layers: group.layers,
-                    visible: isVisible,
-                    opacity: group.opacity,
-                    avoidOverlap: group.avoidOverlap
-                )
+                group.updatingVisibility(isVisible)
             }
             updatedLayerGroups = remapLayerGroups(using: update)
         }
@@ -128,15 +111,7 @@ struct MapSceneLayerSheetState: Equatable, Sendable {
     func updatingOpacity(groupID: String, opacity: Double) -> MapSceneLayerSheetState {
         let clampedOpacity = min(max(opacity, 0), 1)
         let update = updateLayerGroups(currentGroups: layerGroupsByID, groupID: groupID) { group in
-            LayerGroup(
-                id: group.id,
-                label: group.label,
-                isRaster: group.isRaster,
-                layers: group.layers,
-                visible: group.visible,
-                opacity: clampedOpacity,
-                avoidOverlap: group.avoidOverlap
-            )
+            group.updatingOpacity(clampedOpacity)
         }
         return copy(layerGroups: remapLayerGroups(using: update))
     }

@@ -1,5 +1,10 @@
 import Foundation
 
+enum MapActionDockSide: String, Equatable, Sendable, Codable {
+    case bottomLeft
+    case bottomRight
+}
+
 enum MapActivityState: String, Equatable, Sendable, Codable {
     case `default`
     case createRegion
@@ -44,6 +49,7 @@ struct MapSceneEditorState: Equatable, Sendable, Codable {
 
 struct MapSceneUIState: Equatable, Sendable, Codable {
     let activityState: MapActivityState
+    let actionDockSide: MapActionDockSide
     let activeSheet: MapSceneSheet?
     let activeDialog: MapSceneDialog?
     let canvasPicker: MapScenePickerState
@@ -55,6 +61,7 @@ struct MapSceneUIState: Equatable, Sendable, Codable {
 
     init(
         activityState: MapActivityState = .default,
+        actionDockSide: MapActionDockSide = .bottomRight,
         activeSheet: MapSceneSheet? = nil,
         activeDialog: MapSceneDialog? = nil,
         canvasPicker: MapScenePickerState = MapScenePickerState(),
@@ -65,6 +72,7 @@ struct MapSceneUIState: Equatable, Sendable, Codable {
         isDisplayedRouteVisible: Bool = true
     ) {
         self.activityState = activityState
+        self.actionDockSide = actionDockSide
         self.activeSheet = activeSheet
         self.activeDialog = activeDialog
         self.canvasPicker = canvasPicker
@@ -82,6 +90,7 @@ struct MapSceneUIState: Equatable, Sendable, Codable {
     func presenting(sheet: MapSceneSheet) -> MapSceneUIState {
         MapSceneUIState(
             activityState: activityState,
+            actionDockSide: actionDockSide,
             activeSheet: sheet,
             activeDialog: activeDialog,
             canvasPicker: canvasPicker,
@@ -96,6 +105,7 @@ struct MapSceneUIState: Equatable, Sendable, Codable {
     func presenting(dialog: MapSceneDialog) -> MapSceneUIState {
         MapSceneUIState(
             activityState: activityState,
+            actionDockSide: actionDockSide,
             activeSheet: activeSheet,
             activeDialog: dialog,
             canvasPicker: canvasPicker,
@@ -110,6 +120,22 @@ struct MapSceneUIState: Equatable, Sendable, Codable {
     func changingActivity(to activityState: MapActivityState) -> MapSceneUIState {
         MapSceneUIState(
             activityState: activityState,
+            actionDockSide: actionDockSide,
+            activeSheet: activeSheet,
+            activeDialog: activeDialog,
+            canvasPicker: canvasPicker,
+            recordingPicker: recordingPicker,
+            editor: editor,
+            selectedPOIDistanceDisplay: selectedPOIDistanceDisplay,
+            isDrawingCanvasVisible: isDrawingCanvasVisible,
+            isDisplayedRouteVisible: isDisplayedRouteVisible
+        )
+    }
+
+    func settingActionDockSide(_ actionDockSide: MapActionDockSide) -> MapSceneUIState {
+        MapSceneUIState(
+            activityState: activityState,
+            actionDockSide: actionDockSide,
             activeSheet: activeSheet,
             activeDialog: activeDialog,
             canvasPicker: canvasPicker,
@@ -124,6 +150,7 @@ struct MapSceneUIState: Equatable, Sendable, Codable {
     func clearingPresentation() -> MapSceneUIState {
         MapSceneUIState(
             activityState: activityState,
+            actionDockSide: actionDockSide,
             canvasPicker: canvasPicker,
             recordingPicker: recordingPicker,
             editor: editor,
@@ -136,6 +163,7 @@ struct MapSceneUIState: Equatable, Sendable, Codable {
     func settingDrawingCanvasVisible(_ isVisible: Bool) -> MapSceneUIState {
         MapSceneUIState(
             activityState: activityState,
+            actionDockSide: actionDockSide,
             activeSheet: activeSheet,
             activeDialog: activeDialog,
             canvasPicker: canvasPicker,
@@ -150,6 +178,7 @@ struct MapSceneUIState: Equatable, Sendable, Codable {
     func settingDisplayedRouteVisible(_ isVisible: Bool) -> MapSceneUIState {
         MapSceneUIState(
             activityState: activityState,
+            actionDockSide: actionDockSide,
             activeSheet: activeSheet,
             activeDialog: activeDialog,
             canvasPicker: canvasPicker,

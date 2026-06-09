@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 
 enum MapSceneMode: String, Equatable, Sendable, Codable {
@@ -124,6 +125,42 @@ struct LayerGroup: Equatable, Sendable, Codable {
         self.opacity = opacity
         self.avoidOverlap = avoidOverlap
     }
+
+    func updatingVisibility(_ visible: Bool) -> LayerGroup {
+        LayerGroup(
+            id: id,
+            label: label,
+            isRaster: isRaster,
+            layers: layers,
+            visible: visible,
+            opacity: opacity,
+            avoidOverlap: avoidOverlap
+        )
+    }
+
+    func updatingOpacity(_ opacity: Double) -> LayerGroup {
+        LayerGroup(
+            id: id,
+            label: label,
+            isRaster: isRaster,
+            layers: layers,
+            visible: visible,
+            opacity: opacity,
+            avoidOverlap: avoidOverlap
+        )
+    }
+
+    func applyingOverride(_ override: LayerGroupOverride) -> LayerGroup {
+        LayerGroup(
+            id: id,
+            label: label,
+            isRaster: isRaster,
+            layers: layers,
+            visible: override.visible ?? visible,
+            opacity: override.opacity ?? opacity,
+            avoidOverlap: avoidOverlap
+        )
+    }
 }
 
 struct StyleStateBucket: Equatable, Sendable, Codable {
@@ -227,12 +264,356 @@ final class MapSceneCameraReferences {
     }
 }
 
+enum MapLocationPermissionState: String, Equatable, Sendable, Codable {
+    case notDetermined
+    case restricted
+    case denied
+    case authorizedWhenInUse
+    case authorizedAlways
+
+    init(authorizationStatus: CLAuthorizationStatus) {
+        switch authorizationStatus {
+        case .notDetermined:
+            self = .notDetermined
+        case .restricted:
+            self = .restricted
+        case .denied:
+            self = .denied
+        case .authorizedWhenInUse:
+            self = .authorizedWhenInUse
+        case .authorizedAlways:
+            self = .authorizedAlways
+        @unknown default:
+            self = .denied
+        }
+    }
+
+    var isAuthorized: Bool {
+        switch self {
+        case .authorizedWhenInUse, .authorizedAlways:
+            true
+        case .notDetermined, .restricted, .denied:
+            false
+        }
+    }
+}
+
+struct MapCurrentLocation: Equatable, Sendable, Codable {
+    let latitude: Double
+    let longitude: Double
+    let timestamp: Date
+    let capturedAtUptimeSeconds: TimeInterval?
+    let horizontalAccuracyMeters: Double?
+    let altitudeMeters: Double?
+    let courseDegrees: Double?
+    let speedMetersPerSecond: Double?
+    let sourceDescription: String?
+
+    init(
+        latitude: Double,
+        longitude: Double,
+        timestamp: Date,
+        capturedAtUptimeSeconds: TimeInterval? = nil,
+        horizontalAccuracyMeters: Double? = nil,
+        altitudeMeters: Double? = nil,
+        courseDegrees: Double? = nil,
+        speedMetersPerSecond: Double? = nil,
+        sourceDescription: String? = nil
+    ) {
+        self.latitude = latitude
+        self.longitude = longitude
+        self.timestamp = timestamp
+        self.capturedAtUptimeSeconds = capturedAtUptimeSeconds.flatMap { value in
+            value.isFinite && value >= 0 ? value : nil
+        }
+        self.horizontalAccuracyMeters = horizontalAccuracyMeters.flatMap { value in
+            value.isFinite && value >= 0 ? value : nil
+        }
+        self.altitudeMeters = altitudeMeters.flatMap { value in
+            value.isFinite ? value : nil
+        }
+        self.courseDegrees = courseDegrees.flatMap { value in
+            value.isFinite && value >= 0 ? value : nil
+        }
+        self.speedMetersPerSecond = speedMetersPerSecond.flatMap { value in
+            value.isFinite && value >= 0 ? value : nil
+        }
+        self.sourceDescription = sourceDescription?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nilIfEmpty
+    }
+
+    init(
+        location: CLLocation,
+        sourceDescription: String? = nil,
+        capturedAtUptimeSeconds: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) {
+        self.init(
+            latitude: location.coordinate.latitude,
+            longitude: location.coordinate.longitude,
+            timestamp: location.timestamp,
+            capturedAtUptimeSeconds: capturedAtUptimeSeconds,
+            horizontalAccuracyMeters: location.horizontalAccuracy,
+            altitudeMeters: location.verticalAccuracy >= 0 ? location.altitude : nil,
+            courseDegrees: location.course,
+            speedMetersPerSecond: location.speed,
+            sourceDescription: sourceDescription
+        )
+    }
+
+    var hasResolvedProvider: Bool {
+        sourceDescription != nil
+    }
+
+    var coordinateCopyText: String {
+        String(format: "%.5f, %.5f", latitude, longitude)
+    }
+
+    func isFresh(
+        nowUptimeSeconds: TimeInterval,
+        maxAgeSeconds: TimeInterval = MapLocationFreshnessPolicy.maximumAgeSeconds,
+        maxAccuracyMeters: Double = MapLocationFreshnessPolicy.maximumAccuracyMeters
+    ) -> Bool {
+        MapLocationFreshnessPolicy.isFresh(
+            locationProvider: sourceDescription,
+            horizontalAccuracyMeters: horizontalAccuracyMeters,
+            capturedAtUptimeSeconds: capturedAtUptimeSeconds,
+            nowUptimeSeconds: nowUptimeSeconds,
+            maxAgeSeconds: maxAgeSeconds,
+            maxAccuracyMeters: maxAccuracyMeters
+        )
+    }
+}
+
+enum MapLocationFreshnessPolicy {
+    static let maximumAgeSeconds: TimeInterval = 15
+    static let maximumAccuracyMeters: Double = 100
+
+    static func isFresh(
+        locationProvider: String?,
+        horizontalAccuracyMeters: Double?,
+        capturedAtUptimeSeconds: TimeInterval?,
+        nowUptimeSeconds: TimeInterval,
+        maxAgeSeconds: TimeInterval = maximumAgeSeconds,
+        maxAccuracyMeters: Double = maximumAccuracyMeters
+    ) -> Bool {
+        guard let provider = locationProvider?.trimmingCharacters(in: .whitespacesAndNewlines), !provider.isEmpty else {
+            return false
+        }
+        guard let horizontalAccuracyMeters, horizontalAccuracyMeters.isFinite, horizontalAccuracyMeters <= maxAccuracyMeters else {
+            return false
+        }
+        guard let capturedAtUptimeSeconds, capturedAtUptimeSeconds.isFinite, capturedAtUptimeSeconds > 0 else {
+            return false
+        }
+        let ageSeconds = nowUptimeSeconds - capturedAtUptimeSeconds
+        guard ageSeconds >= 0 else {
+            return false
+        }
+        return ageSeconds <= maxAgeSeconds
+    }
+}
+
+enum MapFollowMode: String, Equatable, Sendable, Codable {
+    case none
+    case tracking
+    case trackingCompass
+
+    var isTrackingActive: Bool {
+        self != .none
+    }
+
+    var usesCompassHeading: Bool {
+        self == .trackingCompass
+    }
+
+    func advancing() -> MapFollowMode {
+        switch self {
+        case .none:
+            .tracking
+        case .tracking:
+            .trackingCompass
+        case .trackingCompass:
+            .none
+        }
+    }
+
+    func resetting() -> MapFollowMode {
+        .none
+    }
+}
+
+struct MapPassiveLocationState: Equatable, Sendable, Codable {
+    let isHealthy: Bool
+    let restartToken: Int
+
+    init(
+        isHealthy: Bool = false,
+        restartToken: Int = 0
+    ) {
+        self.isHealthy = isHealthy
+        self.restartToken = max(0, restartToken)
+    }
+
+    func markingHealthy() -> MapPassiveLocationState {
+        MapPassiveLocationState(isHealthy: true, restartToken: restartToken)
+    }
+
+    func markingFailure() -> MapPassiveLocationState {
+        MapPassiveLocationState(isHealthy: false, restartToken: restartToken)
+    }
+
+    func syncingPermission(isAuthorized: Bool) -> MapPassiveLocationState {
+        isAuthorized ? self : markingFailure()
+    }
+
+    func requestingRestartIfNeeded(hasPermission: Bool) -> MapPassiveLocationState {
+        guard hasPermission, !isHealthy else {
+            return self
+        }
+        return MapPassiveLocationState(
+            isHealthy: isHealthy,
+            restartToken: restartToken + 1
+        )
+    }
+}
+
+struct MapLocationState: Equatable, Sendable, Codable {
+    let permission: MapLocationPermissionState
+    let currentLocation: MapCurrentLocation?
+    let passiveLocation: MapPassiveLocationState
+    let followMode: MapFollowMode
+
+    init(
+        permission: MapLocationPermissionState = .notDetermined,
+        currentLocation: MapCurrentLocation? = nil,
+        passiveLocation: MapPassiveLocationState = MapPassiveLocationState(),
+        followMode: MapFollowMode = .none
+    ) {
+        self.permission = permission
+        self.currentLocation = currentLocation
+        self.passiveLocation = passiveLocation
+        self.followMode = followMode
+    }
+
+    var hasPermission: Bool {
+        permission.isAuthorized
+    }
+
+    var hasResolvedLocation: Bool {
+        currentLocation != nil
+    }
+
+    func updatingPermission(_ permission: MapLocationPermissionState) -> MapLocationState {
+        MapLocationState(
+            permission: permission,
+            currentLocation: currentLocation,
+            passiveLocation: passiveLocation.syncingPermission(isAuthorized: permission.isAuthorized),
+            followMode: permission.isAuthorized ? followMode : .none
+        )
+    }
+
+    func updatingCurrentLocation(_ currentLocation: MapCurrentLocation?) -> MapLocationState {
+        MapLocationState(
+            permission: permission,
+            currentLocation: currentLocation,
+            passiveLocation: passiveLocation,
+            followMode: followMode
+        )
+    }
+
+    func updatingPassiveLocation(_ passiveLocation: MapPassiveLocationState) -> MapLocationState {
+        MapLocationState(
+            permission: permission,
+            currentLocation: currentLocation,
+            passiveLocation: passiveLocation,
+            followMode: followMode
+        )
+    }
+
+    func updatingFollowMode(_ followMode: MapFollowMode) -> MapLocationState {
+        MapLocationState(
+            permission: permission,
+            currentLocation: currentLocation,
+            passiveLocation: passiveLocation,
+            followMode: hasPermission ? followMode : .none
+        )
+    }
+}
+
+struct MapBearingBoxState: Equatable, Sendable, Codable {
+    let isExpanded: Bool
+    let compassHeadingDegrees: Double
+    let camera: SavedMapCamera?
+    let mapElevationMeters: Double?
+
+    init(
+        isExpanded: Bool = false,
+        compassHeadingDegrees: Double = 0,
+        camera: SavedMapCamera? = nil,
+        mapElevationMeters: Double? = nil
+    ) {
+        self.isExpanded = isExpanded
+        self.compassHeadingDegrees = MapBearingBoxState.normalizedHeading(compassHeadingDegrees)
+        self.camera = camera
+        self.mapElevationMeters = mapElevationMeters.flatMap { value in
+            value.isFinite ? value : nil
+        }
+    }
+
+    func togglingExpanded() -> MapBearingBoxState {
+        MapBearingBoxState(
+            isExpanded: !isExpanded,
+            compassHeadingDegrees: compassHeadingDegrees,
+            camera: camera,
+            mapElevationMeters: mapElevationMeters
+        )
+    }
+
+    func updatingCompassHeading(_ compassHeadingDegrees: Double) -> MapBearingBoxState {
+        MapBearingBoxState(
+            isExpanded: isExpanded,
+            compassHeadingDegrees: compassHeadingDegrees,
+            camera: camera,
+            mapElevationMeters: mapElevationMeters
+        )
+    }
+
+    func updatingCamera(_ camera: SavedMapCamera?) -> MapBearingBoxState {
+        MapBearingBoxState(
+            isExpanded: isExpanded,
+            compassHeadingDegrees: compassHeadingDegrees,
+            camera: camera,
+            mapElevationMeters: mapElevationMeters
+        )
+    }
+
+    func updatingMapElevation(_ mapElevationMeters: Double?) -> MapBearingBoxState {
+        MapBearingBoxState(
+            isExpanded: isExpanded,
+            compassHeadingDegrees: compassHeadingDegrees,
+            camera: camera,
+            mapElevationMeters: mapElevationMeters
+        )
+    }
+
+    static func normalizedHeading(_ heading: Double) -> Double {
+        guard heading.isFinite else {
+            return 0
+        }
+        let normalized = heading.truncatingRemainder(dividingBy: 360)
+        return normalized >= 0 ? normalized : normalized + 360
+    }
+}
+
 struct MapSceneRuntimeState {
     let selectedTarget: SelectedMapTarget?
     let offlineMetadata: OfflineRegionMetadata?
     let onlineStyleBucket: StyleStateBucket
     let offlineStyleBucket: StyleStateBucket
     let routeDisplay: MapRouteDisplayState
+    let locationState: MapLocationState
+    let bearingBoxState: MapBearingBoxState
     let mapReferences: MapSceneNativeMapReferences
     let cameraReferences: MapSceneCameraReferences
 
@@ -242,6 +623,8 @@ struct MapSceneRuntimeState {
         onlineStyleBucket: StyleStateBucket = StyleStateBucket(),
         offlineStyleBucket: StyleStateBucket = StyleStateBucket(),
         routeDisplay: MapRouteDisplayState = MapRouteDisplayState(),
+        locationState: MapLocationState = MapLocationState(),
+        bearingBoxState: MapBearingBoxState = MapBearingBoxState(),
         mapReferences: MapSceneNativeMapReferences = MapSceneNativeMapReferences(),
         cameraReferences: MapSceneCameraReferences = MapSceneCameraReferences()
     ) {
@@ -250,6 +633,8 @@ struct MapSceneRuntimeState {
         self.onlineStyleBucket = onlineStyleBucket
         self.offlineStyleBucket = offlineStyleBucket
         self.routeDisplay = routeDisplay
+        self.locationState = locationState
+        self.bearingBoxState = bearingBoxState
         self.mapReferences = mapReferences
         self.cameraReferences = cameraReferences
     }

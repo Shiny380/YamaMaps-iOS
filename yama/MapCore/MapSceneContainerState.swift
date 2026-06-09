@@ -19,14 +19,7 @@ struct MapSceneContainerState: Equatable, Sendable {
         input: MapSceneInput,
         selectedOnlineRegionName: String?
     ) {
-        self.modeLabel = {
-            switch input.selectedTarget {
-            case .offline:
-                return "Offline"
-            case .online, .none:
-                return "Online"
-            }
-        }()
+        self.modeLabel = input.mode == .offline ? "Offline" : "Online"
         self.activityLabel = {
             switch input.uiState.activityState {
             case .default:
@@ -39,30 +32,14 @@ struct MapSceneContainerState: Equatable, Sendable {
                 return "Record"
             }
         }()
-        self.selectedTargetSummary = {
-            switch input.selectedTarget {
-            case let .online(target):
-                return "Online · \(target.regionID)"
-            case let .offline(target):
-                return "Offline · \(target.offlineRegionID)"
-            case nil:
-                return "None"
-            }
-        }()
-        self.regionLabel = selectedOnlineRegionName
-            ?? input.offlineRegionOpenEffect?.activeRegionName
-            ?? input.onlineRegionOpenEffect?.activeRegionName
+        self.selectedTargetSummary = input.selectedTargetSummary
+        self.regionLabel = selectedOnlineRegionName ?? input.activeRegionName
         self.routeLabel = input.routeDisplay.displayedRoute?.name
         let visibleLegends = resolveVisibleSourceLegends(tileSources: input.tileSources, layerGroups: input.layerGroups)
         self.showsVisibleLegend = !visibleLegends.isEmpty
         self.showsMapboxLogo = shouldShowMapboxLogo(tileSources: input.tileSources, layerGroups: input.layerGroups)
         self.runtimeChildrenLabels = resolveMapSceneRuntimeChildren(input: input).map(\.label)
-        self.showsConnectionBanner = input.hasServerConnectionIssue && {
-            if case .online = input.selectedTarget {
-                return true
-            }
-            return false
-        }()
+        self.showsConnectionBanner = input.showsConnectionBanner
         self.showsEmptySelectionState = input.selectedTarget == nil
         self.pendingLibraryLabel = {
             switch input.pendingLibraryOpenRequest {

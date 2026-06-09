@@ -59,15 +59,7 @@ func selectExclusiveLayerGroup(
         }
 
         changedGroupIDs.insert(group.id)
-        return LayerGroup(
-            id: group.id,
-            label: group.label,
-            isRaster: group.isRaster,
-            layers: group.layers,
-            visible: shouldBeVisible,
-            opacity: group.opacity,
-            avoidOverlap: group.avoidOverlap
-        )
+        return group.updatingVisibility(shouldBeVisible)
     }
 
     return LayerGroupVisibilityUpdate(
@@ -82,7 +74,14 @@ func normalizeExclusiveLayerGroups(
     currentGroups: [String: LayerGroup]
 ) -> LayerGroupVisibilityUpdate {
     let firstVisibleGroupID = currentGroups.values
-        .first { $0.avoidOverlap && $0.visible }?
+        .filter { $0.avoidOverlap && $0.visible }
+        .sorted {
+            if $0.label != $1.label {
+                return $0.label.localizedCaseInsensitiveCompare($1.label) == .orderedAscending
+            }
+            return $0.id.localizedCaseInsensitiveCompare($1.id) == .orderedAscending
+        }
+        .first?
         .id
 
     guard let firstVisibleGroupID else {

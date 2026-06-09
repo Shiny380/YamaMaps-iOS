@@ -11,6 +11,7 @@ struct MapSessionSnapshot: Equatable, Sendable, Codable {
     let savedLayerOverridesByKey: [String: [String: LayerGroupOverride]]
     let savedAllowLayeringByKey: [String: Bool]
     let preferredOnlineStyleIDsByRegion: [String: String]
+    let actionDockSide: MapActionDockSide?
 
     init(
         selectedTarget: SelectedMapTarget? = nil,
@@ -22,7 +23,8 @@ struct MapSessionSnapshot: Equatable, Sendable, Codable {
         savedCamerasByMapKey: [String: SavedMapCamera] = [:],
         savedLayerOverridesByKey: [String: [String: LayerGroupOverride]] = [:],
         savedAllowLayeringByKey: [String: Bool] = [:],
-        preferredOnlineStyleIDsByRegion: [String: String] = [:]
+        preferredOnlineStyleIDsByRegion: [String: String] = [:],
+        actionDockSide: MapActionDockSide? = nil
     ) {
         self.selectedTarget = selectedTarget
         self.selectedMainMenuTab = selectedMainMenuTab
@@ -34,6 +36,7 @@ struct MapSessionSnapshot: Equatable, Sendable, Codable {
         self.savedLayerOverridesByKey = savedLayerOverridesByKey
         self.savedAllowLayeringByKey = savedAllowLayeringByKey
         self.preferredOnlineStyleIDsByRegion = preferredOnlineStyleIDsByRegion
+        self.actionDockSide = actionDockSide
     }
 
     var isEmpty: Bool {
@@ -46,7 +49,8 @@ struct MapSessionSnapshot: Equatable, Sendable, Codable {
         savedCamerasByMapKey.isEmpty &&
         savedLayerOverridesByKey.isEmpty &&
         savedAllowLayeringByKey.isEmpty &&
-        preferredOnlineStyleIDsByRegion.isEmpty
+        preferredOnlineStyleIDsByRegion.isEmpty &&
+        actionDockSide == nil
     }
 }
 

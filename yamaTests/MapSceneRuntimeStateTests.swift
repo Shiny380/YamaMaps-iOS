@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Testing
 @testable import yama
@@ -184,6 +185,279 @@ struct MapSceneRuntimeStateTests {
         #expect(cleared.loadedStyleJSON == nil)
         #expect(cleared.tileSettings.isEmpty)
         #expect(cleared.layerGroups.isEmpty)
+    }
+
+    @Test func locationPermissionStateMapsCoreLocationStatuses() {
+        #expect(MapLocationPermissionState(authorizationStatus: .notDetermined) == .notDetermined)
+        #expect(MapLocationPermissionState(authorizationStatus: .restricted) == .restricted)
+        #expect(MapLocationPermissionState(authorizationStatus: .denied) == .denied)
+        #expect(MapLocationPermissionState(authorizationStatus: .authorizedWhenInUse) == .authorizedWhenInUse)
+        #expect(MapLocationPermissionState(authorizationStatus: .authorizedAlways) == .authorizedAlways)
+        #expect(MapLocationPermissionState.authorizedWhenInUse.isAuthorized)
+        #expect(MapLocationPermissionState.authorizedAlways.isAuthorized)
+        #expect(MapLocationPermissionState.denied.isAuthorized == false)
+    }
+
+    @Test func currentLocationNormalizesInvalidMeasurements() {
+        let location = MapCurrentLocation(
+            latitude: -36.4560494,
+            longitude: 148.2636783,
+            timestamp: Date(timeIntervalSince1970: 100),
+            capturedAtUptimeSeconds: -1,
+            horizontalAccuracyMeters: -1,
+            altitudeMeters: .infinity,
+            courseDegrees: -1,
+            speedMetersPerSecond: -.infinity,
+            sourceDescription: "  \n"
+        )
+
+        #expect(location.capturedAtUptimeSeconds == nil)
+        #expect(location.horizontalAccuracyMeters == nil)
+        #expect(location.altitudeMeters == nil)
+        #expect(location.courseDegrees == nil)
+        #expect(location.speedMetersPerSecond == nil)
+        #expect(location.sourceDescription == nil)
+    }
+
+    @Test func currentLocationBuildsFromCoreLocationSnapshot() {
+        let coreLocation = CLLocation(
+            coordinate: CLLocationCoordinate2D(latitude: -36.4560494, longitude: 148.2636783),
+            altitude: 123.4,
+            horizontalAccuracy: 4.5,
+            verticalAccuracy: 6.7,
+            course: 182,
+            speed: 2.3,
+            timestamp: Date(timeIntervalSince1970: 200)
+        )
+
+        let location = MapCurrentLocation(location: coreLocation, sourceDescription: " Core Location ", capturedAtUptimeSeconds: 500)
+
+        #expect(location.latitude == -36.4560494)
+        #expect(location.longitude == 148.2636783)
+        #expect(location.timestamp == Date(timeIntervalSince1970: 200))
+        #expect(location.capturedAtUptimeSeconds == 500)
+        #expect(location.horizontalAccuracyMeters == 4.5)
+        #expect(location.altitudeMeters == 123.4)
+        #expect(location.courseDegrees == 182)
+        #expect(location.speedMetersPerSecond == 2.3)
+        #expect(location.sourceDescription == "Core Location")
+    }
+
+    @Test func freshLocationPolicyMatchesAndroidThresholds() {
+        #expect(
+            MapLocationFreshnessPolicy.isFresh(
+                locationProvider: "Core Location",
+                horizontalAccuracyMeters: 100,
+                capturedAtUptimeSeconds: 10,
+                nowUptimeSeconds: 25
+            )
+        )
+        #expect(
+            MapLocationFreshnessPolicy.isFresh(
+                locationProvider: nil,
+                horizontalAccuracyMeters: 10,
+                capturedAtUptimeSeconds: 10,
+                nowUptimeSeconds: 20
+            ) == false
+        )
+        #expect(
+            MapLocationFreshnessPolicy.isFresh(
+                locationProvider: "Core Location",
+                horizontalAccuracyMeters: 101,
+                capturedAtUptimeSeconds: 10,
+                nowUptimeSeconds: 20
+            ) == false
+        )
+        #expect(
+            MapLocationFreshnessPolicy.isFresh(
+                locationProvider: "Core Location",
+                horizontalAccuracyMeters: 10,
+                capturedAtUptimeSeconds: 10,
+                nowUptimeSeconds: 26
+            ) == false
+        )
+        #expect(
+            MapLocationFreshnessPolicy.isFresh(
+                locationProvider: "Core Location",
+                horizontalAccuracyMeters: 10,
+                capturedAtUptimeSeconds: 0,
+                nowUptimeSeconds: 10
+            ) == false
+        )
+        #expect(
+            MapLocationFreshnessPolicy.isFresh(
+                locationProvider: "Core Location",
+                horizontalAccuracyMeters: 10,
+                capturedAtUptimeSeconds: 20,
+                nowUptimeSeconds: 10
+            ) == false
+        )
+    }
+
+    @Test func currentLocationFreshnessUsesSameThresholds() {
+        let fresh = MapCurrentLocation(
+            latitude: -36.4560494,
+            longitude: 148.2636783,
+            timestamp: Date(timeIntervalSince1970: 100),
+            capturedAtUptimeSeconds: 10,
+            horizontalAccuracyMeters: 100,
+            sourceDescription: "Core Location"
+        )
+        let stale = MapCurrentLocation(
+            latitude: -36.4560494,
+            longitude: 148.2636783,
+            timestamp: Date(timeIntervalSince1970: 100),
+            capturedAtUptimeSeconds: 10,
+            horizontalAccuracyMeters: 100,
+            sourceDescription: "Core Location"
+        )
+
+        #expect(fresh.isFresh(nowUptimeSeconds: 25))
+        #expect(stale.isFresh(nowUptimeSeconds: 26) == false)
+    }
+
+    @Test func followModeCyclesThroughTrackingStates() {
+        let tracking = MapFollowMode.none.advancing()
+        let trackingCompass = tracking.advancing()
+        let none = trackingCompass.advancing()
+
+        #expect(MapFollowMode.none.isTrackingActive == false)
+        #expect(tracking == .tracking)
+        #expect(tracking.isTrackingActive)
+        #expect(tracking.usesCompassHeading == false)
+        #expect(trackingCompass == .trackingCompass)
+        #expect(trackingCompass.usesCompassHeading)
+        #expect(none == .none)
+        #expect(trackingCompass.resetting() == .none)
+    }
+
+    @Test func passiveLocationStateTracksHealthAndRestartToken() {
+        let started = MapPassiveLocationState().markingHealthy()
+        let failed = started.markingFailure()
+        let retried = failed.requestingRestartIfNeeded(hasPermission: true)
+
+        #expect(started.isHealthy)
+        #expect(started.restartToken == 0)
+        #expect(failed.isHealthy == false)
+        #expect(failed.restartToken == 0)
+        #expect(retried.isHealthy == false)
+        #expect(retried.restartToken == 1)
+        #expect(retried.requestingRestartIfNeeded(hasPermission: false) == retried)
+        #expect(started.requestingRestartIfNeeded(hasPermission: true) == started)
+    }
+
+    @Test func locationStateTracksPermissionAndResolvedLocation() {
+        let state = MapLocationState()
+        let resolvedLocation = MapCurrentLocation(
+            latitude: -36.4560494,
+            longitude: 148.2636783,
+            timestamp: Date(timeIntervalSince1970: 300),
+            horizontalAccuracyMeters: 8
+        )
+
+        let updated = state
+            .updatingPermission(.authorizedWhenInUse)
+            .updatingCurrentLocation(resolvedLocation)
+            .updatingPassiveLocation(MapPassiveLocationState(isHealthy: true, restartToken: 2))
+            .updatingFollowMode(.tracking)
+
+        #expect(state.hasPermission == false)
+        #expect(state.hasResolvedLocation == false)
+        #expect(state.passiveLocation == MapPassiveLocationState())
+        #expect(updated.permission == .authorizedWhenInUse)
+        #expect(updated.hasPermission)
+        #expect(updated.currentLocation == resolvedLocation)
+        #expect(updated.hasResolvedLocation)
+        #expect(updated.passiveLocation == MapPassiveLocationState(isHealthy: true, restartToken: 2))
+        #expect(updated.followMode == .tracking)
+    }
+
+    @Test func locationStatePermissionLossMarksPassiveFeedUnhealthy() {
+        let state = MapLocationState(
+            permission: .authorizedWhenInUse,
+            currentLocation: nil,
+            passiveLocation: MapPassiveLocationState(isHealthy: true, restartToken: 4),
+            followMode: .trackingCompass
+        )
+
+        let updated = state.updatingPermission(.denied)
+
+        #expect(updated.permission == .denied)
+        #expect(updated.passiveLocation.isHealthy == false)
+        #expect(updated.passiveLocation.restartToken == 4)
+        #expect(updated.followMode == .none)
+    }
+
+    @Test func bearingBoxStateTracksExpansionCameraAndCompass() {
+        let camera = SavedMapCamera(
+            latitude: -36.4560494,
+            longitude: 148.2636783,
+            zoom: 9,
+            bearing: 15,
+            pitch: 5
+        )
+        let state = MapBearingBoxState(
+            isExpanded: false,
+            compassHeadingDegrees: -10,
+            camera: nil,
+            mapElevationMeters: .infinity
+        )
+        let updated = state
+            .togglingExpanded()
+            .updatingCompassHeading(725)
+            .updatingCamera(camera)
+            .updatingMapElevation(1234.5)
+
+        #expect(state.isExpanded == false)
+        #expect(state.compassHeadingDegrees == 350)
+        #expect(state.mapElevationMeters == nil)
+        #expect(updated.isExpanded)
+        #expect(updated.compassHeadingDegrees == 5)
+        #expect(updated.camera == camera)
+        #expect(updated.mapElevationMeters == 1234.5)
+    }
+
+    @Test func runtimeCarriesLocationState() throws {
+        let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
+        let location = MapCurrentLocation(
+            latitude: -36.4560494,
+            longitude: 148.2636783,
+            timestamp: Date(timeIntervalSince1970: 400),
+            horizontalAccuracyMeters: 5
+        )
+        let locationState = MapLocationState(
+            permission: .authorizedWhenInUse,
+            currentLocation: location,
+            passiveLocation: MapPassiveLocationState(isHealthy: true, restartToken: 3),
+            followMode: .trackingCompass
+        )
+
+        let bearingBoxState = MapBearingBoxState(
+            isExpanded: true,
+            compassHeadingDegrees: 270,
+            camera: SavedMapCamera(
+                latitude: -36.4,
+                longitude: 148.2,
+                zoom: 10,
+                bearing: 20,
+                pitch: 10
+            ),
+            mapElevationMeters: 512.3
+        )
+
+        let state = MapSceneRuntimeState(
+            selectedTarget: .online(target),
+            locationState: locationState,
+            bearingBoxState: bearingBoxState
+        )
+
+        #expect(state.locationState == locationState)
+        #expect(state.locationState.hasPermission)
+        #expect(state.locationState.currentLocation == location)
+        #expect(state.locationState.passiveLocation == MapPassiveLocationState(isHealthy: true, restartToken: 3))
+        #expect(state.locationState.followMode == .trackingCompass)
+        #expect(state.bearingBoxState == bearingBoxState)
+        #expect(state.bearingBoxState.isExpanded)
     }
 
     @Test func mapAndCameraReferenceBoxesRetainAssignedState() {

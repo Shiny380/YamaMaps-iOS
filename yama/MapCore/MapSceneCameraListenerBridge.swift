@@ -5,20 +5,23 @@ final class MapSceneCameraListenerBridge {
     private let cameraReferences: MapSceneCameraReferences
     private let currentMapOpenKey: () -> MapOpenKey?
     private let saveCamera: (MapOpenKey, SavedMapCamera) -> Void
-    private let isTrackingActive: () -> Bool
+    private let followMode: () -> MapFollowMode
+    private let currentLocation: () -> MapCurrentLocation?
     private let onTrackingReset: () -> Void
 
     init(
         cameraReferences: MapSceneCameraReferences,
         currentMapOpenKey: @escaping () -> MapOpenKey?,
         saveCamera: @escaping (MapOpenKey, SavedMapCamera) -> Void,
-        isTrackingActive: @escaping () -> Bool = { false },
+        followMode: @escaping () -> MapFollowMode = { .none },
+        currentLocation: @escaping () -> MapCurrentLocation? = { nil },
         onTrackingReset: @escaping () -> Void = {}
     ) {
         self.cameraReferences = cameraReferences
         self.currentMapOpenKey = currentMapOpenKey
         self.saveCamera = saveCamera
-        self.isTrackingActive = isTrackingActive
+        self.followMode = followMode
+        self.currentLocation = currentLocation
         self.onTrackingReset = onTrackingReset
     }
 
@@ -32,6 +35,12 @@ final class MapSceneCameraListenerBridge {
         cameraReferences.observedCamera = camera
         cameraReferences.bearingBoxCamera = camera
 
+        if followMode() == .tracking,
+           let currentLocation = currentLocation(),
+           !MapTrackingResetPolicy.isCameraTargetFollowingUser(camera: camera, userLocation: currentLocation) {
+            onTrackingReset()
+        }
+
         guard let mapOpenKey = currentMapOpenKey() else {
             return
         }
@@ -39,7 +48,7 @@ final class MapSceneCameraListenerBridge {
     }
 
     func handleGestureMoveBegin() {
-        guard isTrackingActive() else {
+        guard followMode().isTrackingActive else {
             return
         }
         onTrackingReset()

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import yama
 
@@ -55,6 +56,88 @@ struct MapSceneCameraListenerBridgeTests {
         #expect(persistedCamera == idleCamera)
     }
 
+    @Test func idleResetsTrackingWhenTrackingCameraDriftsFromUser() {
+        let references = MapSceneCameraReferences()
+        var resetCount = 0
+        let bridge = MapSceneCameraListenerBridge(
+            cameraReferences: references,
+            currentMapOpenKey: { nil },
+            saveCamera: { _, _ in },
+            followMode: { .tracking },
+            currentLocation: {
+                MapCurrentLocation(
+                    latitude: -36.4560494,
+                    longitude: 148.2636783,
+                    timestamp: Date(timeIntervalSince1970: 100)
+                )
+            },
+            onTrackingReset: { resetCount += 1 }
+        )
+        let driftedCamera = SavedMapCamera(
+            latitude: -36.40,
+            longitude: 148.20,
+            zoom: 9,
+            bearing: 12,
+            pitch: 25
+        )
+
+        bridge.handleCameraIdle(driftedCamera)
+
+        #expect(resetCount == 1)
+    }
+
+    @Test func idleDoesNotResetForCompassModeOrMatchingTarget() {
+        let references = MapSceneCameraReferences()
+        var resetCount = 0
+        let matchingTrackingBridge = MapSceneCameraListenerBridge(
+            cameraReferences: references,
+            currentMapOpenKey: { nil },
+            saveCamera: { _, _ in },
+            followMode: { .tracking },
+            currentLocation: {
+                MapCurrentLocation(
+                    latitude: -36.4560494,
+                    longitude: 148.2636783,
+                    timestamp: Date(timeIntervalSince1970: 100)
+                )
+            },
+            onTrackingReset: { resetCount += 1 }
+        )
+        let compassBridge = MapSceneCameraListenerBridge(
+            cameraReferences: references,
+            currentMapOpenKey: { nil },
+            saveCamera: { _, _ in },
+            followMode: { .trackingCompass },
+            currentLocation: {
+                MapCurrentLocation(
+                    latitude: -36.4560494,
+                    longitude: 148.2636783,
+                    timestamp: Date(timeIntervalSince1970: 100)
+                )
+            },
+            onTrackingReset: { resetCount += 100 }
+        )
+        let matchingCamera = SavedMapCamera(
+            latitude: -36.4560494,
+            longitude: 148.2636783,
+            zoom: 9,
+            bearing: 12,
+            pitch: 25
+        )
+        let driftedCamera = SavedMapCamera(
+            latitude: -36.40,
+            longitude: 148.20,
+            zoom: 9,
+            bearing: 12,
+            pitch: 25
+        )
+
+        matchingTrackingBridge.handleCameraIdle(matchingCamera)
+        compassBridge.handleCameraIdle(driftedCamera)
+
+        #expect(resetCount == 0)
+    }
+
     @Test func gestureMoveBeginResetsTrackingOnlyWhenTrackingIsActive() {
         let references = MapSceneCameraReferences()
         var resetCount = 0
@@ -62,14 +145,14 @@ struct MapSceneCameraListenerBridgeTests {
             cameraReferences: references,
             currentMapOpenKey: { nil },
             saveCamera: { _, _ in },
-            isTrackingActive: { true },
+            followMode: { .tracking },
             onTrackingReset: { resetCount += 1 }
         )
         let inactiveBridge = MapSceneCameraListenerBridge(
             cameraReferences: references,
             currentMapOpenKey: { nil },
             saveCamera: { _, _ in },
-            isTrackingActive: { false },
+            followMode: { .none },
             onTrackingReset: { resetCount += 100 }
         )
 

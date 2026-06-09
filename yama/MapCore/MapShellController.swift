@@ -77,6 +77,7 @@ final class MapShellController {
         self.savedLayerOverridesByKey = restoredSnapshot?.savedLayerOverridesByKey ?? [:]
         self.savedAllowLayeringByKey = restoredSnapshot?.savedAllowLayeringByKey ?? [:]
         self.preferredOnlineStyleIDsByRegion = restoredSnapshot?.preferredOnlineStyleIDsByRegion ?? [:]
+        self.sceneUIState = MapSceneUIState(actionDockSide: restoredSnapshot?.actionDockSide ?? .bottomRight)
     }
 
     convenience init(
@@ -139,7 +140,16 @@ final class MapShellController {
             ),
             tileSources: currentTileSources,
             layerGroups: currentLayerGroups,
-            uiState: sceneUIState
+            uiState: sceneUIState,
+            locationState: MapLocationState(),
+            bearingBoxState: MapBearingBoxState(),
+            isActionDockExpanded: false,
+            currentCanvasName: sceneUIState.activityState == .draw ? "New / unsaved canvas" : nil,
+            lineTrackingDisplay: nil,
+            isLineTrackingActive: false,
+            isRecordingStarted: false,
+            isRecordingPaused: false,
+            isFreehandActive: false
         )
     }
 
@@ -430,15 +440,7 @@ final class MapShellController {
         }
 
         let updatedGroups = updateLayerGroups(currentGroups: currentGroups, groupID: groupID) { group in
-            LayerGroup(
-                id: group.id,
-                label: group.label,
-                isRaster: group.isRaster,
-                layers: group.layers,
-                visible: isVisible,
-                opacity: group.opacity,
-                avoidOverlap: group.avoidOverlap
-            )
+            group.updatingVisibility(isVisible)
         }
         replaceActiveLayerGroups(updatedGroups)
         persistOverrides(for: layerOverrideKey, groups: updatedGroups, groupIDs: Set([groupID]))
@@ -451,15 +453,7 @@ final class MapShellController {
 
         let clampedOpacity = min(max(opacity, 0), 1)
         let updatedGroups = updateLayerGroups(currentGroups: activeStyleBucket.layerGroups, groupID: groupID) { group in
-            LayerGroup(
-                id: group.id,
-                label: group.label,
-                isRaster: group.isRaster,
-                layers: group.layers,
-                visible: group.visible,
-                opacity: clampedOpacity,
-                avoidOverlap: group.avoidOverlap
-            )
+            group.updatingOpacity(clampedOpacity)
         }
         replaceActiveLayerGroups(updatedGroups)
         persistOverrides(for: layerOverrideKey, groups: updatedGroups, groupIDs: Set([groupID]))
@@ -549,6 +543,14 @@ final class MapShellController {
         case nil:
             break
         }
+    }
+
+    func setActionDockSide(_ actionDockSide: MapActionDockSide) {
+        guard sceneUIState.actionDockSide != actionDockSide else {
+            return
+        }
+        sceneUIState = sceneUIState.settingActionDockSide(actionDockSide)
+        persistSessionSnapshot()
     }
 
     func setDrawingCanvasVisible(_ isVisible: Bool) {
@@ -794,7 +796,8 @@ final class MapShellController {
             savedCamerasByMapKey: savedCamerasByMapKey,
             savedLayerOverridesByKey: savedLayerOverridesByKey,
             savedAllowLayeringByKey: savedAllowLayeringByKey,
-            preferredOnlineStyleIDsByRegion: preferredOnlineStyleIDsByRegion
+            preferredOnlineStyleIDsByRegion: preferredOnlineStyleIDsByRegion,
+            actionDockSide: sceneUIState.actionDockSide == .bottomRight ? nil : sceneUIState.actionDockSide
         )
         try? mapSessionStore.saveSnapshot(snapshot)
     }

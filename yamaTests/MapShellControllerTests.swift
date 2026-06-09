@@ -976,6 +976,76 @@ struct MapShellControllerTests {
         ])
     }
 
+    @Test func restoringSnapshotUsesPersistedActionDockSide() {
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: MapSessionSnapshot(actionDockSide: .bottomLeft)),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        #expect(controller.sceneInput.uiState.actionDockSide == .bottomLeft)
+    }
+
+    @Test func settingActionDockSidePersistsNonDefaultPreference() throws {
+        let store = StubMapSessionStore(snapshot: nil)
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: store,
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        controller.setActionDockSide(.bottomLeft)
+
+        let savedSnapshot = try #require(store.savedSnapshots.last)
+        let persistedSnapshot = try #require(savedSnapshot)
+        #expect(persistedSnapshot.actionDockSide == .bottomLeft)
+    }
+
+    @Test func resettingActionDockSideToDefaultOmitsPersistedPreference() throws {
+        let store = StubMapSessionStore(snapshot: nil)
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: store,
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        controller.setActionDockSide(.bottomLeft)
+        controller.setActionDockSide(.bottomRight)
+
+        let savedSnapshot = try #require(store.savedSnapshots.last)
+        let persistedSnapshot = try #require(savedSnapshot)
+        #expect(persistedSnapshot.actionDockSide == nil)
+    }
+
+    @Test func actionDockSidePropagatesIntoSceneInput() {
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        controller.setActionDockSide(.bottomLeft)
+
+        #expect(controller.sceneInput.uiState.actionDockSide == .bottomLeft)
+        let placement = MapSceneChromePlacementState(
+            input: controller.sceneInput,
+            containerState: MapSceneContainerState(input: controller.sceneInput, selectedOnlineRegionName: nil)
+        )
+        #expect(placement.actionDockSide == .bottomLeft)
+    }
+
     @Test func activeStyleLoadedPopulatesSceneInputTileSourcesAndLayerGroups() async throws {
         let selectedTarget = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
         let controller = MapShellController(
