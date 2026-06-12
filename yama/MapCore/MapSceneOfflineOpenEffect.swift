@@ -21,45 +21,6 @@ struct OfflineRegionOpenEffectState: Equatable, Sendable {
     let cameraAction: MapSceneCameraAction
 }
 
-func parseOfflineRegionMetadata(_ metadataJSON: String?) -> OfflineRegionMetadata {
-    guard let metadataJSON,
-          let data = metadataJSON.data(using: .utf8),
-          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-        return OfflineRegionMetadata()
-    }
-
-    func stringValue(for key: String) -> String? {
-        (json[key] as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .nilIfEmpty
-    }
-
-    let selectedSourceIDs = (json["selected_source_ids"] as? [Any])?
-        .compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
-        .filter { !$0.isEmpty }
-        ?? []
-    let bounds: RegionBounds? = {
-        guard let boundsJSON = json["bounds"] as? [String: Any],
-              let north = boundsJSON["latN"] as? Double,
-              let east = boundsJSON["lonE"] as? Double,
-              let south = boundsJSON["latS"] as? Double,
-              let west = boundsJSON["lonW"] as? Double else {
-            return nil
-        }
-        return RegionBounds(north: north, east: east, south: south, west: west)
-    }()
-
-    return OfflineRegionMetadata(
-        regionID: stringValue(for: "region_id"),
-        sourceRegionID: stringValue(for: "source_region_id"),
-        sourceRegionName: stringValue(for: "source_region_name"),
-        userLabel: stringValue(for: "user_label"),
-        styleID: stringValue(for: "style_id"),
-        selectedSourceIDs: selectedSourceIDs,
-        bounds: bounds
-    )
-}
-
 func resolveOfflineStyleSelection(
     styleURI: String?,
     metadataJSON: String?

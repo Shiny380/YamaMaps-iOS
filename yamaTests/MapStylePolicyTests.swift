@@ -139,4 +139,70 @@ struct MapStylePolicyTests {
             MapStyle(id: "terrain", label: "Terrain")
         ])
     }
+
+    @Test func offlineDefaultSourceSelectionPrefersVisibleLayerToSourceMappings() {
+        let selected = resolveDefaultSelectedSourcesForOfflineDownload(
+            tileSources: [
+                "snow-depth": TileSource(
+                    id: "snow-depth",
+                    label: "Snow Depth",
+                    layers: [StyleLayer(id: "snow-depth-layer")]
+                ),
+                "slope-angle": TileSource(
+                    id: "slope-angle",
+                    label: "Slope Angle",
+                    layers: [StyleLayer(id: "slope-angle-layer")]
+                )
+            ],
+            layerGroups: [
+                "snow-depth": LayerGroup(
+                    id: "snow-depth",
+                    label: "Snow Depth",
+                    layers: [StyleLayer(id: "snow-depth-layer")],
+                    visible: true
+                ),
+                "slope-angle": LayerGroup(
+                    id: "slope-angle",
+                    label: "Slope Angle",
+                    layers: [StyleLayer(id: "slope-angle-layer")],
+                    visible: false
+                )
+            ]
+        )
+
+        #expect(selected == ["snow-depth"])
+    }
+
+    @Test func offlineDefaultSourceSelectionFallsBackToTokenMatchingWhenLayerIDsDoNotResolve() {
+        let selected = resolveDefaultSelectedSourcesForOfflineDownload(
+            tileSources: [
+                "imagery-source": TileSource(
+                    id: "imagery-source",
+                    label: "Satellite Imagery",
+                    layers: []
+                ),
+                "roads": TileSource(
+                    id: "roads",
+                    label: "Road Network",
+                    layers: []
+                )
+            ],
+            layerGroups: [
+                "satellite-imagery": LayerGroup(
+                    id: "satellite-imagery",
+                    label: "Imagery",
+                    layers: [],
+                    visible: true
+                ),
+                "traffic": LayerGroup(
+                    id: "traffic",
+                    label: "Traffic",
+                    layers: [],
+                    visible: false
+                )
+            ]
+        )
+
+        #expect(selected == ["imagery-source"])
+    }
 }

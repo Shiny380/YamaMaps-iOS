@@ -62,3 +62,66 @@ func resolveBaseMapChoice(
     return baseMapStyles.first(where: { $0.id == styleID })
         ?? MapStyle(id: styleID, label: styleID)
 }
+
+func resolveDefaultSelectedSourcesForOfflineDownload(
+    tileSources: [String: TileSource],
+    layerGroups: [String: LayerGroup]
+) -> Set<String> {
+    guard !tileSources.isEmpty, !layerGroups.isEmpty else {
+        return []
+    }
+
+    let sourceByLayerID = tileSources.reduce(into: [String: String]()) { partial, entry in
+        for layer in entry.value.layers {
+            partial[layer.id] = entry.key
+        }
+    }
+    let visibleGroups = layerGroups.values.filter(\.visible)
+    guard !visibleGroups.isEmpty else {
+        return []
+    }
+
+    var selectedSources = Set<String>()
+    for group in visibleGroups {
+        for layer in group.layers {
+            if let sourceID = sourceByLayerID[layer.id] {
+                selectedSources.insert(sourceID)
+            }
+        }
+    }
+
+    if !selectedSources.isEmpty {
+        return selectedSources
+    }
+
+    let normalizedSources = tileSources.mapValues { normalizeOfflineSelectionTokens($0.id, $0.label) }
+    for group in visibleGroups {
+        let groupTokens = normalizeOfflineSelectionTokens(group.id, group.label)
+        for (sourceID, sourceTokens) in normalizedSources {
+            let hasMatch = groupTokens.contains { token in
+                sourceTokens.contains { sourceToken in
+                    token == sourceToken || token.contains(sourceToken) || sourceToken.contains(token)
+                }
+            }
+            if hasMatch {
+                selectedSources.insert(sourceID)
+            }
+        }
+    }
+
+    return selectedSources
+}
+
+private func normalizeOfflineSelectionTokens(_ values: String...) -> Set<String> {
+    Set(
+        values
+            .flatMap { value in
+                value
+                    .lowercased()
+                    .replacingOccurrences(of: "[^a-z0-9]+", with: " ", options: .regularExpression)
+                    .split(separator: " ")
+                    .map(String.init)
+                    .filter { $0.count > 2 }
+            }
+    )
+}

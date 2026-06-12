@@ -16,8 +16,11 @@ struct OfflineRegionMetadata: Equatable, Sendable, Codable {
     let sourceRegionID: String?
     let sourceRegionName: String?
     let userLabel: String?
+    let url: String?
     let styleID: String?
     let selectedSourceIDs: [String]
+    let isDefaultRegion: Bool
+    let isHidden: Bool
     let bounds: RegionBounds?
 
     init(
@@ -25,18 +28,24 @@ struct OfflineRegionMetadata: Equatable, Sendable, Codable {
         sourceRegionID: String? = nil,
         sourceRegionName: String? = nil,
         userLabel: String? = nil,
+        url: String? = nil,
         styleID: String? = nil,
         selectedSourceIDs: [String] = [],
+        isDefaultRegion: Bool = false,
+        isHidden: Bool = false,
         bounds: RegionBounds? = nil
     ) {
         self.regionID = regionID?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.sourceRegionID = sourceRegionID?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.sourceRegionName = sourceRegionName?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.userLabel = userLabel?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        self.url = url?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.styleID = styleID?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.selectedSourceIDs = selectedSourceIDs
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+        self.isDefaultRegion = isDefaultRegion
+        self.isHidden = isHidden
         self.bounds = bounds
     }
 }

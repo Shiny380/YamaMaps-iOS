@@ -230,6 +230,38 @@ struct MapShellControllerTests {
         #expect(controller.currentRegion == nil)
     }
 
+    @Test func loadingServerDataBootstrapsOfflineRegionsOnStartup() async {
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] },
+            loadOfflineRegions: {
+                OfflineRegionBootstrapResult(
+                    split: OfflineRegionVisibilitySplit(regions: [
+                        OfflineRegionListItem(
+                            id: "pack-1",
+                            userLabel: "Visible Pack",
+                            bounds: RegionBounds(north: 2, east: 3, south: 1, west: 0)
+                        ),
+                        OfflineRegionListItem(
+                            id: "pack-hidden",
+                            userLabel: "Hidden Pack",
+                            bounds: RegionBounds(north: 2, east: 3, south: 1, west: 0),
+                            isHidden: true
+                        )
+                    ])
+                )
+            }
+        )
+
+        await controller.loadServerDataIfNeeded()
+
+        #expect(controller.offlineRegions.map(\.id) == ["pack-1"])
+    }
+
     @Test func regionBrowserNavigatesProviderAndSubregionHierarchy() async throws {
         let alpineLeaf = NavRegion(
             id: "alpine-leaf",
@@ -1619,6 +1651,94 @@ struct MapShellControllerTests {
         #expect(persistedSnapshot.savedAllowLayeringByKey == [
             "online:region-1|terrain": true
         ])
+    }
+    @Test func creatingOfflineRegionFromMapBuildsVisibleCreateRequestAndRefreshesVisibleRows() async throws {
+        let region = NavRegion(
+            id: "region-1",
+            name: "Region One",
+            bounds: RegionBounds(north: 2, east: 3, south: 1, west: 0),
+            available: true,
+            subRegions: [],
+            availableStyleIDs: ["terrain"],
+            defaultStyleID: "terrain",
+            info: nil
+        )
+        let provider = MapRegionProvider(id: "provider-1", name: "Provider", navRegions: [region])
+        let createdRow = OfflineRegionListItem(
+            id: "offline-1",
+            userLabel: "Saved region",
+            bounds: RegionBounds(north: 1.5, east: 2.5, south: 1.1, west: 0.2),
+            sourceRegionID: "region-1",
+            metadataJSON: #"{"region_id":"offline-1"}"#,
+            styleURI: "https://example.com/filtered.json"
+        )
+        let capturedRequest = LockedBox<VisibleOfflineRegionCreateRequest?>(nil)
+
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            runtimeServerEnvironment: RuntimeServerEnvironment(
+                configProvider: StubServerBaseURLProvider(serverURL: "https://example.com")
+            ),
+            loadCachedRegions: { [provider] },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [provider], changed: false) },
+            loadCachedStyles: { [MapStyle(id: "terrain", label: "Terrain")] },
+            refreshStyles: { [MapStyle(id: "terrain", label: "Terrain")] },
+            createOfflineRegion: { request in
+                capturedRequest.set(request)
+                return [createdRow]
+            }
+        )
+
+        await controller.loadServerDataIfNeeded()
+        controller.openOnlineRegionFromRegions(region)
+        await controller.createOfflineRegionFromMap(
+            selection: OfflineRegionSelection(
+                vertices: [
+                    OfflineSelectionVertex(latitude: 1.1, longitude: 0.2),
+                    OfflineSelectionVertex(latitude: 1.1, longitude: 2.5),
+                    OfflineSelectionVertex(latitude: 1.5, longitude: 2.5),
+                    OfflineSelectionVertex(latitude: 1.5, longitude: 0.2)
+                ],
+                userLabel: " Saved region ",
+                minZoom: 9,
+                maxZoom: 16
+            ),
+            defaultRegionMinimumZoom: 7,
+            selectedSourceIDs: ["roads", "buildings"]
+        )
+
+        let request = try #require(capturedRequest.value)
+        #expect(request.sourceRegionID == "region-1")
+        #expect(request.sourceRegionName == "Region One")
+        #expect(request.styleID == "terrain")
+        #expect(request.onlineStyleURI == "https://example.com/v0/tiles/styles/terrain/style.json")
+        #expect(request.sourceRegionBounds == RegionBounds(north: 2, east: 3, south: 1, west: 0))
+        #expect(request.defaultRegionMinimumZoom == 7)
+        #expect(request.selectedSourceIDs == ["roads", "buildings"])
+        #expect(controller.offlineRegions == [createdRow])
+        #expect(controller.errorMessage == nil)
+    }
+}
+
+private final class LockedBox<Value> {
+    private let lock = NSLock()
+    private var storage: Value
+
+    init(_ value: Value) {
+        storage = value
+    }
+
+    var value: Value {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+
+    func set(_ value: Value) {
+        lock.lock()
+        storage = value
+        lock.unlock()
     }
 }
 

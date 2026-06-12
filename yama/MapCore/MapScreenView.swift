@@ -5,12 +5,15 @@ struct MapScreenView: View {
     let input: MapSceneInput
     let selectedOnlineRegion: NavRegion?
     let currentAllowLayering: Bool
+    let selectionColor: Color
     let onBack: () -> Void
     let onPresentSheet: (MapSceneSheet?) -> Void
     let onBaseMapSelected: (MapStyle) -> Void
     let onLayerVisibilityChange: (String, Bool) -> Void
     let onLayerOpacityChange: (String, Double) -> Void
     let onAllowLayeringChange: (Bool) -> Void
+    let onActivityStateChange: (MapActivityState) -> Void
+    let onCreateOfflineRegion: (OfflineRegionSelection, Double, [String]) async -> Void
     let onStyleLoaded: (String?, String?) -> Void
 
     @State private var authorizationController = MapLocationAuthorizationController()
@@ -20,6 +23,8 @@ struct MapScreenView: View {
     @State private var pendingProgrammaticCamera: SavedMapCamera?
     @State private var bearingBoxCamera: SavedMapCamera?
     @State private var toastMessage: String?
+    @State private var offlineRegionSelection = OfflineRegionSelectionDraft()
+    @State private var offlineRegionMapBridge = OfflineRegionMapBridge()
 
     private var liveInput: MapSceneInput {
         MapSceneInput(
@@ -94,11 +99,40 @@ struct MapScreenView: View {
         selectedOnlineRegion?.bounds ?? input.activeRegionBounds
     }
 
+    private var isSelectingOfflineRegion: Bool {
+        input.uiState.activityState == .createRegion && input.selectedTarget?.kind == .online
+    }
+
+    private var isPresentingOfflineRegionSaveDialog: Bool {
+        isSelectingOfflineRegion && offlineRegionSelection.pendingAccept && !offlineRegionSelection.isEmpty
+    }
+
+    private var offlineRegionSaveDialogBinding: Binding<Bool> {
+        Binding(
+            get: { isPresentingOfflineRegionSaveDialog },
+            set: { isPresented in
+                if !isPresented {
+                    dismissOfflineRegionSelection()
+                }
+            }
+        )
+    }
+
+    private var offlineRegionSaveDialogState: OfflineRegionSaveDialogState {
+        OfflineRegionSaveDialogState(
+            selection: offlineRegionSelection.snapshot(),
+            startZoom: Int(currentCamera.zoom.rounded()),
+            tileSources: input.tileSources,
+            layerGroups: input.layerGroups
+        )
+    }
+
     var body: some View {
         ZStack {
             MapScreenSurfaceView(
                 input: liveInput,
                 containerState: containerState,
+                mapBridge: offlineRegionMapBridge,
                 onStyleLoaded: onStyleLoaded,
                 onCameraChanged: handleCameraChanged,
                 onCameraIdle: handleCameraIdle,
@@ -108,6 +142,23 @@ struct MapScreenView: View {
             )
             .ignoresSafeArea(edges: .all)
 
+            if isSelectingOfflineRegion {
+                OfflineRegionMapSelectionOverlay(
+                    bridge: offlineRegionMapBridge,
+                    selection: $offlineRegionSelection,
+                    color: selectionColor,
+                    camera: currentCamera
+                )
+                .ignoresSafeArea(edges: .all)
+
+                OfflineRegionSelectionControlsView(
+                    canAccept: !offlineRegionSelection.isEmpty,
+                    onAccept: presentOfflineRegionSaveDialog,
+                    onCancel: dismissOfflineRegionSelection
+                )
+                .ignoresSafeArea(edges: .all)
+            }
+
             MapScreenChromeView(
                 input: liveInput,
                 containerState: containerState,
@@ -115,6 +166,7 @@ struct MapScreenView: View {
                 toastMessage: toastMessage,
                 onBack: onBack,
                 onPresentSheet: onPresentSheet,
+                onDownloadRegionTap: beginOfflineRegionSelection,
                 onLocationTap: handleLocationButtonTap,
                 onToast: showToast
             )
@@ -130,17 +182,35 @@ struct MapScreenView: View {
                 onAllowLayeringChange: onAllowLayeringChange
             )
         }
+        .sheet(isPresented: offlineRegionSaveDialogBinding) {
+            OfflineRegionSaveDialogView(
+                state: offlineRegionSaveDialogState,
+                onDismiss: dismissOfflineRegionSelection,
+                onSave: saveOfflineRegion
+            )
+        }
         .task {
             configureLocationStateIfNeeded()
+            syncOfflineRegionSelectionMode()
         }
         .onDisappear {
             authorizationController.onStatusChange = nil
         }
         .onChange(of: input.selectedTarget) { _, _ in
             resetCameraStateForNewMapInput()
+            if !isSelectingOfflineRegion {
+                dismissOfflineRegionSelectionIfNeeded()
+            }
+            syncOfflineRegionSelectionMode()
         }
         .onChange(of: input.regionNavigationNonce) { _, _ in
             resetCameraStateForNewMapInput()
+        }
+        .onChange(of: input.uiState.activityState) { _, _ in
+            if !isSelectingOfflineRegion {
+                dismissOfflineRegionSelectionIfNeeded()
+            }
+            syncOfflineRegionSelectionMode()
         }
     }
 
@@ -174,6 +244,63 @@ struct MapScreenView: View {
         requestedCamera = nil
         pendingProgrammaticCamera = nil
         bearingBoxCamera = input.initialCamera
+    }
+
+    private func beginOfflineRegionSelection() {
+        offlineRegionSelection.clear()
+        onActivityStateChange(.createRegion)
+        syncOfflineRegionSelectionMode()
+    }
+
+    private func presentOfflineRegionSaveDialog() {
+        guard !offlineRegionSelection.isEmpty else {
+            return
+        }
+        offlineRegionSelection.normalizeToRectangle()
+        offlineRegionSelection.pendingAccept = true
+    }
+
+    private func dismissOfflineRegionSelectionIfNeeded() {
+        guard !offlineRegionSelection.isEmpty || offlineRegionSelection.pendingAccept else {
+            return
+        }
+        offlineRegionSelection.clear()
+    }
+
+    private func dismissOfflineRegionSelection() {
+        offlineRegionSelection.clear()
+        onActivityStateChange(.default)
+        syncOfflineRegionSelectionMode()
+    }
+
+    private func syncOfflineRegionSelectionMode() {
+        offlineRegionMapBridge.updateSelectionMode(
+            isEnabled: isSelectingOfflineRegion,
+            selection: $offlineRegionSelection
+        )
+    }
+
+    private func saveOfflineRegion(_ result: OfflineRegionSaveDialogResult) {
+        applyOfflineRegionSaveResult(result)
+        let selection = offlineRegionSelection.snapshot()
+        let defaultRegionMinimumZoom = resolvedDefaultRegionMinimumZoom
+
+        dismissOfflineRegionSelection()
+        Task {
+            await onCreateOfflineRegion(selection, defaultRegionMinimumZoom, result.selectedSourceIDs)
+        }
+    }
+
+    private var resolvedDefaultRegionMinimumZoom: Double {
+        selectedOnlineRegion?.bounds.map {
+            offlineRegionMapBridge.estimateFirstTileZoom(for: $0)
+        } ?? 1.0
+    }
+
+    private func applyOfflineRegionSaveResult(_ result: OfflineRegionSaveDialogResult) {
+        offlineRegionSelection.userLabel = result.userLabel
+        offlineRegionSelection.minZoom = result.minZoom
+        offlineRegionSelection.maxZoom = result.maxZoom
     }
 
     private func handleAuthorizationChange(_ status: CLAuthorizationStatus) {
@@ -295,9 +422,49 @@ struct MapScreenView: View {
     }
 }
 
+private struct OfflineRegionSelectionControlsView: View {
+    let canAccept: Bool
+    let onAccept: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                VStack(spacing: 8) {
+                    Button(action: onAccept) {
+                        Image(systemName: "checkmark")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.black)
+                            .frame(width: 56, height: 56)
+                            .background(Color.green, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canAccept)
+                    .opacity(canAccept ? 1 : 0.5)
+                    .accessibilityLabel("Accept region selection")
+
+                    Button(action: onCancel) {
+                        Image(systemName: "xmark")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.black)
+                            .frame(width: 56, height: 56)
+                            .background(Color.red, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Cancel region selection")
+                }
+                .padding(16)
+            }
+        }
+    }
+}
+
 private struct MapScreenSurfaceView: View {
     let input: MapSceneInput
     let containerState: MapSceneContainerState
+    let mapBridge: OfflineRegionMapBridge
     let onStyleLoaded: (String?, String?) -> Void
     let onCameraChanged: (SavedMapCamera) -> Void
     let onCameraIdle: (SavedMapCamera) -> Void
@@ -309,6 +476,7 @@ private struct MapScreenSurfaceView: View {
         ZStack {
             MapSceneRenderSurface(
                 state: MapSceneRenderSurfaceState(input: input),
+                mapBridge: mapBridge,
                 height: nil,
                 cornerRadius: 0,
                 showsBorder: false,
@@ -342,6 +510,7 @@ private struct MapScreenChromeView: View {
     let toastMessage: String?
     let onBack: () -> Void
     let onPresentSheet: (MapSceneSheet?) -> Void
+    let onDownloadRegionTap: () -> Void
     let onLocationTap: () -> Void
     let onToast: (String) -> Void
 
@@ -466,6 +635,7 @@ private struct MapScreenChromeView: View {
                         isActionDockExpanded.toggle()
                     },
                     onMainMenuTap: onBack,
+                    onDownloadRegionTap: onDownloadRegionTap,
                     onLayersTap: {
                         onPresentSheet(.layers)
                     },

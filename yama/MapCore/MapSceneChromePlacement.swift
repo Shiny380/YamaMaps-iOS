@@ -35,7 +35,7 @@ struct MapSceneChromePlacementState: Equatable, Sendable {
         self.actionDockSide = input.uiState.actionDockSide
         self.showsConnectionBanner = containerState.showsConnectionBanner
         self.showsBearingBox = input.selectedTarget != nil
-        self.showsActionArea = input.selectedTarget != nil
+        self.showsActionArea = input.selectedTarget != nil && input.uiState.activityState != .createRegion
         self.showsMapboxLogo = containerState.showsMapboxLogo
         self.topChromePadding = containerState.showsConnectionBanner ? 36 : 8
     }

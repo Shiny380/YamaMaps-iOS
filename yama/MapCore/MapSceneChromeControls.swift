@@ -61,6 +61,7 @@ enum MapActionDockUtilityKind: String, Equatable, Sendable {
 
 enum MapActionDockItemAction: Equatable, Sendable {
     case mainMenu
+    case downloadRegion
 }
 
 struct MapActionDockItem: Equatable, Sendable {
@@ -99,7 +100,7 @@ struct MapActionDockPresentationState: Equatable, Sendable {
             MapActionDockItem(title: "Record", systemImageName: "record.circle", isEnabled: hasActiveRegion, action: nil),
             MapActionDockItem(title: "Plan", systemImageName: "pencil", isEnabled: hasActiveRegion, action: nil),
             MapActionDockItem(title: "Collab Plan", systemImageName: "pencil.and.scribble", isEnabled: hasActiveRegion, action: nil),
-            MapActionDockItem(title: "Download region", systemImageName: "arrow.down.circle", isEnabled: canDownloadRegion, action: nil)
+            MapActionDockItem(title: "Download region", systemImageName: "arrow.down.circle", isEnabled: canDownloadRegion, action: .downloadRegion)
         ]
         let isLineTrackingActive = lineTrackingActiveOverride ?? input.isLineTrackingActive
         self.utilityKinds = isLineTrackingActive
@@ -230,6 +231,7 @@ struct MapSceneActionDockView: View {
     let state: MapActionDockPresentationState
     let onMenuTap: () -> Void
     let onMainMenuTap: () -> Void
+    let onDownloadRegionTap: () -> Void
     let onLayersTap: () -> Void
     let onOverlayToggle: () -> Void
     let onStopLineTracking: () -> Void
@@ -304,6 +306,9 @@ struct MapSceneActionDockView: View {
         switch item.action {
         case .mainMenu:
             onMainMenuTap()
+            onMenuTap()
+        case .downloadRegion:
+            onDownloadRegionTap()
             onMenuTap()
         case nil:
             break

@@ -83,12 +83,15 @@ private struct MapScreenRouteView: View {
             input: controller.sceneInput,
             selectedOnlineRegion: controller.selectedOnlineRegion,
             currentAllowLayering: controller.currentAllowLayering,
+            selectionColor: controller.settingsState.activeColorPreset.color,
             onBack: controller.returnToMainMenuFromMap,
             onPresentSheet: controller.presentSheet,
             onBaseMapSelected: controller.selectBaseMapStyle,
             onLayerVisibilityChange: controller.updateActiveLayerVisibility,
             onLayerOpacityChange: controller.updateActiveLayerOpacity,
             onAllowLayeringChange: controller.updateActiveAllowLayering,
+            onActivityStateChange: controller.changeActivityState,
+            onCreateOfflineRegion: controller.createOfflineRegionFromMap,
             onStyleLoaded: controller.handleActiveStyleLoaded
         )
     }

@@ -8,6 +8,8 @@
 	<string>$(GOOGLE_IOS_CLIENT_ID)</string>
 	<key>GIDServerClientID</key>
 	<string>$(GOOGLE_SERVER_CLIENT_ID)</string>
+	<key>MAX_OFFLINE_REGION_TILE_COUNT</key>
+	<string>$(MAX_OFFLINE_REGION_TILE_COUNT)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

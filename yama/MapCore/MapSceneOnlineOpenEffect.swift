@@ -39,7 +39,8 @@ func resolveOnlineRegionOpenEffect(
     baseMapStyles: [MapStyle],
     preferredStyleID: String? = nil,
     previousMapOpenKey: MapOpenKey?,
-    savedCamera: SavedMapCamera?
+    savedCamera: SavedMapCamera?,
+    endpoints: ServerEndpointBuilder = ServerEndpointBuilder()
 ) -> OnlineRegionOpenEffectState? {
     guard let onlineRegion,
           let nextMapOpenKey = MapOpenKey(onlineRegionID: onlineRegion.id) else {
@@ -68,7 +69,8 @@ func resolveOnlineRegionOpenEffect(
         styleSelection: resolveOnlineStyleSelection(
             baseMapStyles: baseMapStyles,
             onlineRegion: onlineRegion,
-            preferredStyleID: preferredStyleID
+            preferredStyleID: preferredStyleID,
+            endpoints: endpoints
         ),
         cameraAction: cameraAction
     )

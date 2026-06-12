@@ -1,8 +1,25 @@
+import CoreGraphics
 import Testing
 @testable import yama
 
 @MainActor
 struct MapSceneRenderSurfaceTests {
+    @Test func regionOpenFitLockOnlyRunsForFitBoundsCameraActions() {
+        let bounds = RegionBounds(north: 2, east: 2, south: 1, west: 1)
+        let savedCamera = SavedMapCamera(latitude: -36, longitude: 148, zoom: 9, bearing: 0, pitch: 0)
+
+        #expect(shouldFitAndLockRegionCamera(cameraAction: .fitBounds(bounds), activeRegionBounds: bounds))
+        #expect(!shouldFitAndLockRegionCamera(cameraAction: .restore(savedCamera), activeRegionBounds: bounds))
+        #expect(!shouldFitAndLockRegionCamera(cameraAction: .none, activeRegionBounds: bounds))
+        #expect(!shouldFitAndLockRegionCamera(cameraAction: .fitBounds(bounds), activeRegionBounds: nil))
+    }
+
+    @Test func regionOpenFitDefersUntilMapHasLaidOut() {
+        #expect(!canApplyRegionOpenCameraFit(mapSize: .zero))
+        #expect(!canApplyRegionOpenCameraFit(mapSize: CGSize(width: 320, height: 0)))
+        #expect(canApplyRegionOpenCameraFit(mapSize: CGSize(width: 320, height: 480)))
+    }
+
     @Test func offlineSurfaceUsesResolvedOfflineStyleURL() throws {
         let target = try #require(
             SelectedOfflineMapTarget(

@@ -35,7 +35,7 @@ struct RegionsScreenView: View {
                     onRegionInfoSelected: { selectedRegionInfo = $0 }
                 )
             case .offline:
-                RegionsOfflinePlaceholderView()
+                RegionsOfflineContentView(controller: controller)
             }
         }
         .navigationTitle("Regions")
@@ -149,14 +149,29 @@ private struct RegionsOnlineContentView: View {
     }
 }
 
-private struct RegionsOfflinePlaceholderView: View {
+@MainActor
+private struct RegionsOfflineContentView: View {
+    let controller: MapShellController
+
     var body: some View {
-        ContentUnavailableView(
-            "Offline Regions",
-            systemImage: "arrow.down.circle",
-            description: Text("Offline regions stay deferred in this shell slice.")
+        OfflineRegionsListView(
+            regions: controller.offlineRegions,
+            onRefresh: {
+                await controller.refreshOfflineRegions()
+            },
+            onOpenRegion: { region in
+                controller.openOfflineRegionFromRegions(region)
+            },
+            onRenameRegion: { region, requestedName in
+                await controller.renameOfflineRegionFromRegions(region, requestedName: requestedName)
+            },
+            onDeleteRegion: { region in
+                await controller.deleteOfflineRegionFromRegions(region)
+            }
         )
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task {
+            await controller.refreshOfflineRegions()
+        }
     }
 }
 

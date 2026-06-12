@@ -8,6 +8,12 @@ final class MapShellController {
     typealias RegionsRefresher = () async throws -> RefreshAvailableRegionsResult
     typealias CachedStylesLoader = () throws -> [MapStyle]
     typealias StylesRefresher = () async throws -> [MapStyle]
+    typealias OfflineRegionsLoader = () async -> OfflineRegionBootstrapResult
+    typealias OfflineRegionsSnapshotLoader = () async -> [OfflineRegionListItem]
+    typealias OfflineRegionsObserver = () -> AsyncStream<[OfflineRegionListItem]>
+    typealias OfflineRegionCreator = (_ request: VisibleOfflineRegionCreateRequest) async throws -> [OfflineRegionListItem]
+    typealias OfflineRegionRenamer = (_ region: OfflineRegionListItem, _ requestedName: String) async throws -> [OfflineRegionListItem]
+    typealias OfflineRegionDeleter = (_ region: OfflineRegionListItem) async throws -> [OfflineRegionListItem]
 
     let user: User
 
@@ -16,6 +22,12 @@ final class MapShellController {
     private let refreshRegions: RegionsRefresher
     private let loadCachedStyles: CachedStylesLoader
     private let refreshStyles: StylesRefresher
+    private let loadOfflineRegions: OfflineRegionsLoader
+    private let currentOfflineRegions: OfflineRegionsSnapshotLoader
+    private let observeOfflineRegions: OfflineRegionsObserver
+    private let createOfflineRegion: OfflineRegionCreator
+    private let renameOfflineRegion: OfflineRegionRenamer
+    private let deleteOfflineRegion: OfflineRegionDeleter
     private let connectionMonitor: ServerConnectionMonitor?
     private let runtimeServerEnvironment: RuntimeServerEnvironment
     private let mapUIPreferencesStore: MapUIPreferencesStore
@@ -23,6 +35,7 @@ final class MapShellController {
 
     private(set) var regionProviders: [MapRegionProvider] = []
     private(set) var baseMapStyles: [MapStyle] = []
+    private(set) var offlineRegions: [OfflineRegionListItem] = []
     private(set) var regionHistoryNames: [String] = []
     private(set) var activeShellRoute: AppShellRoute = .mainMenu
     private(set) var selectedMainMenuTab: MainMenuTab = .regions
@@ -54,6 +67,7 @@ final class MapShellController {
     private var savedAllowLayeringByKey: [String: Bool]
     private var preferredOnlineStyleIDsByRegion: [String: String]
     private var hasLoadedInitialData = false
+    private var offlineRegionObservationTask: Task<Void, Never>?
 
     init(
         user: User,
@@ -65,7 +79,13 @@ final class MapShellController {
         loadCachedRegions: @escaping CachedRegionsLoader,
         refreshRegions: @escaping RegionsRefresher,
         loadCachedStyles: @escaping CachedStylesLoader,
-        refreshStyles: @escaping StylesRefresher
+        refreshStyles: @escaping StylesRefresher,
+        loadOfflineRegions: @escaping OfflineRegionsLoader = { OfflineRegionBootstrapResult() },
+        currentOfflineRegions: @escaping OfflineRegionsSnapshotLoader = { [] },
+        observeOfflineRegions: @escaping OfflineRegionsObserver = { AsyncStream { $0.finish() } },
+        createOfflineRegion: @escaping OfflineRegionCreator = { _ in [] },
+        renameOfflineRegion: @escaping OfflineRegionRenamer = { _, _ in [] },
+        deleteOfflineRegion: @escaping OfflineRegionDeleter = { _ in [] }
     ) {
         self.user = user
         self.mapSessionStore = mapSessionStore
@@ -77,6 +97,12 @@ final class MapShellController {
         self.refreshRegions = refreshRegions
         self.loadCachedStyles = loadCachedStyles
         self.refreshStyles = refreshStyles
+        self.loadOfflineRegions = loadOfflineRegions
+        self.currentOfflineRegions = currentOfflineRegions
+        self.observeOfflineRegions = observeOfflineRegions
+        self.createOfflineRegion = createOfflineRegion
+        self.renameOfflineRegion = renameOfflineRegion
+        self.deleteOfflineRegion = deleteOfflineRegion
 
         let restoredSnapshot = (try? mapSessionStore.loadSnapshot()) ?? nil
         self.selectedTarget = restoredSnapshot?.selectedTarget
@@ -103,6 +129,7 @@ final class MapShellController {
         )
         self.sceneUIState = MapSceneUIState(actionDockSide: initialActionDockSide)
         self.showsIntroductionDialog = !introSeenStore.hasSeenIntro(userID: user.id)
+        startOfflineRegionObservation()
     }
 
     convenience init(
@@ -127,6 +154,9 @@ final class MapShellController {
         )
         let availableRegionsRepository = AvailableRegionsRepository(client: client)
         let baseMapStylesRepository = BaseMapStylesRepository(client: client)
+        let offlineRegionsRepository = OfflineRegionsRepository(
+            manager: MapLibreNativeOfflinePackManager()
+        )
 
         self.init(
             user: user,
@@ -144,6 +174,32 @@ final class MapShellController {
             },
             refreshStyles: {
                 try await baseMapStylesRepository.refreshStyles()
+            },
+            loadOfflineRegions: {
+                await offlineRegionsRepository.initializeIfNeeded()
+                return await offlineRegionsRepository.currentBootstrapResult()
+            },
+            currentOfflineRegions: {
+                await offlineRegionsRepository.initializeIfNeeded()
+                return offlineRegionsRepository.offlineRegions
+            },
+            observeOfflineRegions: {
+                offlineRegionsRepository.offlineRegionUpdates()
+            },
+            createOfflineRegion: { request in
+                await offlineRegionsRepository.initializeIfNeeded()
+                _ = try await offlineRegionsRepository.createVisibleRegion(request: request)
+                return offlineRegionsRepository.offlineRegions
+            },
+            renameOfflineRegion: { region, requestedName in
+                await offlineRegionsRepository.initializeIfNeeded()
+                try await offlineRegionsRepository.renameRegion(region, requestedName: requestedName)
+                return offlineRegionsRepository.offlineRegions
+            },
+            deleteOfflineRegion: { region in
+                await offlineRegionsRepository.initializeIfNeeded()
+                try await offlineRegionsRepository.deleteRegion(region)
+                return offlineRegionsRepository.offlineRegions
             }
         )
     }
@@ -181,7 +237,7 @@ final class MapShellController {
     }
 
     var rootNavRegion: NavRegion? {
-        buildAvailableRegionsRoot(from: regionProviders)
+        AvailableRegionsTree(providers: regionProviders).root
     }
 
     var regionHistory: [NavRegion] {
@@ -211,11 +267,7 @@ final class MapShellController {
     }
 
     var availableOnlineRegions: [NavRegion] {
-        guard let rootNavRegion else {
-            return []
-        }
-        return flattenRegions(from: rootNavRegion.subRegions)
-            .filter { $0.available && $0.subRegions.isEmpty && !$0.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        AvailableRegionsTree(providers: regionProviders).availableLeafRegions
     }
 
     var selectedOnlineRegion: NavRegion? {
@@ -257,6 +309,116 @@ final class MapShellController {
         setMapReturnTab(selectedMainMenuTab)
         selectTarget(.online(target))
         showMapScreen()
+    }
+
+    func openOfflineRegionFromRegions(_ region: OfflineRegionListItem) {
+        guard let target = region.selectedTarget else {
+            return
+        }
+        setMapReturnTab(selectedMainMenuTab)
+        selectTarget(.offline(target))
+        showMapScreen()
+    }
+
+    func refreshOfflineRegions() async {
+        offlineRegions = await currentOfflineRegions()
+    }
+
+    private func startOfflineRegionObservation() {
+        offlineRegionObservationTask?.cancel()
+        offlineRegionObservationTask = Task { [weak self] in
+            guard let self else {
+                return
+            }
+            for await regions in observeOfflineRegions() {
+                self.offlineRegions = regions
+            }
+        }
+    }
+
+    func createOfflineRegionFromMap(
+        selection: OfflineRegionSelection,
+        defaultRegionMinimumZoom: Double,
+        selectedSourceIDs: [String]
+    ) async {
+        guard let request = resolveVisibleOfflineRegionCreateRequest(
+            selection: selection,
+            defaultRegionMinimumZoom: defaultRegionMinimumZoom,
+            selectedSourceIDs: selectedSourceIDs
+        ) else {
+            errorMessage = Self.offlineRegionCreateFailureMessage
+            return
+        }
+
+        do {
+            offlineRegions = try await createOfflineRegion(request)
+        } catch {
+            errorMessage = Self.offlineRegionCreateFailureMessage
+        }
+    }
+
+    private static let offlineRegionCreateFailureMessage = "Failed to create offline region"
+
+    private func resolveVisibleOfflineRegionCreateRequest(
+        selection: OfflineRegionSelection,
+        defaultRegionMinimumZoom: Double,
+        selectedSourceIDs: [String]
+    ) -> VisibleOfflineRegionCreateRequest? {
+        guard let selectedOnlineRegion,
+              let sourceRegionBounds = selectedOnlineRegion.bounds,
+              let resolvedStyleID = resolveOfflineCreateStyleID() else {
+            return nil
+        }
+
+        guard let onlineStyleURI = resolveOfflineCreateOnlineStyleURI(styleID: resolvedStyleID) else {
+            return nil
+        }
+
+        return VisibleOfflineRegionCreateRequest(
+            selection: selection,
+            sourceRegionID: selectedOnlineRegion.id,
+            sourceRegionName: selectedOnlineRegion.name,
+            styleID: resolvedStyleID,
+            onlineStyleURI: onlineStyleURI,
+            sourceRegionBounds: sourceRegionBounds,
+            defaultRegionMinimumZoom: defaultRegionMinimumZoom,
+            selectedSourceIDs: selectedSourceIDs
+        )
+    }
+
+    private func resolveOfflineCreateStyleID() -> String? {
+        let endpoints = ServerEndpointBuilder(environmentProvider: runtimeServerEnvironment)
+        return onlineStyleBucket.selectedStyleID
+            ?? onlineRegionOpenEffect?.styleSelection?.styleID
+            ?? endpoints.styleID(from: onlineStyleBucket.loadedStyleURI.flatMap(URL.init(string:)))
+            ?? endpoints.styleID(from: onlineStyleBucket.requestedStyleURI.flatMap(URL.init(string:)))
+    }
+
+    private func resolveOfflineCreateOnlineStyleURI(styleID: String) -> String? {
+        let endpoints = ServerEndpointBuilder(environmentProvider: runtimeServerEnvironment)
+        return onlineRegionOpenEffect?.styleSelection?.styleURI
+            ?? (try? endpoints.styleURL(id: styleID).absoluteString)
+            ?? onlineStyleBucket.loadedStyleURI
+            ?? onlineStyleBucket.requestedStyleURI
+    }
+
+    func renameOfflineRegionFromRegions(_ region: OfflineRegionListItem, requestedName: String) async {
+        do {
+            offlineRegions = try await renameOfflineRegion(region, requestedName)
+        } catch {
+            errorMessage = "Failed to rename offline region"
+        }
+    }
+
+    func deleteOfflineRegionFromRegions(_ region: OfflineRegionListItem) async {
+        do {
+            offlineRegions = try await deleteOfflineRegion(region)
+            if case let .offline(target) = selectedTarget, target.offlineRegionID == region.id {
+                selectTarget(nil)
+            }
+        } catch {
+            errorMessage = "Failed to delete offline region"
+        }
     }
 
     func handleRegionsOnlineRegionTap(_ region: NavRegion) {
@@ -683,6 +845,9 @@ final class MapShellController {
                 regionProviders = cachedProviders
                 syncRegionBrowserState()
             }
+            if offlineRegions.isEmpty {
+                offlineRegions = await loadOfflineRegions().split.visible
+            }
         }
 
         isLoadingInitial = regionProviders.isEmpty
@@ -792,7 +957,8 @@ final class MapShellController {
                 baseMapStyles: baseMapStyles,
                 preferredStyleID: preferredOnlineStyleIDsByRegion[onlineRegion.id],
                 previousMapOpenKey: lastMapOpenKey,
-                savedCamera: getSavedCamera(for: MapOpenKey(onlineRegionID: onlineRegion.id))
+                savedCamera: getSavedCamera(for: MapOpenKey(onlineRegionID: onlineRegion.id)),
+                endpoints: ServerEndpointBuilder(environmentProvider: runtimeServerEnvironment)
             )
             onlineRegionOpenEffect = resolvedEffect
             if let styleSelection = resolvedEffect?.styleSelection {
@@ -886,9 +1052,4 @@ final class MapShellController {
         )
     }
 
-    private func flattenRegions(from regions: [NavRegion]) -> [NavRegion] {
-        regions.flatMap { region in
-            [region] + flattenRegions(from: region.subRegions)
-        }
-    }
 }
