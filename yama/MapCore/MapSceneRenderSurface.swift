@@ -15,8 +15,14 @@ struct MapSceneRenderSurfaceState: Equatable, Sendable {
     let layerGroups: [String: LayerGroup]
     let showsUserLocation: Bool
     let followMode: MapFollowMode
+    let displayedRoutePoints: [RecordedTrackPoint]
+    let activeRecordingPoints: [RecordedTrackPoint]
 
-    init(input: MapSceneInput) {
+    init(
+        input: MapSceneInput,
+        displayedRoutePoints: [RecordedTrackPoint] = [],
+        activeRecordingPoints: [RecordedTrackPoint] = []
+    ) {
         self.mode = input.mode
         self.styleURLString = input.activeStyleURLString
         self.initialCamera = input.initialCamera
@@ -27,6 +33,8 @@ struct MapSceneRenderSurfaceState: Equatable, Sendable {
         self.layerGroups = input.layerGroups
         self.showsUserLocation = input.locationState.hasPermission
         self.followMode = input.locationState.followMode
+        self.displayedRoutePoints = displayedRoutePoints
+        self.activeRecordingPoints = activeRecordingPoints
     }
 }
 
@@ -153,6 +161,9 @@ private let regionOpenCameraPadding = UIEdgeInsets(top: 64, left: 64, bottom: 64
 private let unlockedMinimumZoomLevel = 0.0
 private let temporaryRegionFitMinimumZoomLevel = 1.0
 
+private final class DisplayedRoutePolyline: MLNPolyline {}
+private final class ActiveRecordingPolyline: MLNPolyline {}
+
 private struct MapSceneNativeMapView: UIViewRepresentable {
     let state: MapSceneRenderSurfaceState
     let mapBridge: OfflineRegionMapBridge?
@@ -218,6 +229,10 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         private var pendingRegionOpenToken: String?
         private var lastAppliedShowsUserLocation = false
         private var lastAppliedFollowMode: MapFollowMode = .none
+        private var lastAppliedDisplayedRoutePoints: [RecordedTrackPoint] = []
+        private var lastAppliedActiveRecordingPoints: [RecordedTrackPoint] = []
+        private weak var displayedRouteAnnotation: DisplayedRoutePolyline?
+        private weak var activeRecordingAnnotation: ActiveRecordingPolyline?
         private var isApplyingCenterClamp = false
 
         init(
@@ -264,6 +279,14 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             if force || lastAppliedFollowMode != state.followMode || mapView.userTrackingMode != desiredTrackingMode {
                 mapView.userTrackingMode = desiredTrackingMode
                 lastAppliedFollowMode = state.followMode
+            }
+
+            if force ||
+                lastAppliedDisplayedRoutePoints != state.displayedRoutePoints ||
+                lastAppliedActiveRecordingPoints != state.activeRecordingPoints {
+                applyRouteOverlays(state: state, to: mapView)
+                lastAppliedDisplayedRoutePoints = state.displayedRoutePoints
+                lastAppliedActiveRecordingPoints = state.activeRecordingPoints
             }
 
             let shouldApplyRegionOpenCamera = force ||
@@ -326,6 +349,70 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
 
         func mapView(_ mapView: MLNMapView, didFailToLocateUserWithError error: Error) {
             onUserLocationFailure()
+        }
+
+        func mapView(_ mapView: MLNMapView, strokeColorForShapeAnnotation annotation: MLNShape) -> UIColor {
+            switch annotation {
+            case is ActiveRecordingPolyline:
+                return .systemRed
+            case is DisplayedRoutePolyline:
+                return .systemTeal
+            default:
+                return .systemBlue
+            }
+        }
+
+        func mapView(_ mapView: MLNMapView, lineWidthForPolylineAnnotation annotation: MLNPolyline) -> CGFloat {
+            switch annotation {
+            case is ActiveRecordingPolyline:
+                return 4
+            case is DisplayedRoutePolyline:
+                return 3
+            default:
+                return 3
+            }
+        }
+
+        private func applyRouteOverlays(state: MapSceneRenderSurfaceState, to mapView: MLNMapView) {
+            applyPolyline(
+                state.displayedRoutePoints,
+                to: &displayedRouteAnnotation,
+                on: mapView,
+                makeAnnotation: { coordinates, count in
+                    DisplayedRoutePolyline(coordinates: coordinates, count: count)
+                }
+            )
+            applyPolyline(
+                state.activeRecordingPoints,
+                to: &activeRecordingAnnotation,
+                on: mapView,
+                makeAnnotation: { coordinates, count in
+                    ActiveRecordingPolyline(coordinates: coordinates, count: count)
+                }
+            )
+        }
+
+        private func applyPolyline<T: MLNPolyline>(
+            _ points: [RecordedTrackPoint],
+            to annotation: inout T?,
+            on mapView: MLNMapView,
+            makeAnnotation: (_ coordinates: UnsafeMutablePointer<CLLocationCoordinate2D>, _ count: UInt) -> T
+        ) {
+            if let existing = annotation {
+                mapView.removeAnnotation(existing)
+                annotation = nil
+            }
+            guard points.count >= 2 else {
+                return
+            }
+            var coordinates = points.map {
+                CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
+            }
+            let polyline = coordinates.withUnsafeMutableBufferPointer { buffer in
+                makeAnnotation(buffer.baseAddress!, UInt(buffer.count))
+            }
+            annotation = polyline
+            mapView.addAnnotation(polyline)
         }
 
         private func captureCamera(from mapView: MLNMapView) -> SavedMapCamera {

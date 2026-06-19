@@ -99,6 +99,40 @@ struct MapSceneRenderSurfaceTests {
         #expect(state.initialCamera == SavedMapCamera(latitude: -35, longitude: 149, zoom: 7, bearing: 0, pitch: 0))
     }
 
+    @Test func renderSurfaceCarriesDisplayedRouteAndRecordingPoints() throws {
+        let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
+        let input = MapSceneInput(
+            selectedTarget: .online(target),
+            regionNavigationNonce: 1,
+            baseMapStyles: [],
+            hasServerConnectionIssue: false,
+            onlineRegionOpenEffect: nil,
+            offlineRegionOpenEffect: nil,
+            routeDisplay: MapRouteDisplayState(),
+            pendingLibraryOpenRequest: nil,
+            pendingExternalOpenRequest: nil,
+            resolvedOpenAction: nil,
+            initialCamera: SavedMapCamera(latitude: -35, longitude: 149, zoom: 7, bearing: 0, pitch: 0)
+        )
+        let displayedRoutePoints = [
+            RecordedTrackPoint(latitude: 0, longitude: 0, timeEpochMilliseconds: 1_000),
+            RecordedTrackPoint(latitude: 1, longitude: 1, timeEpochMilliseconds: 2_000)
+        ]
+        let activeRecordingPoints = [
+            RecordedTrackPoint(latitude: 2, longitude: 2, timeEpochMilliseconds: 3_000),
+            RecordedTrackPoint(latitude: 3, longitude: 3, timeEpochMilliseconds: 4_000)
+        ]
+
+        let state = MapSceneRenderSurfaceState(
+            input: input,
+            displayedRoutePoints: displayedRoutePoints,
+            activeRecordingPoints: activeRecordingPoints
+        )
+
+        #expect(state.displayedRoutePoints == displayedRoutePoints)
+        #expect(state.activeRecordingPoints == activeRecordingPoints)
+    }
+
     @Test func offlineSurfaceCarriesResolvedOfflineDefinition() throws {
         let target = try #require(
             SelectedOfflineMapTarget(

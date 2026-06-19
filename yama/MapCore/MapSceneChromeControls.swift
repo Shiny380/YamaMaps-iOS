@@ -61,6 +61,8 @@ enum MapActionDockUtilityKind: String, Equatable, Sendable {
 
 enum MapActionDockItemAction: Equatable, Sendable {
     case mainMenu
+    case recordings
+    case record
     case downloadRegion
 }
 
@@ -94,10 +96,10 @@ struct MapActionDockPresentationState: Equatable, Sendable {
         self.menuItems = [
             MapActionDockItem(title: "Main menu", systemImageName: "list.bullet", isEnabled: true, action: .mainMenu),
             MapActionDockItem(title: "Plans", systemImageName: "folder", isEnabled: hasActiveRegion, action: nil),
-            MapActionDockItem(title: "Activities", systemImageName: "record.circle", isEnabled: hasActiveRegion, action: nil)
+            MapActionDockItem(title: "Activities", systemImageName: "record.circle", isEnabled: hasActiveRegion, action: .recordings)
         ]
         self.toolItems = [
-            MapActionDockItem(title: "Record", systemImageName: "record.circle", isEnabled: hasActiveRegion, action: nil),
+            MapActionDockItem(title: "Record", systemImageName: "record.circle", isEnabled: hasActiveRegion, action: .record),
             MapActionDockItem(title: "Plan", systemImageName: "pencil", isEnabled: hasActiveRegion, action: nil),
             MapActionDockItem(title: "Collab Plan", systemImageName: "pencil.and.scribble", isEnabled: hasActiveRegion, action: nil),
             MapActionDockItem(title: "Download region", systemImageName: "arrow.down.circle", isEnabled: canDownloadRegion, action: .downloadRegion)
@@ -231,6 +233,8 @@ struct MapSceneActionDockView: View {
     let state: MapActionDockPresentationState
     let onMenuTap: () -> Void
     let onMainMenuTap: () -> Void
+    let onRecordingsTap: () -> Void
+    let onRecordTap: () -> Void
     let onDownloadRegionTap: () -> Void
     let onLayersTap: () -> Void
     let onOverlayToggle: () -> Void
@@ -306,6 +310,12 @@ struct MapSceneActionDockView: View {
         switch item.action {
         case .mainMenu:
             onMainMenuTap()
+            onMenuTap()
+        case .recordings:
+            onRecordingsTap()
+            onMenuTap()
+        case .record:
+            onRecordTap()
             onMenuTap()
         case .downloadRegion:
             onDownloadRegionTap()

@@ -26,9 +26,9 @@ struct MapActionDockPresentationStateTests {
         #expect(state.isExpanded)
         #expect(state.side == .bottomLeft)
         #expect(state.menuItems.map(\.title) == ["Main menu", "Plans", "Activities"])
-        #expect(state.menuItems.map(\.action) == [.mainMenu, nil, nil])
+        #expect(state.menuItems.map(\.action) == [.mainMenu, nil, .recordings])
         #expect(state.toolItems.map(\.title) == ["Record", "Plan", "Collab Plan", "Download region"])
-        #expect(state.toolItems.map(\.action) == [nil, nil, nil, .downloadRegion])
+        #expect(state.toolItems.map(\.action) == [.record, nil, nil, .downloadRegion])
         #expect(state.menuItems.map(\.isEnabled) == [true, true, true])
         #expect(state.toolItems.map(\.isEnabled) == [true, true, true, true])
     }

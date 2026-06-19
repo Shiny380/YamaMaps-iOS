@@ -82,6 +82,9 @@ private struct MapScreenRouteView: View {
         MapScreenView(
             input: controller.sceneInput,
             selectedOnlineRegion: controller.selectedOnlineRegion,
+            currentUserID: controller.user.id,
+            rootAvailableRegion: controller.rootNavRegion,
+            offlineRegions: controller.offlineRegions,
             currentAllowLayering: controller.currentAllowLayering,
             selectionColor: controller.settingsState.activeColorPreset.color,
             onBack: controller.returnToMainMenuFromMap,
@@ -92,6 +95,12 @@ private struct MapScreenRouteView: View {
             onAllowLayeringChange: controller.updateActiveAllowLayering,
             onActivityStateChange: controller.changeActivityState,
             onCreateOfflineRegion: controller.createOfflineRegionFromMap,
+            onOpenOnlineRegion: controller.openOnlineRegionFromRegions,
+            onOpenOfflineRegion: controller.openOfflineRegionFromRegions,
+            onShowRoute: controller.showRoute,
+            onClearDisplayedRoute: controller.clearDisplayedRoute,
+            onQueuePendingRouteDisplay: controller.queuePendingRouteDisplay,
+            onConsumeResolvedOpenAction: controller.consumeResolvedOpenAction,
             onStyleLoaded: controller.handleActiveStyleLoaded
         )
     }
