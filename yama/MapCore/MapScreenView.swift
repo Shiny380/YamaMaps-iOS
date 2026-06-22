@@ -4,6 +4,8 @@ import UserNotifications
 
 struct MapScreenView: View {
     let input: MapSceneInput
+    let drawingCanvasSession: DrawingCanvasSessionState
+    let savedCanvases: [SavedCanvas]
     let selectedOnlineRegion: NavRegion?
     let currentUserID: String
     let rootAvailableRegion: NavRegion?
@@ -12,14 +14,24 @@ struct MapScreenView: View {
     let selectionColor: Color
     let onBack: () -> Void
     let onPresentSheet: (MapSceneSheet?) -> Void
+    let onPresentDialog: (MapSceneDialog?) -> Void
     let onBaseMapSelected: (MapStyle) -> Void
     let onLayerVisibilityChange: (String, Bool) -> Void
     let onLayerOpacityChange: (String, Double) -> Void
     let onAllowLayeringChange: (Bool) -> Void
     let onActivityStateChange: (MapActivityState) -> Void
+    let onBeginDrawing: () -> Void
+    let onRequestCloseDrawing: (@escaping @Sendable () -> Void) -> Void
+    let onLoadSavedCanvas: (SavedCanvas) -> Void
+    let onDeleteSavedCanvas: (SavedCanvas) throws -> Void
+    let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) throws -> SavedCanvas?
+    let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
+    let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) throws -> SavedCanvas
+    let onImportGeoJSONCanvas: (ImportedCanvasPayload) throws -> SavedCanvas
     let onCreateOfflineRegion: (OfflineRegionSelection, Double, [String]) async -> Void
     let onOpenOnlineRegion: (NavRegion) -> Void
     let onOpenOfflineRegion: (OfflineRegionListItem) -> Void
+    let onOpenRegionByID: (String) -> RegionOpenByIDResult
     let onShowRoute: (RouteDisplayPayload) -> Void
     let onClearDisplayedRoute: () -> Void
     let onQueuePendingRouteDisplay: (PendingRouteDisplayRequest) -> Void
@@ -29,6 +41,7 @@ struct MapScreenView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     private let recordingRepository = RecordingGPXRepository()
+    private let canvasRepository = CanvasRepository()
 
     @State private var recordingRuntime = RecordingRuntime.shared
     @State private var authorizationController = MapLocationAuthorizationController()
@@ -40,6 +53,7 @@ struct MapScreenView: View {
     @State private var toastMessage: String?
     @State private var offlineRegionSelection = OfflineRegionSelectionDraft()
     @State private var offlineRegionMapBridge = OfflineRegionMapBridge()
+    @State private var drawingMapBridge = DrawingMapBridge()
     @State private var recordingPermissionPipeline = RecordingPermissionPipeline()
     @State private var savedRecordings: [SavedRouteRecording] = []
     @State private var displayedSavedRecording: DisplayedSavedRecording?
@@ -53,8 +67,99 @@ struct MapScreenView: View {
     @State private var isPresentingRecordingInfoDismissChanges = false
     @State private var isPresentingRecordingImport = false
     @State private var recordingExportRequest: SavedRouteRecording?
+    @State private var canvasCoordinator: MapScreenCanvasCoordinator
     @State private var savedRouteSelectionRequestToken = 0
     @State private var recordingClockTick = 0
+    @State private var drawingOverlayCameraVersion = 0
+
+    init(
+        input: MapSceneInput,
+        drawingCanvasSession: DrawingCanvasSessionState,
+        savedCanvases: [SavedCanvas],
+        selectedOnlineRegion: NavRegion?,
+        currentUserID: String,
+        rootAvailableRegion: NavRegion?,
+        offlineRegions: [OfflineRegionListItem],
+        currentAllowLayering: Bool,
+        selectionColor: Color,
+        onBack: @escaping () -> Void,
+        onPresentSheet: @escaping (MapSceneSheet?) -> Void,
+        onPresentDialog: @escaping (MapSceneDialog?) -> Void,
+        onBaseMapSelected: @escaping (MapStyle) -> Void,
+        onLayerVisibilityChange: @escaping (String, Bool) -> Void,
+        onLayerOpacityChange: @escaping (String, Double) -> Void,
+        onAllowLayeringChange: @escaping (Bool) -> Void,
+        onActivityStateChange: @escaping (MapActivityState) -> Void,
+        onBeginDrawing: @escaping () -> Void,
+        onRequestCloseDrawing: @escaping (@escaping @Sendable () -> Void) -> Void,
+        onLoadSavedCanvas: @escaping (SavedCanvas) -> Void,
+        onDeleteSavedCanvas: @escaping (SavedCanvas) throws -> Void,
+        onSaveActiveCanvas: @escaping (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) throws -> SavedCanvas?,
+        onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void,
+        onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) throws -> SavedCanvas,
+        onImportGeoJSONCanvas: @escaping (ImportedCanvasPayload) throws -> SavedCanvas,
+        onCreateOfflineRegion: @escaping (OfflineRegionSelection, Double, [String]) async -> Void,
+        onOpenOnlineRegion: @escaping (NavRegion) -> Void,
+        onOpenOfflineRegion: @escaping (OfflineRegionListItem) -> Void,
+        onOpenRegionByID: @escaping (String) -> RegionOpenByIDResult,
+        onShowRoute: @escaping (RouteDisplayPayload) -> Void,
+        onClearDisplayedRoute: @escaping () -> Void,
+        onQueuePendingRouteDisplay: @escaping (PendingRouteDisplayRequest) -> Void,
+        onConsumeResolvedOpenAction: @escaping () -> Void,
+        onStyleLoaded: @escaping (String?, String?) -> Void
+    ) {
+        self.input = input
+        self.drawingCanvasSession = drawingCanvasSession
+        self.savedCanvases = savedCanvases
+        self.selectedOnlineRegion = selectedOnlineRegion
+        self.currentUserID = currentUserID
+        self.rootAvailableRegion = rootAvailableRegion
+        self.offlineRegions = offlineRegions
+        self.currentAllowLayering = currentAllowLayering
+        self.selectionColor = selectionColor
+        self.onBack = onBack
+        self.onPresentSheet = onPresentSheet
+        self.onPresentDialog = onPresentDialog
+        self.onBaseMapSelected = onBaseMapSelected
+        self.onLayerVisibilityChange = onLayerVisibilityChange
+        self.onLayerOpacityChange = onLayerOpacityChange
+        self.onAllowLayeringChange = onAllowLayeringChange
+        self.onActivityStateChange = onActivityStateChange
+        self.onBeginDrawing = onBeginDrawing
+        self.onRequestCloseDrawing = onRequestCloseDrawing
+        self.onLoadSavedCanvas = onLoadSavedCanvas
+        self.onDeleteSavedCanvas = onDeleteSavedCanvas
+        self.onSaveActiveCanvas = onSaveActiveCanvas
+        self.onApplyDraftCanvasInfo = onApplyDraftCanvasInfo
+        self.onUpdateSavedCanvasInfo = onUpdateSavedCanvasInfo
+        self.onImportGeoJSONCanvas = onImportGeoJSONCanvas
+        self.onCreateOfflineRegion = onCreateOfflineRegion
+        self.onOpenOnlineRegion = onOpenOnlineRegion
+        self.onOpenOfflineRegion = onOpenOfflineRegion
+        self.onOpenRegionByID = onOpenRegionByID
+        self.onShowRoute = onShowRoute
+        self.onClearDisplayedRoute = onClearDisplayedRoute
+        self.onQueuePendingRouteDisplay = onQueuePendingRouteDisplay
+        self.onConsumeResolvedOpenAction = onConsumeResolvedOpenAction
+        self.onStyleLoaded = onStyleLoaded
+        _canvasCoordinator = State(initialValue: MapScreenCanvasCoordinator(
+            dependencies: .init(
+                drawingCanvasSession: drawingCanvasSession,
+                recordingRepository: RecordingGPXRepository(),
+                onBeginDrawing: onBeginDrawing,
+                onRequestCloseDrawing: onRequestCloseDrawing,
+                onLoadSavedCanvas: onLoadSavedCanvas,
+                onDeleteSavedCanvas: onDeleteSavedCanvas,
+                onSaveActiveCanvas: onSaveActiveCanvas,
+                onApplyDraftCanvasInfo: onApplyDraftCanvasInfo,
+                onUpdateSavedCanvasInfo: onUpdateSavedCanvasInfo,
+                onImportGeoJSONCanvas: onImportGeoJSONCanvas,
+                onOpenRegionByID: onOpenRegionByID,
+                onClearDisplayedRoute: onClearDisplayedRoute,
+                onActivityStateChange: onActivityStateChange
+            )
+        ))
+    }
 
     private var recordingSession: RecordingSessionStore {
         recordingRuntime.session
@@ -130,6 +235,30 @@ struct MapScreenView: View {
         )
     }
 
+    private var liveUIState: MapSceneUIState {
+        MapSceneUIState(
+            activityState: input.uiState.activityState,
+            actionDockSide: input.uiState.actionDockSide,
+            activeSheet: input.uiState.activeSheet,
+            activeDialog: input.uiState.activeDialog,
+            canvasPicker: input.uiState.canvasPicker,
+            recordingPicker: input.uiState.recordingPicker,
+            editor: input.uiState.editor,
+            selectedPOIDistanceDisplay: canvasCoordinator.trackingState.selectedPoiDistanceDisplay,
+            isDrawingCanvasVisible: input.uiState.isDrawingCanvasVisible,
+            isDisplayedRouteVisible: input.uiState.isDisplayedRouteVisible
+        )
+    }
+
+    private var isShowingCollabPlanDialog: Binding<Bool> {
+        Binding(
+            get: { input.uiState.activeDialog == .collaborationPlan },
+            set: { isPresented in
+                self.onPresentDialog(isPresented ? .collaborationPlan : nil)
+            }
+        )
+    }
+
     private var liveInput: MapSceneInput {
         MapSceneInput(
             selectedTarget: input.selectedTarget,
@@ -145,7 +274,7 @@ struct MapScreenView: View {
             initialCamera: requestedCamera ?? input.initialCamera,
             tileSources: input.tileSources,
             layerGroups: input.layerGroups,
-            uiState: input.uiState,
+            uiState: liveUIState,
             locationState: locationInteractionState.locationState,
             bearingBoxState: MapBearingBoxState(
                 isExpanded: input.bearingBoxState.isExpanded,
@@ -154,12 +283,12 @@ struct MapScreenView: View {
                 mapElevationMeters: input.bearingBoxState.mapElevationMeters
             ),
             isActionDockExpanded: input.isActionDockExpanded,
-            currentCanvasName: input.currentCanvasName,
-            lineTrackingDisplay: input.lineTrackingDisplay,
-            isLineTrackingActive: input.isLineTrackingActive,
+            currentCanvasName: drawingCanvasSession.currentCanvasName,
+            lineTrackingDisplay: canvasCoordinator.lineTrackingDisplay(),
+            isLineTrackingActive: canvasCoordinator.isLineTrackingActive(),
             isRecordingStarted: shouldShowRecordingStatusIndicator(recordingSnapshot),
             isRecordingPaused: recordingSnapshot.status == .paused && recordingSnapshot.hasStartedRecording,
-            isFreehandActive: input.isFreehandActive
+            isFreehandActive: drawingCanvasState.isFreehandContinuationActive
         )
     }
 
@@ -258,12 +387,50 @@ struct MapScreenView: View {
         "\(input.selectedTarget?.concreteTargetID ?? "none")#\(input.regionNavigationNonce)"
     }
 
+    private var canvasContextSyncKey: String {
+        [
+            input.selectedTarget?.canonicalRegionID ?? "none",
+            input.activeRegionName ?? "none",
+            recordingRegionID ?? "none",
+            String(savedCanvases.count),
+            savedCanvases.map(\.id).sorted().joined(separator: ","),
+            String(savedRecordings.count),
+            savedRecordings.map(\.id).sorted().joined(separator: ","),
+            displayedSavedRecording?.recording.id ?? "none"
+        ].joined(separator: "#")
+    }
+
+    private var drawingCanvasState: DrawingCanvasState {
+        drawingCanvasSession.canvasState
+    }
+
+    private var canvasContext: MapScreenCanvasCoordinator.Context {
+        .init(
+            selectedTargetRegionID: input.selectedTarget?.canonicalRegionID,
+            activeRegionName: input.activeRegionName,
+            savedCanvases: savedCanvases,
+            savedRecordings: savedRecordings,
+            displayedSavedRecording: displayedSavedRecording,
+            recordingRegionID: recordingRegionID
+        )
+    }
+
+    private var lineTrackingEffectKey: LineTrackingEffectKey {
+        canvasCoordinator.lineTrackingEffectKey(
+            currentLocation: locationInteractionState.locationState.currentLocation
+        )
+    }
+
     var body: some View {
         ZStack {
             MapScreenSurfaceView(
                 input: liveInput,
                 containerState: containerState,
                 mapBridge: offlineRegionMapBridge,
+                drawingBridge: drawingMapBridge,
+                drawingCanvasState: drawingCanvasState,
+                trackedLineDrawingID: canvasCoordinator.trackedLineDrawingID(),
+                drawingOverlayCameraVersion: drawingOverlayCameraVersion,
                 displayedRoutePoints: input.uiState.isDisplayedRouteVisible ? (displayedSavedRecording?.points ?? []) : [],
                 activeRecordingPoints: input.uiState.activityState == .record ? recordingSnapshot.points : [],
                 onStyleLoaded: onStyleLoaded,
@@ -297,14 +464,18 @@ struct MapScreenView: View {
                 containerState: containerState,
                 chromePlacement: chromePlacement,
                 recordingSnapshot: recordingSnapshot,
+                drawingCanvasState: drawingCanvasState,
+                selectedPoiDistanceDisplay: canvasCoordinator.trackingState.selectedPoiDistanceDisplay,
                 displayedSavedRecording: displayedSavedRecording,
                 recordedDurationMilliseconds: recordedDurationMilliseconds,
                 recordingStats: recordingStats,
                 toastMessage: toastMessage,
                 onBack: onBack,
+                onPresentDialog: onPresentDialog,
                 onPresentSheet: onPresentSheet,
                 onDownloadRegionTap: beginOfflineRegionSelection,
                 onLocationTap: handleLocationButtonTap,
+                onPlanTap: onBeginDrawing,
                 onRecordTap: handleRecordTap,
                 onRecordingsTap: { onPresentSheet(.recordingPicker) },
                 onRecordingStatusTap: handleRecordingStatusChipTap,
@@ -313,22 +484,32 @@ struct MapScreenView: View {
                 onCancelRecording: handleCancelRecording,
                 onSaveRecording: handleSaveRecordingTap,
                 onCloseRecording: handleCloseRecording,
+                onOpenCanvasPicker: canvasCoordinator.openCanvasPicker,
+                onOpenCanvasInfo: canvasCoordinator.openCanvasInfoEditor,
+                onSaveCanvas: canvasCoordinator.openCanvasSaveDialog,
+                onExportCanvas: canvasCoordinator.openCanvasExport,
+                onUndoCanvas: { drawingCanvasState.undo() },
+                onRedoCanvas: { drawingCanvasState.redo() },
+                onClearCanvas: { drawingCanvasState.clear() },
+                onCancelActiveShape: { drawingCanvasState.cancelActiveStroke() },
+                onCompleteActiveShape: { drawingCanvasState.finishStroke() },
+                onDeselectSelectedDrawing: { drawingCanvasState.clearSelectionState() },
+                onShowSelectedDrawingStats: { canvasCoordinator.openSelectedDrawingStats(selectedDrawing: canvasCoordinator.selectedDrawing()) },
+                onTrackSelectedDrawing: { canvasCoordinator.startSelectedDrawingLineTracking(selectedDrawing: canvasCoordinator.selectedDrawing()) },
+                onCloseDrawing: canvasCoordinator.closeDrawingTools,
                 onSavedRouteInfoTap: {
                     guard let displayedSavedRecording else {
                         return
                     }
                     openRecordingInfoEditor(displayedSavedRecording.recording)
                 },
-                onTrackSavedRouteTap: {
-                    guard let displayedSavedRecording else {
-                        return
-                    }
-                    handleRecordingSelection(displayedSavedRecording.recording, startTrackingOnDisplay: true)
-                },
+                onTrackSavedRouteTap: canvasCoordinator.startDisplayedSavedRouteTracking,
                 onCloseSavedRouteTap: {
                     displayedSavedRecording = nil
                     onClearDisplayedRoute()
+                    canvasCoordinator.stopLineTracking()
                 },
+                onStopLineTracking: canvasCoordinator.stopLineTracking,
                 onToast: showToast
             )
         }
@@ -424,9 +605,36 @@ struct MapScreenView: View {
         } message: {
             Text("Activity info has unsaved changes. Save before closing?")
         }
+        .alert("Collab Planning", isPresented: isShowingCollabPlanDialog) {
+            Button("Close") {
+                self.onPresentDialog(nil)
+            }
+        } message: {
+            Text("This feature is coming soon!\n\nPlan together with real-time collaborative editing.\n\nIf you're excited to try this, send some feedback in the settings page.")
+        }
+        .mapScreenCanvasPresentations(
+            coordinator: canvasCoordinator
+        )
+        .mapScreenCanvasEffects(
+            coordinator: canvasCoordinator,
+            selectedDrawingID: canvasCoordinator.selectedDrawing()?.id,
+            currentLocation: locationInteractionState.locationState.currentLocation,
+            lineTrackingEffectKey: lineTrackingEffectKey,
+            selectedTarget: input.selectedTarget,
+            regionNavigationNonce: input.regionNavigationNonce,
+            activityState: input.uiState.activityState,
+            loadFallbackLastKnownLocation: { [recordingRuntime] in
+                let lastKnownLocation = try? await recordingRuntime.locationProvider.lastKnownLocation()
+                return lastKnownLocation.map { PoiDistanceLocationFix($0) }
+            }
+        )
         .task {
+            canvasCoordinator.onShowToast = showToast
+            canvasCoordinator.onShowFollowupToast = showFollowupToast
+            canvasCoordinator.updateContext(canvasContext)
             configureLocationStateIfNeeded()
             syncOfflineRegionSelectionMode()
+            syncDrawingMapInteraction()
             refreshRecordingPresentation()
             await handleResolvedOpenActionIfNeeded()
         }
@@ -441,6 +649,9 @@ struct MapScreenView: View {
         }
         .task(id: input.routeDisplay.displayedRoute) {
             syncDisplayedSavedRecordingWithRouteDisplay()
+        }
+        .task(id: canvasContextSyncKey) {
+            canvasCoordinator.updateContext(canvasContext)
         }
         .task(id: input.resolvedOpenAction) {
             await handleResolvedOpenActionIfNeeded()
@@ -460,10 +671,12 @@ struct MapScreenView: View {
                 dismissOfflineRegionSelectionIfNeeded()
             }
             syncOfflineRegionSelectionMode()
+            syncDrawingMapInteraction()
             refreshRecordingPresentation()
         }
         .onChange(of: input.regionNavigationNonce) { _, _ in
             resetCameraStateForNewMapInput()
+            syncDrawingMapInteraction()
             refreshRecordingPresentation()
         }
         .onChange(of: input.uiState.activityState) { _, _ in
@@ -471,6 +684,7 @@ struct MapScreenView: View {
                 dismissOfflineRegionSelectionIfNeeded()
             }
             syncOfflineRegionSelectionMode()
+            syncDrawingMapInteraction()
         }
     }
 
@@ -607,6 +821,34 @@ struct MapScreenView: View {
     }
 
     private func handleResolvedOpenActionIfNeeded() async {
+        if let resolvedCanvas = resolveCanvasResolvedMapOpenAction(input.resolvedOpenAction) {
+            guard let savedCanvas = savedCanvases.first(where: { $0.id == resolvedCanvas.canvasID })
+                ?? (try? canvasRepository.loadAllCanvases(userID: currentUserID).first(where: { $0.id == resolvedCanvas.canvasID })) else {
+                onConsumeResolvedOpenAction()
+                return
+            }
+
+            requestSavedCanvasOpenWithCloseCheck(
+                regionID: input.selectedTarget?.canonicalRegionID,
+                currentCanvasSourceID: drawingCanvasSession.currentCanvasSourceID,
+                savedCanvas: savedCanvas,
+                requestCanvasCloseIfDirty: onRequestCloseDrawing,
+                clearTrackedLine: onClearDisplayedRoute,
+                loadCanvas: onLoadSavedCanvas,
+                dismissPicker: {},
+                enterDrawSession: {
+                    onBeginDrawing()
+                    onConsumeResolvedOpenAction()
+                }
+            )
+            return
+        }
+
+        if shouldConsumeImportedGeoJSONResolvedOpenAction(input.resolvedOpenAction) {
+            onConsumeResolvedOpenAction()
+            return
+        }
+
         guard let resolvedAction = resolveRecordingResolvedMapOpenAction(input.resolvedOpenAction) else {
             return
         }
@@ -1030,6 +1272,14 @@ struct MapScreenView: View {
         )
     }
 
+    private func syncDrawingMapInteraction() {
+        drawingMapBridge.updateInteraction(
+            canvasState: drawingCanvasState,
+            isEnabled: input.uiState.activityState == .draw && input.uiState.isDrawingCanvasVisible,
+            mapBearingDegrees: currentCamera.bearing
+        )
+    }
+
     private func handleGesturePanBegan() {
         guard locationInteractionState.locationState.followMode.isTrackingActive else {
             return
@@ -1050,12 +1300,16 @@ struct MapScreenView: View {
     private func handleCameraChanged(_ camera: SavedMapCamera) {
         observedCamera = camera
         bearingBoxCamera = camera
+        drawingOverlayCameraVersion &+= 1
+        syncDrawingMapInteraction()
     }
 
     private func handleCameraIdle(_ camera: SavedMapCamera) {
         observedCamera = camera
         bearingBoxCamera = camera
         requestedCamera = camera
+        drawingOverlayCameraVersion &+= 1
+        syncDrawingMapInteraction()
 
         if let pendingProgrammaticCamera {
             if MapTrackingResetPolicy.isCameraTargetFollowingCamera(camera: camera, targetCamera: pendingProgrammaticCamera) {
@@ -1108,6 +1362,13 @@ struct MapScreenView: View {
             toastMessage = nil
         }
     }
+
+    private func showFollowupToast(_ message: String) {
+        Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            showToast(message)
+        }
+    }
 }
 
 private struct OfflineRegionSelectionControlsView: View {
@@ -1153,6 +1414,10 @@ private struct MapScreenSurfaceView: View {
     let input: MapSceneInput
     let containerState: MapSceneContainerState
     let mapBridge: OfflineRegionMapBridge
+    let drawingBridge: DrawingMapBridge
+    let drawingCanvasState: DrawingCanvasState
+    let trackedLineDrawingID: String?
+    let drawingOverlayCameraVersion: Int
     let displayedRoutePoints: [RecordedTrackPoint]
     let activeRecordingPoints: [RecordedTrackPoint]
     let onStyleLoaded: (String?, String?) -> Void
@@ -1171,6 +1436,7 @@ private struct MapScreenSurfaceView: View {
                     activeRecordingPoints: activeRecordingPoints
                 ),
                 mapBridge: mapBridge,
+                drawingBridge: drawingBridge,
                 height: nil,
                 cornerRadius: 0,
                 showsBorder: false,
@@ -1182,6 +1448,15 @@ private struct MapScreenSurfaceView: View {
                 onUserLocationFailure: onUserLocationFailure,
                 onGesturePanBegan: onGesturePanBegan
             )
+
+            if input.uiState.isDrawingCanvasVisible {
+                DrawingMapCanvasOverlay(
+                    bridge: drawingBridge,
+                    canvasState: drawingCanvasState,
+                    trackedLineDrawingID: trackedLineDrawingID,
+                    cameraVersion: drawingOverlayCameraVersion
+                )
+            }
 
             MapSceneCenterCrosshairView()
 
@@ -1202,14 +1477,18 @@ private struct MapScreenChromeView: View {
     let containerState: MapSceneContainerState
     let chromePlacement: MapSceneChromePlacementState
     let recordingSnapshot: RecordingSessionSnapshot
+    let drawingCanvasState: DrawingCanvasState
+    let selectedPoiDistanceDisplay: String?
     let displayedSavedRecording: DisplayedSavedRecording?
     let recordedDurationMilliseconds: Int64?
     let recordingStats: RecordedRouteStats?
     let toastMessage: String?
     let onBack: () -> Void
+    let onPresentDialog: (MapSceneDialog?) -> Void
     let onPresentSheet: (MapSceneSheet?) -> Void
     let onDownloadRegionTap: () -> Void
     let onLocationTap: () -> Void
+    let onPlanTap: () -> Void
     let onRecordTap: () -> Void
     let onRecordingsTap: () -> Void
     let onRecordingStatusTap: () -> Void
@@ -1218,9 +1497,23 @@ private struct MapScreenChromeView: View {
     let onCancelRecording: () -> Void
     let onSaveRecording: () -> Void
     let onCloseRecording: () -> Void
+    let onOpenCanvasPicker: () -> Void
+    let onOpenCanvasInfo: () -> Void
+    let onSaveCanvas: () -> Void
+    let onExportCanvas: () -> Void
+    let onUndoCanvas: () -> Void
+    let onRedoCanvas: () -> Void
+    let onClearCanvas: () -> Void
+    let onCancelActiveShape: () -> Void
+    let onCompleteActiveShape: () -> Void
+    let onDeselectSelectedDrawing: () -> Void
+    let onShowSelectedDrawingStats: () -> Void
+    let onTrackSelectedDrawing: () -> Void
+    let onCloseDrawing: () -> Void
     let onSavedRouteInfoTap: () -> Void
     let onTrackSavedRouteTap: () -> Void
     let onCloseSavedRouteTap: () -> Void
+    let onStopLineTracking: () -> Void
     let onToast: (String) -> Void
 
     @State private var isBearingBoxExpanded = false
@@ -1229,35 +1522,36 @@ private struct MapScreenChromeView: View {
     @State private var isLineTrackingActive = false
     @State private var lineTrackingDisplay: String?
 
-    private var bearingBoxState: MapBearingBoxPresentationState {
-        MapBearingBoxPresentationState(
-            input: MapSceneInput(
-                selectedTarget: input.selectedTarget,
-                regionNavigationNonce: input.regionNavigationNonce,
-                baseMapStyles: input.baseMapStyles,
-                hasServerConnectionIssue: input.hasServerConnectionIssue,
-                onlineRegionOpenEffect: input.onlineRegionOpenEffect,
-                offlineRegionOpenEffect: input.offlineRegionOpenEffect,
-                routeDisplay: input.routeDisplay,
-                pendingLibraryOpenRequest: input.pendingLibraryOpenRequest,
-                pendingExternalOpenRequest: input.pendingExternalOpenRequest,
-                resolvedOpenAction: input.resolvedOpenAction,
-                initialCamera: input.initialCamera,
-                tileSources: input.tileSources,
-                layerGroups: input.layerGroups,
-                uiState: input.uiState,
-                locationState: input.locationState,
-                bearingBoxState: input.bearingBoxState,
-                isActionDockExpanded: input.isActionDockExpanded,
-                currentCanvasName: input.currentCanvasName,
-                lineTrackingDisplay: lineTrackingDisplay,
-                isLineTrackingActive: isLineTrackingActive,
-                isRecordingStarted: input.isRecordingStarted,
-                isRecordingPaused: input.isRecordingPaused,
-                isFreehandActive: input.isFreehandActive
-            ),
-            isExpandedOverride: isBearingBoxExpanded
+    private var chromeInput: MapSceneInput {
+        MapSceneInput(
+            selectedTarget: input.selectedTarget,
+            regionNavigationNonce: input.regionNavigationNonce,
+            baseMapStyles: input.baseMapStyles,
+            hasServerConnectionIssue: input.hasServerConnectionIssue,
+            onlineRegionOpenEffect: input.onlineRegionOpenEffect,
+            offlineRegionOpenEffect: input.offlineRegionOpenEffect,
+            routeDisplay: input.routeDisplay,
+            pendingLibraryOpenRequest: input.pendingLibraryOpenRequest,
+            pendingExternalOpenRequest: input.pendingExternalOpenRequest,
+            resolvedOpenAction: input.resolvedOpenAction,
+            initialCamera: input.initialCamera,
+            tileSources: input.tileSources,
+            layerGroups: input.layerGroups,
+            uiState: input.uiState,
+            locationState: input.locationState,
+            bearingBoxState: input.bearingBoxState,
+            isActionDockExpanded: input.isActionDockExpanded,
+            currentCanvasName: input.currentCanvasName,
+            lineTrackingDisplay: lineTrackingDisplay,
+            isLineTrackingActive: isLineTrackingActive,
+            isRecordingStarted: input.isRecordingStarted,
+            isRecordingPaused: input.isRecordingPaused,
+            isFreehandActive: input.isFreehandActive
         )
+    }
+
+    private var bearingBoxState: MapBearingBoxPresentationState {
+        MapBearingBoxPresentationState(input: chromeInput, isExpandedOverride: isBearingBoxExpanded)
     }
 
     private var actionDockState: MapActionDockPresentationState {
@@ -1361,6 +1655,12 @@ private struct MapScreenChromeView: View {
             isLineTrackingActive = input.isLineTrackingActive
             lineTrackingDisplay = input.lineTrackingDisplay
         }
+        .onChange(of: input.isLineTrackingActive) { _, value in
+            isLineTrackingActive = value
+        }
+        .onChange(of: input.lineTrackingDisplay) { _, value in
+            lineTrackingDisplay = value
+        }
     }
 
     @ViewBuilder
@@ -1371,8 +1671,13 @@ private struct MapScreenChromeView: View {
                 isActionDockExpanded.toggle()
             },
             onMainMenuTap: onBack,
+            onPlansTap: onOpenCanvasPicker,
             onRecordingsTap: onRecordingsTap,
             onRecordTap: onRecordTap,
+            onPlanTap: onPlanTap,
+            onCollabPlanTap: {
+                onPresentDialog(.collaborationPlan)
+            },
             onDownloadRegionTap: onDownloadRegionTap,
             onLayersTap: {
                 onPresentSheet(.layers)
@@ -1383,64 +1688,99 @@ private struct MapScreenChromeView: View {
             onStopLineTracking: {
                 isLineTrackingActive = false
                 lineTrackingDisplay = nil
+                onStopLineTracking()
             },
             onLocationTap: onLocationTap
         )
 
-        if input.uiState.activityState == .record && !actionDockState.isExpanded {
-            HStack(alignment: .bottom, spacing: 8) {
-                if actionDockState.side == .bottomLeft {
-                    dock
-                    RecordingPaletteView(
-                        snapshot: recordingSnapshot,
-                        recordedDurationMilliseconds: recordedDurationMilliseconds,
-                        stats: recordingStats,
-                        onStartOrResume: onStartOrResumeRecording,
-                        onPause: onPauseRecording,
-                        onCancel: onCancelRecording,
-                        onSave: onSaveRecording,
-                        onClose: onCloseRecording
-                    )
-                } else {
-                    RecordingPaletteView(
-                        snapshot: recordingSnapshot,
-                        recordedDurationMilliseconds: recordedDurationMilliseconds,
-                        stats: recordingStats,
-                        onStartOrResume: onStartOrResumeRecording,
-                        onPause: onPauseRecording,
-                        onCancel: onCancelRecording,
-                        onSave: onSaveRecording,
-                        onClose: onCloseRecording
-                    )
-                    dock
-                }
+        if shouldShowDrawingPalette(
+            activityState: input.uiState.activityState,
+            isActionDockExpanded: actionDockState.isExpanded
+        ) {
+            drawingDockAccessoryRow(dock: dock)
+        } else if input.uiState.activityState == .record && !actionDockState.isExpanded {
+            dockAccessoryRow(dock: dock) {
+                RecordingPaletteView(
+                    snapshot: recordingSnapshot,
+                    recordedDurationMilliseconds: recordedDurationMilliseconds,
+                    stats: recordingStats,
+                    onStartOrResume: onStartOrResumeRecording,
+                    onPause: onPauseRecording,
+                    onCancel: onCancelRecording,
+                    onSave: onSaveRecording,
+                    onClose: onCloseRecording
+                )
             }
         } else if shouldShowSavedRoutePalette(
             activityState: input.uiState.activityState,
             isActionDockExpanded: actionDockState.isExpanded,
             displayedSavedRoute: displayedSavedRecording
         ), let displayedSavedRecording {
-            HStack(alignment: .bottom, spacing: 8) {
-                if actionDockState.side == .bottomLeft {
-                    dock
-                    SavedRoutePaletteView(
-                        displayedSavedRoute: displayedSavedRecording,
-                        onInfo: onSavedRouteInfoTap,
-                        onTrackRoute: onTrackSavedRouteTap,
-                        onClose: onCloseSavedRouteTap
-                    )
-                } else {
-                    SavedRoutePaletteView(
-                        displayedSavedRoute: displayedSavedRecording,
-                        onInfo: onSavedRouteInfoTap,
-                        onTrackRoute: onTrackSavedRouteTap,
-                        onClose: onCloseSavedRouteTap
-                    )
-                    dock
-                }
+            dockAccessoryRow(dock: dock) {
+                SavedRoutePaletteView(
+                    displayedSavedRoute: displayedSavedRecording,
+                    onInfo: onSavedRouteInfoTap,
+                    onTrackRoute: onTrackSavedRouteTap,
+                    onClose: onCloseSavedRouteTap
+                )
             }
         } else {
             dock
+        }
+    }
+
+    @ViewBuilder
+    private func drawingDockAccessoryRow(dock: MapSceneActionDockView) -> some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            if actionDockState.side == .bottomLeft {
+                dock
+                drawingPaletteAccessory(alignment: .leading)
+            } else {
+                drawingPaletteAccessory(alignment: .trailing)
+                dock
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func drawingPaletteAccessory(alignment: Alignment) -> some View {
+        DrawingPaletteView(
+            canvasState: drawingCanvasState,
+            selectedPoiDistanceDisplay: selectedPoiDistanceDisplay,
+            isTrackingSelectedLine: isLineTrackingActive,
+            onToolSelected: { drawingCanvasState.setTool($0) },
+            onColorSelected: { drawingCanvasState.setColor($0) },
+            onOpenCanvasPicker: onOpenCanvasPicker,
+            onOpenCanvasInfo: onOpenCanvasInfo,
+            onSave: onSaveCanvas,
+            onExport: onExportCanvas,
+            onUndo: onUndoCanvas,
+            onRedo: onRedoCanvas,
+            onClear: onClearCanvas,
+            onCancelActiveShape: onCancelActiveShape,
+            onCompleteActiveShape: onCompleteActiveShape,
+            onDeselectSelectedDrawing: onDeselectSelectedDrawing,
+            onShowSelectedDrawingStats: onShowSelectedDrawingStats,
+            onTrackSelectedLine: onTrackSelectedDrawing,
+            onClose: onCloseDrawing
+        )
+        .frame(maxWidth: .infinity, alignment: alignment)
+    }
+
+    @ViewBuilder
+    private func dockAccessoryRow<Accessory: View>(
+        dock: MapSceneActionDockView,
+        @ViewBuilder accessory: () -> Accessory
+    ) -> some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            if actionDockState.side == .bottomLeft {
+                dock
+                accessory()
+            } else {
+                accessory()
+                dock
+            }
         }
     }
 }

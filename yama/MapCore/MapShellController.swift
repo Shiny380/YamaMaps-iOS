@@ -30,6 +30,7 @@ final class MapShellController {
     private let deleteOfflineRegion: OfflineRegionDeleter
     private let connectionMonitor: ServerConnectionMonitor?
     private let runtimeServerEnvironment: RuntimeServerEnvironment
+    private let canvasRepository: CanvasRepository
     private let mapUIPreferencesStore: MapUIPreferencesStore
     private let introSeenStore: IntroSeenStore
 
@@ -51,10 +52,19 @@ final class MapShellController {
     private(set) var offlineRegionOpenEffect: OfflineRegionOpenEffectState?
     private(set) var routeDisplay = MapRouteDisplayState()
     private(set) var sceneUIState = MapSceneUIState()
+    let drawingCanvasSession = DrawingCanvasSessionState()
     private(set) var settingsState: SettingsScreenState
     private(set) var pendingLibraryOpenRequest: PendingLibraryMapOpenRequest?
+    private(set) var pendingLibraryCanvasNavigation: PendingLibraryCanvasNavigation?
     private(set) var pendingExternalOpenRequest: PendingExternalMapOpenRequest?
     private(set) var resolvedOpenAction: ResolvedMapSceneOpenAction?
+    private(set) var savedCanvases: [SavedCanvas] = []
+    private(set) var pendingCanvasCloseAction: PendingCanvasCloseAction?
+    private(set) var showsLibraryCanvasCloseDialog = false
+    private(set) var showsLibraryCanvasSaveDialog = false
+    private(set) var libraryCanvasSaveName = ""
+    private(set) var pendingDiscardedCanvasRegionID: String?
+    private(set) var skipDraftRestoreForNextRegionLoad = false
     private(set) var onlineStyleBucket = StyleStateBucket()
     private(set) var offlineStyleBucket = StyleStateBucket()
     private(set) var showsIntroductionDialog = false
@@ -67,6 +77,7 @@ final class MapShellController {
     private var savedAllowLayeringByKey: [String: Bool]
     private var preferredOnlineStyleIDsByRegion: [String: String]
     private var hasLoadedInitialData = false
+    private var nextLibraryRequestToken = 1
     private var offlineRegionObservationTask: Task<Void, Never>?
 
     init(
@@ -76,6 +87,7 @@ final class MapShellController {
         runtimeServerEnvironment: RuntimeServerEnvironment = .shared,
         mapUIPreferencesStore: MapUIPreferencesStore = MapUIPreferencesStore(),
         introSeenStore: IntroSeenStore = IntroSeenStore(),
+        canvasRepository: CanvasRepository = CanvasRepository(),
         loadCachedRegions: @escaping CachedRegionsLoader,
         refreshRegions: @escaping RegionsRefresher,
         loadCachedStyles: @escaping CachedStylesLoader,
@@ -91,6 +103,7 @@ final class MapShellController {
         self.mapSessionStore = mapSessionStore
         self.connectionMonitor = connectionMonitor
         self.runtimeServerEnvironment = runtimeServerEnvironment
+        self.canvasRepository = canvasRepository
         self.mapUIPreferencesStore = mapUIPreferencesStore
         self.introSeenStore = introSeenStore
         self.loadCachedRegions = loadCachedRegions
@@ -129,6 +142,7 @@ final class MapShellController {
         )
         self.sceneUIState = MapSceneUIState(actionDockSide: initialActionDockSide)
         self.showsIntroductionDialog = !introSeenStore.hasSeenIntro(userID: user.id)
+        refreshSavedCanvasesForSelectedRegion()
         startOfflineRegionObservation()
     }
 
@@ -227,7 +241,7 @@ final class MapShellController {
             locationState: MapLocationState(),
             bearingBoxState: MapBearingBoxState(),
             isActionDockExpanded: false,
-            currentCanvasName: sceneUIState.activityState == .draw ? "New / unsaved canvas" : nil,
+            currentCanvasName: sceneUIState.activityState == .draw ? drawingCanvasSession.currentCanvasName : nil,
             lineTrackingDisplay: nil,
             isLineTrackingActive: false,
             isRecordingStarted: false,
@@ -507,6 +521,10 @@ final class MapShellController {
         selectedTarget = target
         if didChangeTarget {
             regionNavigationNonce += 1
+            coordinateDrawingSessionForRegionOpen(target: target)
+            syncCanvasSessionForSelectedRegionChange()
+        } else {
+            refreshSavedCanvasesForSelectedRegion()
         }
         runSceneOpenEffects()
         persistSessionSnapshot()
@@ -672,12 +690,199 @@ final class MapShellController {
     }
 
     func changeActivityState(to activityState: MapActivityState) {
+        handleDrawingActivityCleanup(
+            activityState: activityState,
+            cacheCurrentDraft: { [weak self] in
+                guard let self else { return }
+                cacheCurrentDraft(
+                    drawingCanvasSession: self.drawingCanvasSession,
+                    regionID: self.activeCanvasRegionID
+                )
+            },
+            drawingCanvasState: drawingCanvasSession.canvasState,
+            closeLayersSheet: { [weak self] in
+                guard let self, sceneUIState.activeSheet == .layers else {
+                    return
+                }
+                sceneUIState = sceneUIState.clearingPresentation()
+            }
+        )
         sceneUIState = sceneUIState.changingActivity(to: activityState)
+    }
+
+    var activeCanvasRegionID: String? {
+        selectedTarget?.canonicalRegionID
+    }
+
+    func refreshSavedCanvasesForSelectedRegion() {
+        refreshSavedCanvases(for: activeCanvasRegionID)
+    }
+
+    @discardableResult
+    func saveActiveCanvas(name: String, notes: String? = nil, overwriteCanvasID: String? = nil) throws -> SavedCanvas? {
+        guard let regionID = activeCanvasRegionID else {
+            return nil
+        }
+
+        let requestedNotes = notes ?? drawingCanvasSession.currentCanvasNotes
+        let savedCanvas = try canvasRepository.saveCanvas(
+            userID: user.id,
+            regionID: regionID,
+            canvasID: overwriteCanvasID,
+            name: name,
+            notes: requestedNotes,
+            drawings: drawingCanvasSession.canvasState.snapshotDrawings()
+        )
+        drawingCanvasSession.currentCanvasSourceID = savedCanvas.id
+        drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+        drawingCanvasSession.setDraft(
+            drawingCanvasSession.snapshotCurrentDraft(
+                sourceCanvasID: savedCanvas.id,
+                name: savedCanvas.name,
+                notes: savedCanvas.notes
+            ),
+            forRegionID: regionID
+        )
+        refreshSavedCanvasesForSelectedRegion()
+        syncSavedCanvasToDrafts(
+            drawingCanvasSession: drawingCanvasSession,
+            activeCanvasRegionID: regionID,
+            regionID: regionID,
+            savedCanvas: savedCanvas
+        )
+        return savedCanvas
+    }
+
+    func deleteSavedCanvas(_ savedCanvas: SavedCanvas) throws {
+        try canvasRepository.deleteCanvas(userID: user.id, regionID: savedCanvas.regionID, canvasID: savedCanvas.id)
+        detachDeletedCanvasFromDrafts(
+            drawingCanvasSession: drawingCanvasSession,
+            activeCanvasRegionID: activeCanvasRegionID,
+            regionID: savedCanvas.regionID,
+            deletedCanvasID: savedCanvas.id
+        )
+        refreshSavedCanvasesForSelectedRegion()
+    }
+
+    func beginDrawingForSelectedRegion() {
+        beginDrawingForActiveRegion(
+            drawingCanvasSession: drawingCanvasSession,
+            activeCanvasRegionID: activeCanvasRegionID,
+            clearTrackedLine: { [weak self] in self?.clearDisplayedRoute() },
+            setDrawingCanvasVisible: { [weak self] in self?.setDrawingCanvasVisible($0) },
+            setActivityState: { [weak self] in self?.changeActivityState(to: $0) }
+        )
+        drawingCanvasSession.loadedCanvasRegionID = activeCanvasRegionID
+    }
+
+    func requestCloseDrawingIfDirty(continueClose: @escaping @Sendable () -> Void) {
+        requestCanvasCloseIfDirty(
+            drawingCanvasSession: drawingCanvasSession,
+            savedCanvases: savedCanvases,
+            setPendingCanvasCloseAction: { [weak self] in self?.pendingCanvasCloseAction = $0 },
+            setShowUnsavedCanvasChangesDialog: { [weak self] show in
+                guard let self else { return }
+                self.sceneUIState = show
+                    ? self.sceneUIState.presenting(dialog: .unsavedCanvasChanges)
+                    : self.sceneUIState.clearingPresentation()
+            },
+            continueClose: continueClose
+        )
+    }
+
+    func confirmPendingCanvasClose() {
+        continuePendingCanvasClose(
+            pendingCanvasCloseAction: pendingCanvasCloseAction,
+            setPendingCanvasCloseAction: { [weak self] in self?.pendingCanvasCloseAction = $0 },
+            setShowUnsavedCanvasChangesDialog: { [weak self] show in
+                guard let self else { return }
+                self.sceneUIState = show
+                    ? self.sceneUIState.presenting(dialog: .unsavedCanvasChanges)
+                    : self.sceneUIState.clearingPresentation()
+            }
+        )
+    }
+
+    func dismissPendingCanvasClose() {
+        cancelPendingCanvasClose(
+            setPendingCanvasCloseAction: { [weak self] in self?.pendingCanvasCloseAction = $0 },
+            setShowUnsavedCanvasChangesDialog: { [weak self] show in
+                guard let self else { return }
+                self.sceneUIState = show
+                    ? self.sceneUIState.presenting(dialog: .unsavedCanvasChanges)
+                    : self.sceneUIState.clearingPresentation()
+            }
+        )
+    }
+
+    func loadSavedCanvasIntoActiveSession(_ savedCanvas: SavedCanvas) {
+        guard let regionID = activeCanvasRegionID else {
+            return
+        }
+
+        loadSavedCanvasIntoSession(
+            regionID: regionID,
+            savedCanvas: savedCanvas,
+            drawingCanvasSession: drawingCanvasSession
+        )
+        drawingCanvasSession.loadedCanvasRegionID = regionID
+    }
+
+    func applyDraftCanvasInfo(title: String, notes: String) {
+        applyDraftCanvasInfoToSession(
+            drawingCanvasSession: drawingCanvasSession,
+            regionID: activeCanvasRegionID,
+            sourceCanvasID: drawingCanvasSession.currentCanvasSourceID,
+            title: title,
+            notes: notes
+        )
+    }
+
+    func updateSavedCanvasInfo(_ savedCanvas: SavedCanvas, title: String, notes: String) throws -> SavedCanvas {
+        let updatedCanvas = try canvasRepository.saveCanvas(
+            userID: user.id,
+            regionID: savedCanvas.regionID,
+            canvasID: savedCanvas.id,
+            name: title,
+            notes: notes,
+            drawings: savedCanvas.drawings
+        )
+        syncSavedCanvasToDrafts(
+            drawingCanvasSession: drawingCanvasSession,
+            activeCanvasRegionID: activeCanvasRegionID,
+            regionID: savedCanvas.regionID,
+            savedCanvas: updatedCanvas
+        )
+        refreshSavedCanvasesForSelectedRegion()
+        return updatedCanvas
+    }
+
+    func importGeoJSONCanvas(_ importedCanvas: ImportedCanvasPayload) throws -> SavedCanvas {
+        let savedCanvas = try canvasRepository.saveCanvas(
+            userID: user.id,
+            regionID: importedCanvas.regionID,
+            canvasID: nil,
+            name: importedCanvas.canvasName,
+            notes: importedCanvas.canvasNotes,
+            drawings: importedCanvas.drawings
+        )
+        if importedCanvas.regionID == activeCanvasRegionID {
+            refreshSavedCanvasesForSelectedRegion()
+        }
+        return savedCanvas
     }
 
     func presentSheet(_ sheet: MapSceneSheet?) {
         if let sheet {
             sceneUIState = sceneUIState.presenting(sheet: sheet)
+        } else {
+            sceneUIState = sceneUIState.clearingPresentation()
+        }
+    }
+
+    func presentDialog(_ dialog: MapSceneDialog?) {
+        if let dialog {
+            sceneUIState = sceneUIState.presenting(dialog: dialog)
         } else {
             sceneUIState = sceneUIState.clearingPresentation()
         }
@@ -807,6 +1012,143 @@ final class MapShellController {
         resolveMapSceneOpenRequestsIfPossible()
     }
 
+    func requestLibraryCanvasOpen(_ savedCanvas: SavedCanvas) {
+        let currentRegionID = drawingCanvasSession.loadedCanvasRegionID
+        let currentSavedCanvases = currentRegionID.flatMap { try? canvasRepository.loadCanvases(userID: user.id, regionID: $0) } ?? []
+        let requestToken = nextLibraryRequestToken
+        nextLibraryRequestToken += 1
+
+        switch resolveLibraryCanvasOpenDecision(
+            savedCanvas: savedCanvas,
+            requestToken: requestToken,
+            currentRegionID: currentRegionID,
+            drawingCanvasSession: drawingCanvasSession,
+            currentSavedCanvases: currentSavedCanvases,
+            canOpenTargetRegion: canOpenRegionByID(savedCanvas.regionID)
+        ) {
+        case let .navigate(payload):
+            navigateToMapForLibraryRequest(.canvas(payload), openRegionImmediately: true)
+        case let .promptToSave(pendingNavigation, saveName):
+            pendingLibraryCanvasNavigation = pendingNavigation
+            libraryCanvasSaveName = saveName
+            showsLibraryCanvasCloseDialog = true
+            showsLibraryCanvasSaveDialog = false
+        case let .showError(message):
+            errorMessage = message
+        }
+    }
+
+    func continuePendingLibraryCanvasNavigation(discardCurrentDraft: Bool) {
+        guard let pendingNavigation = pendingLibraryCanvasNavigation else {
+            return
+        }
+
+        pendingLibraryCanvasNavigation = nil
+        showsLibraryCanvasCloseDialog = false
+        showsLibraryCanvasSaveDialog = false
+        libraryCanvasSaveName = ""
+
+        if !discardCurrentDraft {
+            drawingCanvasSession.setDraft(
+                drawingCanvasSession.snapshotCurrentDraft(),
+                forRegionID: pendingNavigation.currentRegionID
+            )
+        }
+
+        navigateToMapForLibraryRequest(.canvas(pendingNavigation.request), openRegionImmediately: true)
+    }
+
+    func dismissPendingLibraryCanvasNavigation() {
+        pendingLibraryCanvasNavigation = nil
+        showsLibraryCanvasCloseDialog = false
+        showsLibraryCanvasSaveDialog = false
+        libraryCanvasSaveName = ""
+    }
+
+    func confirmPendingLibraryCanvasCloseSave() {
+        guard let pendingNavigation = pendingLibraryCanvasNavigation else {
+            return
+        }
+
+        let saveDecision = resolveCanvasCloseSaveDecision(
+            currentCanvasID: drawingCanvasSession.currentCanvasSourceID,
+            currentCanvasName: drawingCanvasSession.currentCanvasName,
+            savedCanvases: pendingNavigation.currentSavedCanvases
+        )
+
+        guard saveDecision.shouldOverwriteCurrent else {
+            showsLibraryCanvasCloseDialog = false
+            showsLibraryCanvasSaveDialog = true
+            return
+        }
+
+        do {
+            let savedCanvas = try canvasRepository.saveCanvas(
+                userID: user.id,
+                regionID: pendingNavigation.currentRegionID,
+                canvasID: drawingCanvasSession.currentCanvasSourceID,
+                name: saveDecision.requestedName,
+                notes: drawingCanvasSession.currentCanvasNotes,
+                drawings: drawingCanvasSession.canvasState.snapshotDrawings()
+            )
+            drawingCanvasSession.currentCanvasSourceID = savedCanvas.id
+            drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+            drawingCanvasSession.setDraft(
+                drawingCanvasSession.snapshotCurrentDraft(
+                    sourceCanvasID: savedCanvas.id,
+                    name: savedCanvas.name,
+                    notes: savedCanvas.notes
+                ),
+                forRegionID: pendingNavigation.currentRegionID
+            )
+            refreshSavedCanvases(for: activeCanvasRegionID)
+            continuePendingLibraryCanvasNavigation(discardCurrentDraft: true)
+        } catch {
+            errorMessage = "Failed to save plan"
+        }
+    }
+
+    func savePendingLibraryCanvasNavigation() {
+        guard let pendingNavigation = pendingLibraryCanvasNavigation else {
+            return
+        }
+
+        let requestedName = libraryCanvasSaveName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !requestedName.isEmpty else {
+            return
+        }
+
+        do {
+            let savedCanvas = try canvasRepository.saveCanvas(
+                userID: user.id,
+                regionID: pendingNavigation.currentRegionID,
+                canvasID: resolveCanvasIDForSave(
+                    currentCanvasID: drawingCanvasSession.currentCanvasSourceID,
+                    currentCanvasName: drawingCanvasSession.currentCanvasName,
+                    requestedName: requestedName
+                ),
+                name: requestedName,
+                notes: drawingCanvasSession.currentCanvasNotes,
+                drawings: drawingCanvasSession.canvasState.snapshotDrawings()
+            )
+            drawingCanvasSession.currentCanvasSourceID = savedCanvas.id
+            drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+            drawingCanvasSession.setDraft(
+                drawingCanvasSession.snapshotCurrentDraft(
+                    sourceCanvasID: savedCanvas.id,
+                    name: savedCanvas.name,
+                    notes: savedCanvas.notes
+                ),
+                forRegionID: pendingNavigation.currentRegionID
+            )
+            refreshSavedCanvases(for: activeCanvasRegionID)
+            showsLibraryCanvasSaveDialog = false
+            continuePendingLibraryCanvasNavigation(discardCurrentDraft: true)
+        } catch {
+            errorMessage = "Failed to save plan"
+        }
+    }
+
     func queueExternalMapOpenRequest(_ request: PendingExternalMapOpenRequest) {
         pendingExternalOpenRequest = request
         resolveMapSceneOpenRequestsIfPossible()
@@ -830,6 +1172,60 @@ final class MapShellController {
             break
         }
         resolvedOpenAction = nil
+    }
+
+    func canOpenRegionByID(_ regionID: String) -> Bool {
+        let normalizedRegionID = regionID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedRegionID.isEmpty else {
+            return false
+        }
+
+        if availableOnlineRegions.contains(where: { $0.id == normalizedRegionID }) {
+            return true
+        }
+
+        return offlineRegions.contains(where: { $0.sourceRegionID == normalizedRegionID })
+    }
+
+    @discardableResult
+    func openRegionByID(_ regionID: String) -> RegionOpenByIDResult {
+        let normalizedRegionID = regionID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedRegionID.isEmpty else {
+            return .unresolved
+        }
+
+        if let onlineRegion = availableOnlineRegions.first(where: { $0.id == normalizedRegionID }) {
+            openOnlineRegionFromRegions(onlineRegion)
+            return .online
+        }
+
+        if let offlineRegion = offlineRegions.first(where: { $0.sourceRegionID == normalizedRegionID }),
+           let target = offlineRegion.selectedTarget {
+            setMapReturnTab(selectedMainMenuTab)
+            selectTarget(.offline(target))
+            showMapScreen()
+            return .offline
+        }
+
+        return .unresolved
+    }
+
+    private func navigateToMapForLibraryRequest(
+        _ request: PendingLibraryMapOpenRequest,
+        openRegionImmediately: Bool
+    ) {
+        if openRegionImmediately {
+            let openResult = openRegionByID(request.regionID)
+            guard openResult != .unresolved else {
+                errorMessage = "Plan region not available in app."
+                return
+            }
+        }
+
+        pendingLibraryOpenRequest = request
+        setMapReturnTab(.library)
+        showMapScreen()
+        resolveMapSceneOpenRequestsIfPossible()
     }
 
     private func refreshServerData(force: Bool) async {
@@ -1020,6 +1416,67 @@ final class MapShellController {
         case nil:
             return nil
         }
+    }
+
+    private func coordinateDrawingSessionForRegionOpen(target: SelectedMapTarget?) {
+        let nextMapOpenKey = MapOpenKey(target: target)
+        if shouldDiscardWorkInProgressForRegionOpen(
+            previousMapOpenKey: drawingCanvasSession.lastOpenedMapRegionKey.flatMap(MapOpenKey.init(rawValue:)),
+            nextMapOpenKey: nextMapOpenKey
+        ) {
+            resetDrawingSessionForRegionOpen(
+                drawingCanvasSession: drawingCanvasSession,
+                clearTrackedLine: { [weak self] in self?.clearDisplayedRoute() },
+                discardCurrentDraft: true,
+                uiDrawingCanvasVisible: sceneUIState.isDrawingCanvasVisible,
+                setActivityState: { [weak self] activityState in
+                    guard let self else { return }
+                    self.sceneUIState = self.sceneUIState.changingActivity(to: activityState)
+                },
+                setDrawingCanvasVisible: { [weak self] isVisible in
+                    guard let self else { return }
+                    self.sceneUIState = self.sceneUIState.settingDrawingCanvasVisible(isVisible)
+                },
+                setPendingDiscardedCanvasRegionID: { [weak self] in self?.pendingDiscardedCanvasRegionID = $0 },
+                dismissPresentedCanvasUI: { [weak self] in
+                    guard let self else { return }
+                    self.sceneUIState = self.sceneUIState.clearingPresentation()
+                },
+                setSkipDraftRestoreForNextRegionLoad: { [weak self] in self?.skipDraftRestoreForNextRegionLoad = $0 }
+            )
+        }
+        drawingCanvasSession.lastOpenedMapRegionKey = nextMapOpenKey?.rawValue
+    }
+
+    private func syncCanvasSessionForSelectedRegionChange() {
+        syncCanvasSessionRegionChange(
+            activeCanvasRegionID: activeCanvasRegionID,
+            pendingDiscardedCanvasRegionID: pendingDiscardedCanvasRegionID,
+            skipDraftRestoreForNextRegionLoad: skipDraftRestoreForNextRegionLoad,
+            drawingCanvasSession: drawingCanvasSession,
+            cacheCurrentDraft: { [weak self] in
+                guard let self else { return }
+                cacheCurrentDraft(drawingCanvasSession: self.drawingCanvasSession, regionID: $0)
+            },
+            refreshSavedCanvases: { [weak self] regionID in
+                self?.refreshSavedCanvases(for: regionID)
+            },
+            loadDraftForRegion: { [weak self] regionID in
+                self?.clearDisplayedRoute()
+                self?.drawingCanvasSession.loadDraftForRegion(regionID)
+            },
+            clearPendingDiscardedCanvasRegionID: { [weak self] in self?.pendingDiscardedCanvasRegionID = nil },
+            clearSkipDraftRestoreForNextRegionLoad: { [weak self] in self?.skipDraftRestoreForNextRegionLoad = false }
+        )
+    }
+
+    private func refreshSavedCanvases(for regionID: String?) {
+        guard let regionID else {
+            savedCanvases = []
+            return
+        }
+
+        savedCanvases = (try? canvasRepository.loadCanvases(userID: user.id, regionID: regionID)) ?? []
     }
 
     private func persistSessionSnapshot() {

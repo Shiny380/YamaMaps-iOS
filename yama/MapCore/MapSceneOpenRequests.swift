@@ -15,6 +15,24 @@ struct LibraryRecordingOpenPayload: Equatable, Sendable, Codable {
 enum PendingLibraryMapOpenRequest: Equatable, Sendable, Codable {
     case canvas(LibraryCanvasOpenPayload)
     case recording(LibraryRecordingOpenPayload)
+
+    var requestToken: Int {
+        switch self {
+        case let .canvas(payload):
+            payload.requestToken
+        case let .recording(payload):
+            payload.requestToken
+        }
+    }
+
+    var regionID: String {
+        switch self {
+        case let .canvas(payload):
+            payload.regionID
+        case let .recording(payload):
+            payload.route.regionID ?? ""
+        }
+    }
 }
 
 struct ImportedGeoJSONOpenPayload: Equatable, Sendable, Codable {

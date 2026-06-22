@@ -61,8 +61,11 @@ enum MapActionDockUtilityKind: String, Equatable, Sendable {
 
 enum MapActionDockItemAction: Equatable, Sendable {
     case mainMenu
+    case plans
     case recordings
     case record
+    case plan
+    case collabPlan
     case downloadRegion
 }
 
@@ -95,13 +98,13 @@ struct MapActionDockPresentationState: Equatable, Sendable {
 
         self.menuItems = [
             MapActionDockItem(title: "Main menu", systemImageName: "list.bullet", isEnabled: true, action: .mainMenu),
-            MapActionDockItem(title: "Plans", systemImageName: "folder", isEnabled: hasActiveRegion, action: nil),
+            MapActionDockItem(title: "Plans", systemImageName: "folder", isEnabled: hasActiveRegion, action: .plans),
             MapActionDockItem(title: "Activities", systemImageName: "record.circle", isEnabled: hasActiveRegion, action: .recordings)
         ]
         self.toolItems = [
             MapActionDockItem(title: "Record", systemImageName: "record.circle", isEnabled: hasActiveRegion, action: .record),
-            MapActionDockItem(title: "Plan", systemImageName: "pencil", isEnabled: hasActiveRegion, action: nil),
-            MapActionDockItem(title: "Collab Plan", systemImageName: "pencil.and.scribble", isEnabled: hasActiveRegion, action: nil),
+            MapActionDockItem(title: "Plan", systemImageName: "pencil", isEnabled: hasActiveRegion, action: .plan),
+            MapActionDockItem(title: "Collab Plan", systemImageName: "pencil.and.scribble", isEnabled: hasActiveRegion, action: .collabPlan),
             MapActionDockItem(title: "Download region", systemImageName: "arrow.down.circle", isEnabled: canDownloadRegion, action: .downloadRegion)
         ]
         let isLineTrackingActive = lineTrackingActiveOverride ?? input.isLineTrackingActive
@@ -233,8 +236,11 @@ struct MapSceneActionDockView: View {
     let state: MapActionDockPresentationState
     let onMenuTap: () -> Void
     let onMainMenuTap: () -> Void
+    let onPlansTap: () -> Void
     let onRecordingsTap: () -> Void
     let onRecordTap: () -> Void
+    let onPlanTap: () -> Void
+    let onCollabPlanTap: () -> Void
     let onDownloadRegionTap: () -> Void
     let onLayersTap: () -> Void
     let onOverlayToggle: () -> Void
@@ -311,11 +317,20 @@ struct MapSceneActionDockView: View {
         case .mainMenu:
             onMainMenuTap()
             onMenuTap()
+        case .plans:
+            onPlansTap()
+            onMenuTap()
         case .recordings:
             onRecordingsTap()
             onMenuTap()
         case .record:
             onRecordTap()
+            onMenuTap()
+        case .plan:
+            onPlanTap()
+            onMenuTap()
+        case .collabPlan:
+            onCollabPlanTap()
             onMenuTap()
         case .downloadRegion:
             onDownloadRegionTap()

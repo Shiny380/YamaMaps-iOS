@@ -262,6 +262,10 @@ struct RecordingGPXRepository {
         try data.write(to: destinationURL, options: .atomic)
     }
 
+    func exportRouteXML(_ route: RecordedRoute) -> String {
+        GPXDocumentWriter.write(document: GPXDocumentModel.savedRoute(route))
+    }
+
     private func userRoutesDirectoryURL(userID: String) -> URL {
         let directory = routesDirectoryURL().appendingPathComponent(stableKeyPart(userID), isDirectory: true)
         try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)

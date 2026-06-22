@@ -3,6 +3,24 @@ import Testing
 
 @MainActor
 struct MapSceneOpenRequestsTests {
+    @Test func waitsForLibraryCanvasUntilRegionMatches() throws {
+        let payload = LibraryCanvasOpenPayload(
+            requestToken: 1,
+            regionID: "region-2",
+            canvasID: "canvas-1",
+            canvasName: "Canvas One"
+        )
+        let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
+
+        let resolved = resolveMapSceneOpenAction(
+            libraryRequest: .canvas(payload),
+            externalRequest: nil,
+            selectedTarget: .online(target)
+        )
+
+        #expect(resolved == nil)
+    }
+
     @Test func resolvesLibraryCanvasWhenRegionMatches() throws {
         let payload = LibraryCanvasOpenPayload(
             requestToken: 1,
@@ -19,6 +37,30 @@ struct MapSceneOpenRequestsTests {
         )
 
         #expect(resolved == .openCanvas(payload))
+    }
+
+    @Test func resolvesLibraryRecordingWhenRegionMatches() throws {
+        let payload = LibraryRecordingOpenPayload(
+            requestToken: 2,
+            route: RouteDisplayPayload(
+                recordingID: "rec-2",
+                regionID: "region-2",
+                name: "Morning Route",
+                pointCount: 12
+            )
+        )
+        let target = try #require(SelectedOfflineMapTarget(
+            offlineRegionID: "pack-2",
+            sourceRegionID: "region-2"
+        ))
+
+        let resolved = resolveMapSceneOpenAction(
+            libraryRequest: .recording(payload),
+            externalRequest: nil,
+            selectedTarget: .offline(target)
+        )
+
+        #expect(resolved == .openRecording(payload))
     }
 
     @Test func resolvesExternalGpxWhenRegionMatches() throws {

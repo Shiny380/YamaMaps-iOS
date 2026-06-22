@@ -60,6 +60,7 @@ func canApplyRegionOpenCameraFit(mapSize: CGSize) -> Bool {
 struct MapSceneRenderSurface: View {
     let state: MapSceneRenderSurfaceState
     let mapBridge: OfflineRegionMapBridge?
+    let drawingBridge: DrawingMapBridge?
     let onStyleLoaded: (String?, String?) -> Void
     let onCameraChanged: (SavedMapCamera) -> Void
     let onCameraIdle: (SavedMapCamera) -> Void
@@ -74,6 +75,7 @@ struct MapSceneRenderSurface: View {
     init(
         state: MapSceneRenderSurfaceState,
         mapBridge: OfflineRegionMapBridge? = nil,
+        drawingBridge: DrawingMapBridge? = nil,
         height: CGFloat? = 280,
         cornerRadius: CGFloat = 12,
         showsBorder: Bool = true,
@@ -87,6 +89,7 @@ struct MapSceneRenderSurface: View {
     ) {
         self.state = state
         self.mapBridge = mapBridge
+        self.drawingBridge = drawingBridge
         self.height = height
         self.cornerRadius = cornerRadius
         self.showsBorder = showsBorder
@@ -130,6 +133,7 @@ struct MapSceneRenderSurface: View {
         MapSceneNativeMapView(
             state: state,
             mapBridge: mapBridge,
+            drawingBridge: drawingBridge,
             onStyleLoaded: onStyleLoaded,
             onCameraChanged: onCameraChanged,
             onCameraIdle: onCameraIdle,
@@ -167,6 +171,7 @@ private final class ActiveRecordingPolyline: MLNPolyline {}
 private struct MapSceneNativeMapView: UIViewRepresentable {
     let state: MapSceneRenderSurfaceState
     let mapBridge: OfflineRegionMapBridge?
+    let drawingBridge: DrawingMapBridge?
     let onStyleLoaded: (String?, String?) -> Void
     let onCameraChanged: (SavedMapCamera) -> Void
     let onCameraIdle: (SavedMapCamera) -> Void
@@ -189,12 +194,14 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         let mapView = MLNMapView(frame: .zero, styleURL: resolvedStyleURL)
         mapView.delegate = context.coordinator
         mapBridge?.attach(mapView: mapView)
+        drawingBridge?.attach(mapView: mapView)
         context.coordinator.apply(state, to: mapView, force: true)
         return mapView
     }
 
     func updateUIView(_ mapView: MLNMapView, context: Context) {
         mapBridge?.attach(mapView: mapView)
+        drawingBridge?.attach(mapView: mapView)
         context.coordinator.onStyleLoaded = onStyleLoaded
         context.coordinator.onCameraChanged = onCameraChanged
         context.coordinator.onCameraIdle = onCameraIdle

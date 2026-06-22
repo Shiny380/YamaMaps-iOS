@@ -21,7 +21,7 @@ final class MapScreenRecordingLocationProvider: NSObject, RecordingLocationProvi
     }
 
     func lastKnownLocation() async throws -> MapCurrentLocation? {
-        fallbackLocation ?? locationManager.location.map { MapCurrentLocation(location: $0) }
+        fallbackLocation ?? locationManager.location.map(recordingMapCurrentLocation)
     }
 
     func resolveCurrentLocation() async throws -> MapCurrentLocation? {
@@ -56,7 +56,7 @@ final class MapScreenRecordingLocationProvider: NSObject, RecordingLocationProvi
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        let resolvedLocations = locations.map { MapCurrentLocation(location: $0) }
+        let resolvedLocations = locations.map(recordingMapCurrentLocation)
         if let continuation = singleLocationContinuation {
             singleLocationContinuation = nil
             continuation.resume(returning: resolvedLocations.last)
@@ -95,6 +95,12 @@ private final class CLLocationManagerRecordingSubscription: RecordingLocationSub
         onStop()
     }
 }
+
+func recordingMapCurrentLocation(_ location: CLLocation) -> MapCurrentLocation {
+    MapCurrentLocation(location: location, sourceDescription: recordingLocationSourceDescription)
+}
+
+private let recordingLocationSourceDescription = "CoreLocation"
 
 enum RecordingDocumentType {
     static let gpx: UTType = UTType(filenameExtension: "gpx") ?? .xml
