@@ -14,6 +14,7 @@ final class MapShellController {
     typealias OfflineRegionCreator = (_ request: VisibleOfflineRegionCreateRequest) async throws -> [OfflineRegionListItem]
     typealias OfflineRegionRenamer = (_ region: OfflineRegionListItem, _ requestedName: String) async throws -> [OfflineRegionListItem]
     typealias OfflineRegionDeleter = (_ region: OfflineRegionListItem) async throws -> [OfflineRegionListItem]
+    typealias ElapsedRealtimeProvider = () -> Int64
 
     let user: User
 
@@ -33,6 +34,7 @@ final class MapShellController {
     private let canvasRepository: CanvasRepository
     private let mapUIPreferencesStore: MapUIPreferencesStore
     private let introSeenStore: IntroSeenStore
+    private let nowElapsedRealtimeMilliseconds: ElapsedRealtimeProvider
 
     private(set) var regionProviders: [MapRegionProvider] = []
     private(set) var baseMapStyles: [MapStyle] = []
@@ -57,6 +59,8 @@ final class MapShellController {
     private(set) var pendingLibraryOpenRequest: PendingLibraryMapOpenRequest?
     private(set) var pendingLibraryCanvasNavigation: PendingLibraryCanvasNavigation?
     private(set) var pendingExternalOpenRequest: PendingExternalMapOpenRequest?
+    private(set) var pendingExternalFileOpenState = PendingExternalFileOpenState()
+    private(set) var confirmedExternalFileOpenRequest: ExternalFileOpenRequest?
     private(set) var resolvedOpenAction: ResolvedMapSceneOpenAction?
     private(set) var savedCanvases: [SavedCanvas] = []
     private(set) var pendingCanvasCloseAction: PendingCanvasCloseAction?
@@ -69,6 +73,8 @@ final class MapShellController {
     private(set) var offlineStyleBucket = StyleStateBucket()
     private(set) var showsIntroductionDialog = false
     private(set) var isCompletingIntroduction = false
+    private(set) var externalFileOpenNotice: String?
+    private(set) var libraryNotice: String?
 
     private var lastMapOpenKey: MapOpenKey?
     private var lastViewedCamera: SavedMapCamera?
@@ -78,6 +84,9 @@ final class MapShellController {
     private var preferredOnlineStyleIDsByRegion: [String: String]
     private var hasLoadedInitialData = false
     private var nextLibraryRequestToken = 1
+    private var lastExternalFileOpenFingerprint: String?
+    private var lastExternalFileOpenAtMilliseconds: Int64 = 0
+    private var nextExternalFileOpenRequestID: Int64 = 0
     private var offlineRegionObservationTask: Task<Void, Never>?
 
     init(
@@ -97,7 +106,10 @@ final class MapShellController {
         observeOfflineRegions: @escaping OfflineRegionsObserver = { AsyncStream { $0.finish() } },
         createOfflineRegion: @escaping OfflineRegionCreator = { _ in [] },
         renameOfflineRegion: @escaping OfflineRegionRenamer = { _, _ in [] },
-        deleteOfflineRegion: @escaping OfflineRegionDeleter = { _ in [] }
+        deleteOfflineRegion: @escaping OfflineRegionDeleter = { _ in [] },
+        nowElapsedRealtimeMilliseconds: @escaping ElapsedRealtimeProvider = {
+            Int64(ProcessInfo.processInfo.systemUptime * 1_000)
+        }
     ) {
         self.user = user
         self.mapSessionStore = mapSessionStore
@@ -116,6 +128,7 @@ final class MapShellController {
         self.createOfflineRegion = createOfflineRegion
         self.renameOfflineRegion = renameOfflineRegion
         self.deleteOfflineRegion = deleteOfflineRegion
+        self.nowElapsedRealtimeMilliseconds = nowElapsedRealtimeMilliseconds
 
         let restoredSnapshot = (try? mapSessionStore.loadSnapshot()) ?? nil
         self.selectedTarget = restoredSnapshot?.selectedTarget
@@ -768,7 +781,7 @@ final class MapShellController {
         beginDrawingForActiveRegion(
             drawingCanvasSession: drawingCanvasSession,
             activeCanvasRegionID: activeCanvasRegionID,
-            clearTrackedLine: { [weak self] in self?.clearDisplayedRoute() },
+            clearTrackedLine: { [weak self] in self?.clearDisplayedRoutePreservingPendingRequest() },
             setDrawingCanvasVisible: { [weak self] in self?.setDrawingCanvasVisible($0) },
             setActivityState: { [weak self] in self?.changeActivityState(to: $0) }
         )
@@ -813,6 +826,13 @@ final class MapShellController {
                     : self.sceneUIState.clearingPresentation()
             }
         )
+    }
+
+    func hidePendingCanvasCloseDialog() {
+        guard sceneUIState.activeDialog == .unsavedCanvasChanges else {
+            return
+        }
+        sceneUIState = sceneUIState.clearingPresentation()
     }
 
     func loadSavedCanvasIntoActiveSession(_ savedCanvas: SavedCanvas) {
@@ -1007,12 +1027,18 @@ final class MapShellController {
         routeDisplay = MapRouteDisplayState()
     }
 
+    private func clearDisplayedRoutePreservingPendingRequest() {
+        routeDisplay = MapRouteDisplayState(pendingRequest: routeDisplay.pendingRequest)
+    }
+
     func queueLibraryMapOpenRequest(_ request: PendingLibraryMapOpenRequest) {
         pendingLibraryOpenRequest = request
         resolveMapSceneOpenRequestsIfPossible()
     }
 
     func requestLibraryCanvasOpen(_ savedCanvas: SavedCanvas) {
+        libraryNotice = nil
+
         let currentRegionID = drawingCanvasSession.loadedCanvasRegionID
         let currentSavedCanvases = currentRegionID.flatMap { try? canvasRepository.loadCanvases(userID: user.id, regionID: $0) } ?? []
         let requestToken = nextLibraryRequestToken
@@ -1034,8 +1060,30 @@ final class MapShellController {
             showsLibraryCanvasCloseDialog = true
             showsLibraryCanvasSaveDialog = false
         case let .showError(message):
-            errorMessage = message
+            libraryNotice = message
         }
+    }
+
+    func requestLibraryRecordingOpen(
+        _ savedRecording: SavedRouteRecording,
+        startTrackingOnDisplay: Bool
+    ) {
+        libraryNotice = nil
+        navigateToMapForLibraryRequest(
+            makeLibraryRecordingOpenRequest(
+                savedRecording,
+                startTrackingOnDisplay: startTrackingOnDisplay
+            ),
+            openRegionImmediately: true
+        )
+    }
+
+    func updateLibraryCanvasSaveName(_ value: String) {
+        libraryCanvasSaveName = value
+    }
+
+    func consumeLibraryNotice() {
+        libraryNotice = nil
     }
 
     func continuePendingLibraryCanvasNavigation(discardCurrentDraft: Bool) {
@@ -1043,10 +1091,7 @@ final class MapShellController {
             return
         }
 
-        pendingLibraryCanvasNavigation = nil
-        showsLibraryCanvasCloseDialog = false
-        showsLibraryCanvasSaveDialog = false
-        libraryCanvasSaveName = ""
+        resetPendingLibraryCanvasNavigationState()
 
         if !discardCurrentDraft {
             drawingCanvasSession.setDraft(
@@ -1059,10 +1104,7 @@ final class MapShellController {
     }
 
     func dismissPendingLibraryCanvasNavigation() {
-        pendingLibraryCanvasNavigation = nil
-        showsLibraryCanvasCloseDialog = false
-        showsLibraryCanvasSaveDialog = false
-        libraryCanvasSaveName = ""
+        resetPendingLibraryCanvasNavigationState()
     }
 
     func confirmPendingLibraryCanvasCloseSave() {
@@ -1104,7 +1146,7 @@ final class MapShellController {
             refreshSavedCanvases(for: activeCanvasRegionID)
             continuePendingLibraryCanvasNavigation(discardCurrentDraft: true)
         } catch {
-            errorMessage = "Failed to save plan"
+            libraryNotice = LibraryMessages.failedToSavePlan
         }
     }
 
@@ -1145,8 +1187,106 @@ final class MapShellController {
             showsLibraryCanvasSaveDialog = false
             continuePendingLibraryCanvasNavigation(discardCurrentDraft: true)
         } catch {
-            errorMessage = "Failed to save plan"
+            libraryNotice = LibraryMessages.failedToSavePlan
         }
+    }
+
+    var activeExternalFileOpenRequest: ExternalFileOpenRequest? {
+        pendingExternalFileOpenState.pendingRequest
+    }
+
+    var showsExternalFileOpenConfirmDialog: Bool {
+        pendingExternalFileOpenState.showConfirmDialog && activeExternalFileOpenRequest != nil
+    }
+
+    func handleIncomingExternalFileOpen(
+        action: String? = "view",
+        url: URL?,
+        mimeType: String? = nil,
+        nowMilliseconds: Int64? = nil
+    ) {
+        externalFileOpenNotice = nil
+
+        guard let url else {
+            return
+        }
+
+        if isUnsupportedExternalFileOpen(action: action, url: url, mimeType: mimeType) {
+            pendingExternalFileOpenState = PendingExternalFileOpenState()
+            externalFileOpenNotice = "Unsupported file type."
+            return
+        }
+
+        guard let parsedRequest = parseExternalFileOpenRequest(action: action, url: url, mimeType: mimeType) else {
+            return
+        }
+
+        let now = nowMilliseconds ?? nowElapsedRealtimeMilliseconds()
+        let isImmediateDuplicate =
+            parsedRequest.requestToken == lastExternalFileOpenFingerprint &&
+            now - lastExternalFileOpenAtMilliseconds < 1_000
+        guard !isImmediateDuplicate else {
+            return
+        }
+
+        lastExternalFileOpenFingerprint = parsedRequest.requestToken
+        lastExternalFileOpenAtMilliseconds = now
+        let request = ExternalFileOpenRequest(
+            requestToken: "\(parsedRequest.requestToken)#\(nextExternalFileOpenRequestID)",
+            url: parsedRequest.url,
+            kind: parsedRequest.kind,
+            mimeType: parsedRequest.mimeType,
+            displayName: parsedRequest.displayName
+        )
+        nextExternalFileOpenRequestID += 1
+        pendingExternalFileOpenState = enqueuePendingExternalFileOpenRequest(
+            state: pendingExternalFileOpenState,
+            request: request
+        )
+        advancePendingExternalFileOpenGateIfPossible()
+    }
+
+    func advancePendingExternalFileOpenGateIfPossible(
+        userID: String? = nil,
+        hasReadyRootRegion: Bool? = nil
+    ) {
+        let fallbackRequest = pendingExternalFileOpenState.pendingRequest
+        let gateResult = advancePendingExternalFileOpenGate(
+            state: pendingExternalFileOpenState,
+            userID: userID ?? user.id,
+            hasReadyRootRegion: hasReadyRootRegion ?? (rootNavRegion != nil)
+        )
+        pendingExternalFileOpenState = gateResult.state
+
+        if gateResult.action == PendingExternalFileOpenGateAction.rejectSignInRequired {
+            let request = gateResult.state.pendingRequest ?? fallbackRequest
+            externalFileOpenNotice = signInRequiredExternalFileOpenMessage(request)
+        }
+    }
+
+    func dismissPendingExternalFileOpenRequest() {
+        pendingExternalFileOpenState = clearPendingExternalFileOpenRequest(state: pendingExternalFileOpenState)
+    }
+
+    func acceptPendingExternalFileOpenRequest() {
+        externalFileOpenNotice = nil
+        let confirmResult = confirmPendingExternalFileOpenRequest(state: pendingExternalFileOpenState)
+        pendingExternalFileOpenState = confirmResult.state
+        confirmedExternalFileOpenRequest = confirmResult.confirmedRequest
+        if confirmResult.confirmedRequest != nil {
+            showMapScreen()
+        }
+    }
+
+    func dismissExternalFileOpenNotice() {
+        externalFileOpenNotice = nil
+    }
+
+    func consumeConfirmedExternalFileOpenRequestIfMatching(requestToken: String) {
+        confirmedExternalFileOpenRequest = yama.consumeConfirmedExternalFileOpenRequest(
+            confirmedRequest: confirmedExternalFileOpenRequest,
+            requestToken: requestToken
+        )
     }
 
     func queueExternalMapOpenRequest(_ request: PendingExternalMapOpenRequest) {
@@ -1157,11 +1297,11 @@ final class MapShellController {
     func consumeResolvedOpenAction() {
         switch resolvedOpenAction {
         case let .openCanvas(payload):
-            if case let .canvas(request)? = pendingLibraryOpenRequest, request.requestToken == payload.requestToken {
+            if pendingLibraryOpenRequest?.requestToken == payload.requestToken {
                 pendingLibraryOpenRequest = nil
             }
         case let .openRecording(payload):
-            if case let .recording(request)? = pendingLibraryOpenRequest, request.requestToken == payload.requestToken {
+            if pendingLibraryOpenRequest?.requestToken == payload.requestToken {
                 pendingLibraryOpenRequest = nil
             }
         case .openImportedGeoJSON:
@@ -1210,6 +1350,33 @@ final class MapShellController {
         return .unresolved
     }
 
+    private func resetPendingLibraryCanvasNavigationState() {
+        pendingLibraryCanvasNavigation = nil
+        showsLibraryCanvasCloseDialog = false
+        showsLibraryCanvasSaveDialog = false
+        libraryCanvasSaveName = ""
+    }
+
+    private func makeLibraryRecordingOpenRequest(
+        _ savedRecording: SavedRouteRecording,
+        startTrackingOnDisplay: Bool
+    ) -> PendingLibraryMapOpenRequest {
+        let request = PendingLibraryMapOpenRequest.recording(
+            LibraryRecordingOpenPayload(
+                requestToken: nextLibraryRequestToken,
+                route: RouteDisplayPayload(
+                    recordingID: savedRecording.id,
+                    regionID: savedRecording.regionMetadata.regionID,
+                    name: savedRecording.name,
+                    pointCount: 0,
+                    startTrackingOnDisplay: startTrackingOnDisplay
+                )
+            )
+        )
+        nextLibraryRequestToken += 1
+        return request
+    }
+
     private func navigateToMapForLibraryRequest(
         _ request: PendingLibraryMapOpenRequest,
         openRegionImmediately: Bool
@@ -1217,7 +1384,7 @@ final class MapShellController {
         if openRegionImmediately {
             let openResult = openRegionByID(request.regionID)
             guard openResult != .unresolved else {
-                errorMessage = "Plan region not available in app."
+                libraryNotice = LibraryMessages.unavailableRegion
                 return
             }
         }
@@ -1278,6 +1445,7 @@ final class MapShellController {
         isLoadingInitial = false
         isRefreshing = false
         runSceneOpenEffects()
+        advancePendingExternalFileOpenGateIfPossible()
         persistSessionSnapshot()
     }
 
@@ -1426,7 +1594,7 @@ final class MapShellController {
         ) {
             resetDrawingSessionForRegionOpen(
                 drawingCanvasSession: drawingCanvasSession,
-                clearTrackedLine: { [weak self] in self?.clearDisplayedRoute() },
+                clearTrackedLine: { [weak self] in self?.clearDisplayedRoutePreservingPendingRequest() },
                 discardCurrentDraft: true,
                 uiDrawingCanvasVisible: sceneUIState.isDrawingCanvasVisible,
                 setActivityState: { [weak self] activityState in
@@ -1462,7 +1630,7 @@ final class MapShellController {
                 self?.refreshSavedCanvases(for: regionID)
             },
             loadDraftForRegion: { [weak self] regionID in
-                self?.clearDisplayedRoute()
+                self?.clearDisplayedRoutePreservingPendingRequest()
                 self?.drawingCanvasSession.loadDraftForRegion(regionID)
             },
             clearPendingDiscardedCanvasRegionID: { [weak self] in self?.pendingDiscardedCanvasRegionID = nil },

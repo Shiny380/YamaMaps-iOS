@@ -983,6 +983,99 @@ struct MapShellControllerTests {
         #expect(controller.sceneInput.resolvedOpenAction == .openImportedGPX(payload))
     }
 
+    @Test func externalFileOpenDedupesWithinOneSecondAndAppendsUniqueRequestSuffix() {
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] },
+            nowElapsedRealtimeMilliseconds: { 5_000 }
+        )
+        let url = URL(string: "file:///picked/track.gpx")!
+
+        controller.handleIncomingExternalFileOpen(url: url, nowMilliseconds: 5_000)
+        let firstRequest = controller.activeExternalFileOpenRequest
+        controller.handleIncomingExternalFileOpen(url: url, nowMilliseconds: 5_500)
+
+        #expect(firstRequest?.requestToken == "view|GPX||file:///picked/track.gpx#0")
+        #expect(controller.activeExternalFileOpenRequest?.requestToken == firstRequest?.requestToken)
+
+        controller.handleIncomingExternalFileOpen(url: url, nowMilliseconds: 6_100)
+        #expect(controller.activeExternalFileOpenRequest?.requestToken == "view|GPX||file:///picked/track.gpx#1")
+    }
+
+    @Test func externalFileOpenWaitsForRootReadinessThenShowsConfirm() async {
+        let leaf = NavRegion(
+            id: "region-1",
+            name: "Region 1",
+            bounds: nil,
+            available: true,
+            subRegions: [],
+            availableStyleIDs: [],
+            defaultStyleID: nil,
+            info: nil
+        )
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [MapRegionProvider(id: "provider-1", name: "Provider", navRegions: [leaf])], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+        let url = URL(string: "file:///picked/canvas.geojson")!
+
+        controller.handleIncomingExternalFileOpen(url: url, nowMilliseconds: 1_000)
+        #expect(controller.activeExternalFileOpenRequest?.requestToken == "view|GEOJSON||file:///picked/canvas.geojson#0")
+        #expect(controller.showsExternalFileOpenConfirmDialog == false)
+
+        await controller.loadServerDataIfNeeded()
+
+        #expect(controller.showsExternalFileOpenConfirmDialog)
+        #expect(controller.activeExternalFileOpenRequest?.displayName == "canvas.geojson")
+    }
+
+    @Test func acceptingExternalFileOpenMovesConfirmedRequestIntoConfirmedSlot() {
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+        let url = URL(string: "file:///picked/track.gpx")!
+
+        controller.handleIncomingExternalFileOpen(url: url, nowMilliseconds: 1_000)
+        controller.advancePendingExternalFileOpenGateIfPossible(hasReadyRootRegion: true)
+        controller.acceptPendingExternalFileOpenRequest()
+
+        #expect(controller.activeShellRoute == .map)
+        #expect(controller.activeExternalFileOpenRequest == nil)
+        #expect(controller.confirmedExternalFileOpenRequest?.requestToken == "view|GPX||file:///picked/track.gpx#0")
+
+        controller.consumeConfirmedExternalFileOpenRequestIfMatching(requestToken: "view|GPX||file:///picked/track.gpx#0")
+        #expect(controller.confirmedExternalFileOpenRequest == nil)
+    }
+
+    @Test func unsupportedExternalFileOpenShowsNotice() {
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        controller.handleIncomingExternalFileOpen(url: URL(string: "file:///picked/readme.txt")!, nowMilliseconds: 1_000)
+
+        #expect(controller.externalFileOpenNotice == "Unsupported file type.")
+        #expect(controller.activeExternalFileOpenRequest == nil)
+    }
+
     @Test func sceneUIControlsUpdateRuntimeChildrenSeam() throws {
         let controller = MapShellController(
             user: User(id: "user-1", displayName: nil, email: nil),
@@ -1104,10 +1197,12 @@ struct MapShellControllerTests {
             configProvider: StubServerBaseURLProvider(serverURL: "https://example.com/"),
             allowsRuntimeOverride: true
         )
+        let preferencesStorage = MapUIPreferencesStoreStub()
         let controller = MapShellController(
             user: User(id: "user-1", displayName: "Test", email: "user@example.com"),
             mapSessionStore: StubMapSessionStore(snapshot: nil),
             runtimeServerEnvironment: runtimeServerEnvironment,
+            mapUIPreferencesStore: MapUIPreferencesStore(storage: preferencesStorage),
             loadCachedRegions: { nil },
             refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
             loadCachedStyles: { [] },

@@ -1,8 +1,36 @@
+import Foundation
 import Testing
 @testable import yama
 
 @MainActor
 struct LibraryCanvasSupportTests {
+    @Test func buildLibraryOfflineRegionSourcesUsesMetadataRegionIDWithoutOfflinePackIDFallback() {
+        let sources = buildLibraryOfflineRegionSources(
+            offlineRegions: [
+                OfflineRegionListItem(
+                    id: "offline-download-1",
+                    userLabel: "Offline",
+                    bounds: RegionBounds(north: 2, east: 2, south: 1, west: 1),
+                    sourceRegionID: "beta",
+                    metadataJSON: nil
+                ),
+                OfflineRegionListItem(
+                    id: "offline-download-2",
+                    userLabel: "Offline 2",
+                    bounds: RegionBounds(north: 3, east: 3, south: 2, west: 2),
+                    sourceRegionID: "gamma",
+                    metadataJSON: "{\"region_id\":\"download-2\",\"source_region_name\":\"Gamma Basin\"}"
+                )
+            ]
+        )
+
+        #expect(sources.count == 2)
+        #expect(sources[0].regionID == nil)
+        #expect(sources[0].sourceRegionID == "beta")
+        #expect(sources[1].regionID == "download-2")
+        #expect(sources[1].sourceRegionName == "Gamma Basin")
+    }
+
     @Test func buildLibraryRegionLabelsUsesOnlineNamesThenOfflineMetadataThenRawID() {
         let labels = buildLibraryRegionLabels(
             availableRegionsRoot: NavRegion(
@@ -46,6 +74,10 @@ struct LibraryCanvasSupportTests {
         #expect(resolveLibraryRegionDisplayLabel(regionID: "raw-id", regionLabelsByID: labels) == "raw-id")
     }
 
+    @Test func resolveLibraryRegionDisplayLabelReturnsUnknownRegionForBlankID() {
+        #expect(resolveLibraryRegionDisplayLabel(regionID: "   ", regionLabelsByID: [:]) == "Unknown region")
+    }
+
     @Test func buildCanvasLibraryGroupsSortsGroupsAndItemsLikeAndroid() {
         let olderAlpha = savedCanvas(id: "canvas-1", regionID: "alpha", updatedAt: 100)
         let newerAlpha = savedCanvas(id: "canvas-2", regionID: "alpha", updatedAt: 300)
@@ -61,6 +93,20 @@ struct LibraryCanvasSupportTests {
 
         #expect(groups.map(\.regionDisplayLabel) == ["Alpha Range", "Beta Plateau"])
         #expect(groups.first?.items.map(\.canvas.id) == ["canvas-2", "canvas-1"])
+    }
+
+    @Test func buildRecordingLibraryGroupsUsesRecordingRegionMetadataForGrouping() {
+        let older = savedRecording(id: "recording-2", regionID: "gamma", updatedAt: 100)
+        let newer = savedRecording(id: "recording-1", regionID: "gamma", updatedAt: 400)
+
+        let groups = buildRecordingLibraryGroups(
+            recordings: [older, newer],
+            regionLabelsByID: ["gamma": "Gamma Basin"]
+        )
+
+        #expect(groups.count == 1)
+        #expect(groups.first?.regionDisplayLabel == "Gamma Basin")
+        #expect(groups.first?.items.map(\.recording.id) == ["recording-1", "recording-2"])
     }
 
     @Test func resolveLibraryCanvasOpenDecisionPromptsForDirtyCrossRegionOpen() {
@@ -127,5 +173,22 @@ private func savedCanvas(id: String, regionID: String, updatedAt: Int64) -> Save
         createdAtEpochMilliseconds: updatedAt - 1,
         updatedAtEpochMilliseconds: updatedAt,
         drawings: []
+    )
+}
+
+private func savedRecording(id: String, regionID: String, updatedAt: Int64) -> SavedRouteRecording {
+    SavedRouteRecording(
+        id: id,
+        name: id,
+        savedAtEpochMilliseconds: updatedAt - 1,
+        updatedAtEpochMilliseconds: updatedAt,
+        backingFileURL: URL(fileURLWithPath: "/tmp/\(id).gpx"),
+        regionMetadata: RecordingRegionMetadata(
+            regionID: regionID,
+            regionName: regionID,
+            regionSlug: regionID,
+            source: "online"
+        ),
+        notes: ""
     )
 }

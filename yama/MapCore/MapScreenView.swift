@@ -22,12 +22,19 @@ struct MapScreenView: View {
     let onActivityStateChange: (MapActivityState) -> Void
     let onBeginDrawing: () -> Void
     let onRequestCloseDrawing: (@escaping @Sendable () -> Void) -> Void
+    let onConfirmPendingCanvasClose: () -> Void
+    let onDismissPendingCanvasClose: () -> Void
+    let onHidePendingCanvasCloseDialog: () -> Void
+    let onSetDrawingCanvasVisible: (Bool) -> Void
+    let onSetDisplayedRouteVisible: (Bool) -> Void
     let onLoadSavedCanvas: (SavedCanvas) -> Void
     let onDeleteSavedCanvas: (SavedCanvas) throws -> Void
     let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) throws -> SavedCanvas?
     let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
     let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) throws -> SavedCanvas
     let onImportGeoJSONCanvas: (ImportedCanvasPayload) throws -> SavedCanvas
+    let pendingExternalFileOpenRequest: ExternalFileOpenRequest?
+    let onConsumePendingExternalFileOpenRequest: (String) -> Void
     let onCreateOfflineRegion: (OfflineRegionSelection, Double, [String]) async -> Void
     let onOpenOnlineRegion: (NavRegion) -> Void
     let onOpenOfflineRegion: (OfflineRegionListItem) -> Void
@@ -66,7 +73,9 @@ struct MapScreenView: View {
     @State private var isPresentingRecordingCancelDialog = false
     @State private var isPresentingRecordingInfoDismissChanges = false
     @State private var isPresentingRecordingImport = false
-    @State private var recordingExportRequest: SavedRouteRecording?
+    @State private var isPresentingCanvasCloseSaveDialog = false
+    @State private var canvasCloseSaveName = ""
+    @State private var recordingExportDocument: ExportedRecordingDocument?
     @State private var canvasCoordinator: MapScreenCanvasCoordinator
     @State private var savedRouteSelectionRequestToken = 0
     @State private var recordingClockTick = 0
@@ -92,12 +101,19 @@ struct MapScreenView: View {
         onActivityStateChange: @escaping (MapActivityState) -> Void,
         onBeginDrawing: @escaping () -> Void,
         onRequestCloseDrawing: @escaping (@escaping @Sendable () -> Void) -> Void,
+        onConfirmPendingCanvasClose: @escaping () -> Void,
+        onDismissPendingCanvasClose: @escaping () -> Void,
+        onHidePendingCanvasCloseDialog: @escaping () -> Void,
+        onSetDrawingCanvasVisible: @escaping (Bool) -> Void,
+        onSetDisplayedRouteVisible: @escaping (Bool) -> Void,
         onLoadSavedCanvas: @escaping (SavedCanvas) -> Void,
         onDeleteSavedCanvas: @escaping (SavedCanvas) throws -> Void,
         onSaveActiveCanvas: @escaping (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) throws -> SavedCanvas?,
         onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void,
         onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) throws -> SavedCanvas,
         onImportGeoJSONCanvas: @escaping (ImportedCanvasPayload) throws -> SavedCanvas,
+        pendingExternalFileOpenRequest: ExternalFileOpenRequest? = nil,
+        onConsumePendingExternalFileOpenRequest: @escaping (String) -> Void = { _ in },
         onCreateOfflineRegion: @escaping (OfflineRegionSelection, Double, [String]) async -> Void,
         onOpenOnlineRegion: @escaping (NavRegion) -> Void,
         onOpenOfflineRegion: @escaping (OfflineRegionListItem) -> Void,
@@ -127,12 +143,19 @@ struct MapScreenView: View {
         self.onActivityStateChange = onActivityStateChange
         self.onBeginDrawing = onBeginDrawing
         self.onRequestCloseDrawing = onRequestCloseDrawing
+        self.onConfirmPendingCanvasClose = onConfirmPendingCanvasClose
+        self.onDismissPendingCanvasClose = onDismissPendingCanvasClose
+        self.onHidePendingCanvasCloseDialog = onHidePendingCanvasCloseDialog
+        self.onSetDrawingCanvasVisible = onSetDrawingCanvasVisible
+        self.onSetDisplayedRouteVisible = onSetDisplayedRouteVisible
         self.onLoadSavedCanvas = onLoadSavedCanvas
         self.onDeleteSavedCanvas = onDeleteSavedCanvas
         self.onSaveActiveCanvas = onSaveActiveCanvas
         self.onApplyDraftCanvasInfo = onApplyDraftCanvasInfo
         self.onUpdateSavedCanvasInfo = onUpdateSavedCanvasInfo
         self.onImportGeoJSONCanvas = onImportGeoJSONCanvas
+        self.pendingExternalFileOpenRequest = pendingExternalFileOpenRequest
+        self.onConsumePendingExternalFileOpenRequest = onConsumePendingExternalFileOpenRequest
         self.onCreateOfflineRegion = onCreateOfflineRegion
         self.onOpenOnlineRegion = onOpenOnlineRegion
         self.onOpenOfflineRegion = onOpenOfflineRegion
@@ -255,6 +278,18 @@ struct MapScreenView: View {
             get: { input.uiState.activeDialog == .collaborationPlan },
             set: { isPresented in
                 self.onPresentDialog(isPresented ? .collaborationPlan : nil)
+            }
+        )
+    }
+
+    private var isShowingUnsavedCanvasChangesDialog: Binding<Bool> {
+        Binding(
+            get: { input.uiState.activeDialog == .unsavedCanvasChanges },
+            set: { isPresented in
+                guard !isPresented else {
+                    return
+                }
+                onDismissPendingCanvasClose()
             }
         )
     }
@@ -484,6 +519,8 @@ struct MapScreenView: View {
                 onCancelRecording: handleCancelRecording,
                 onSaveRecording: handleSaveRecordingTap,
                 onCloseRecording: handleCloseRecording,
+                onSetDrawingCanvasVisible: onSetDrawingCanvasVisible,
+                onSetDisplayedRouteVisible: onSetDisplayedRouteVisible,
                 onOpenCanvasPicker: canvasCoordinator.openCanvasPicker,
                 onOpenCanvasInfo: canvasCoordinator.openCanvasInfoEditor,
                 onSaveCanvas: canvasCoordinator.openCanvasSaveDialog,
@@ -539,7 +576,16 @@ struct MapScreenView: View {
                 onImport: { isPresentingRecordingImport = true },
                 onOpen: { handleRecordingSelection($0, startTrackingOnDisplay: false) },
                 onTrack: { handleRecordingSelection($0, startTrackingOnDisplay: true) },
-                onExport: { recordingExportRequest = $0 },
+                onExport: {
+                    do {
+                        recordingExportDocument = try buildRecordingExportDocument(
+                            $0,
+                            repository: recordingRepository
+                        )
+                    } catch {
+                        showToast("GPX export failed")
+                    }
+                },
                 onInfo: openRecordingInfoEditor,
                 onDelete: handleRecordingDelete
             )
@@ -551,16 +597,23 @@ struct MapScreenView: View {
                 onConfirm: confirmSaveRecording
             )
         }
-        .sheet(item: $recordingExportRequest) { recording in
+        .sheet(item: $recordingExportDocument) { exportDocument in
             RecordingExportDocumentPicker(
-                sourceURL: recording.backingFileURL,
+                sourceURL: exportDocument.fileURL,
                 onComplete: {
-                    recordingExportRequest = nil
-                    showToast("Exported \(recording.backingFileURL.lastPathComponent)")
+                    cleanupRecordingExportDocument(exportDocument)
+                    showToast("Exported \(exportDocument.fileName)")
                 },
-                onCancel: { recordingExportRequest = nil }
+                onCancel: { cleanupRecordingExportDocument(exportDocument) }
             )
             .ignoresSafeArea()
+        }
+        .sheet(isPresented: $isPresentingCanvasCloseSaveDialog) {
+            CanvasSaveDialogView(
+                canvasName: $canvasCloseSaveName,
+                onDismiss: dismissCanvasCloseSaveDialog,
+                onConfirm: confirmCanvasCloseSaveDialog
+            )
         }
         .sheet(isPresented: isShowingRecordingImportPicker) {
             RecordingImportDocumentPicker(
@@ -604,6 +657,19 @@ struct MapScreenView: View {
             .disabled(!canConfirmRecordingInfo(editor: recordingInfoEditor, title: recordingInfoTitle))
         } message: {
             Text("Activity info has unsaved changes. Save before closing?")
+        }
+        .alert("Save canvas changes?", isPresented: isShowingUnsavedCanvasChangesDialog) {
+            Button("Cancel", role: .cancel) {
+                onDismissPendingCanvasClose()
+            }
+            Button("Discard", role: .destructive) {
+                onConfirmPendingCanvasClose()
+            }
+            Button("Save") {
+                handleConfirmUnsavedCanvasSave()
+            }
+        } message: {
+            Text("Current draft has unsaved changes. Save before closing it?")
         }
         .alert("Collab Planning", isPresented: isShowingCollabPlanDialog) {
             Button("Close") {
@@ -655,6 +721,9 @@ struct MapScreenView: View {
         }
         .task(id: input.resolvedOpenAction) {
             await handleResolvedOpenActionIfNeeded()
+        }
+        .task(id: pendingExternalFileOpenRequest?.requestToken) {
+            await handlePendingExternalFileOpenRequestIfNeeded()
         }
         .onDisappear {
             authorizationController.onStatusChange = nil
@@ -998,6 +1067,11 @@ struct MapScreenView: View {
         }
     }
 
+    private func cleanupRecordingExportDocument(_ exportDocument: ExportedRecordingDocument) {
+        try? FileManager.default.removeItem(at: exportDocument.fileURL.deletingLastPathComponent())
+        recordingExportDocument = nil
+    }
+
     private func handleRecordingSelection(_ savedRecording: SavedRouteRecording, startTrackingOnDisplay: Bool) {
         savedRouteSelectionRequestToken += 1
         let requestToken = savedRouteSelectionRequestToken
@@ -1138,34 +1212,83 @@ struct MapScreenView: View {
         }
     }
 
-    private func importRecording(_ sourceURL: URL) {
-        isPresentingRecordingImport = false
-        let startedSecurityScopedAccess = sourceURL.startAccessingSecurityScopedResource()
+    private func handlePendingExternalFileOpenRequestIfNeeded() async {
+        guard let request = pendingExternalFileOpenRequest else {
+            return
+        }
+
         defer {
-            if startedSecurityScopedAccess {
-                sourceURL.stopAccessingSecurityScopedResource()
+            onConsumePendingExternalFileOpenRequest(request.requestToken)
+        }
+
+        switch request.kind {
+        case .geoJSON:
+            do {
+                let outcome = try importGeoJSONCanvas(
+                    sourceURL: request.url,
+                    activeRegionID: input.selectedTarget?.canonicalRegionID,
+                    onImportGeoJSONCanvas: onImportGeoJSONCanvas,
+                    onOpenRegionByID: onOpenRegionByID
+                )
+                onActivityStateChange(.default)
+                showToast(outcome.successMessage(activeRegionID: input.selectedTarget?.canonicalRegionID))
+                if let followupMessage = outcome.followupMessage {
+                    showFollowupToast(followupMessage)
+                }
+            } catch {
+                showToast(sharedMapImportErrorMessage(error, kind: .geoJSON))
+            }
+        case .gpx:
+            do {
+                let outcome = try importExternalGPXRecording(
+                    sourceURL: request.url,
+                    currentUserID: currentUserID,
+                    activeRegionID: input.selectedTarget?.canonicalRegionID,
+                    selectedTarget: input.selectedTarget,
+                    rootAvailableRegion: rootAvailableRegion,
+                    offlineRegions: offlineRegions,
+                    repository: recordingRepository,
+                    onOpenRegionByID: onOpenRegionByID
+                )
+                if let refreshedSavedRecordings = outcome.refreshedSavedRecordings {
+                    savedRecordings = refreshedSavedRecordings
+                } else {
+                    refreshSavedRecordings()
+                }
+                onActivityStateChange(.default)
+                showToast(outcome.successMessage(activeRegionID: input.selectedTarget?.canonicalRegionID))
+                switch outcome.action {
+                case let .showNow(displayed):
+                    displayedSavedRecording = displayed
+                    onShowRoute(displayed.payload)
+                case let .queuePending(pendingRequest):
+                    onQueuePendingRouteDisplay(pendingRequest)
+                case let .showError(message):
+                    showFollowupToast(message)
+                }
+            } catch {
+                showToast(sharedMapImportErrorMessage(error, kind: .gpx))
             }
         }
+    }
+
+    private func importRecording(_ sourceURL: URL) {
+        isPresentingRecordingImport = false
         do {
-            let imported = try recordingRepository.importRouteData(
-                userID: currentUserID,
-                sourceData: Data(contentsOf: sourceURL),
-                fileDisplayName: sourceURL.lastPathComponent,
-                availableRegionsRoot: rootAvailableRegion
+            let activeRegionID = recordingRegionID
+            let outcome = try importGPXRecording(
+                sourceURL: sourceURL,
+                currentUserID: currentUserID,
+                activeRegionID: activeRegionID,
+                rootAvailableRegion: rootAvailableRegion,
+                repository: recordingRepository
             )
-            refreshSavedRecordings()
-            if imported.usedFallbackRegionMetadata {
-                showToast("Imported activity using inferred region")
+            if let refreshedSavedRecordings = outcome.refreshedSavedRecordings {
+                savedRecordings = refreshedSavedRecordings
             }
-            handleRecordingSelection(imported.recording, startTrackingOnDisplay: false)
-        } catch RecordingGPXRepositoryError.noAvailableRegionContainsRoute {
-            showToast("No available region contains route")
-        } catch RecordingGPXRepositoryError.noValidTrackPoints {
-            showToast("GPX file does not contain valid track points")
-        } catch RecordingGPXRepositoryError.invalidGPXFile {
-            showToast("Invalid GPX file")
+            showToast(outcome.successMessage(activeRegionID: activeRegionID))
         } catch {
-            showToast("Failed to import activity")
+            showToast(sharedMapImportErrorMessage(error, kind: .gpx))
         }
     }
 
@@ -1352,6 +1475,66 @@ struct MapScreenView: View {
         }
     }
 
+    private func handleConfirmUnsavedCanvasSave() {
+        let saveDecision = resolveCanvasCloseSaveDecision(
+            currentCanvasID: drawingCanvasSession.currentCanvasSourceID,
+            currentCanvasName: drawingCanvasSession.currentCanvasName,
+            savedCanvases: savedCanvases
+        )
+
+        if saveDecision.shouldOverwriteCurrent {
+            do {
+                _ = try onSaveActiveCanvas(
+                    saveDecision.requestedName,
+                    drawingCanvasSession.currentCanvasNotes,
+                    drawingCanvasSession.currentCanvasSourceID
+                )
+                onConfirmPendingCanvasClose()
+            } catch {
+                showToast("Failed to save plan")
+            }
+            return
+        }
+
+        canvasCloseSaveName = resolveCanvasCloseDialogPrefillName(
+            currentCanvasID: drawingCanvasSession.currentCanvasSourceID,
+            currentCanvasName: drawingCanvasSession.currentCanvasName,
+            savedCanvases: savedCanvases
+        )
+        onHidePendingCanvasCloseDialog()
+        isPresentingCanvasCloseSaveDialog = true
+    }
+
+    private func dismissCanvasCloseSaveDialog() {
+        isPresentingCanvasCloseSaveDialog = false
+        canvasCloseSaveName = ""
+        onDismissPendingCanvasClose()
+    }
+
+    private func confirmCanvasCloseSaveDialog() {
+        let requestedName = canvasCloseSaveName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !requestedName.isEmpty else {
+            return
+        }
+
+        do {
+            _ = try onSaveActiveCanvas(
+                requestedName,
+                drawingCanvasSession.currentCanvasNotes,
+                resolveCanvasIDForSave(
+                    currentCanvasID: drawingCanvasSession.currentCanvasSourceID,
+                    currentCanvasName: drawingCanvasSession.currentCanvasName,
+                    requestedName: requestedName
+                )
+            )
+            isPresentingCanvasCloseSaveDialog = false
+            canvasCloseSaveName = ""
+            onConfirmPendingCanvasClose()
+        } catch {
+            showToast("Failed to save plan")
+        }
+    }
+
     private func showToast(_ message: String) {
         toastMessage = message
         Task {
@@ -1497,6 +1680,8 @@ private struct MapScreenChromeView: View {
     let onCancelRecording: () -> Void
     let onSaveRecording: () -> Void
     let onCloseRecording: () -> Void
+    let onSetDrawingCanvasVisible: (Bool) -> Void
+    let onSetDisplayedRouteVisible: (Bool) -> Void
     let onOpenCanvasPicker: () -> Void
     let onOpenCanvasInfo: () -> Void
     let onSaveCanvas: () -> Void
@@ -1661,6 +1846,15 @@ private struct MapScreenChromeView: View {
         .onChange(of: input.lineTrackingDisplay) { _, value in
             lineTrackingDisplay = value
         }
+        .onChange(of: input.uiState.isDrawingCanvasVisible) { _, _ in
+            isOverlayVisible = input.uiState.isDrawingCanvasVisible || (input.routeDisplay.displayedRoute != nil && input.uiState.isDisplayedRouteVisible)
+        }
+        .onChange(of: input.uiState.isDisplayedRouteVisible) { _, _ in
+            isOverlayVisible = input.uiState.isDrawingCanvasVisible || (input.routeDisplay.displayedRoute != nil && input.uiState.isDisplayedRouteVisible)
+        }
+        .onChange(of: input.routeDisplay.displayedRoute) { _, _ in
+            isOverlayVisible = input.uiState.isDrawingCanvasVisible || (input.routeDisplay.displayedRoute != nil && input.uiState.isDisplayedRouteVisible)
+        }
     }
 
     @ViewBuilder
@@ -1683,7 +1877,16 @@ private struct MapScreenChromeView: View {
                 onPresentSheet(.layers)
             },
             onOverlayToggle: {
-                isOverlayVisible.toggle()
+                let nextVisibility = resolveNextOverlayVisibility(
+                    isDrawingCanvasVisible: input.uiState.isDrawingCanvasVisible,
+                    hasDisplayedRoute: input.routeDisplay.displayedRoute != nil,
+                    isDisplayedRouteVisible: input.uiState.isDisplayedRouteVisible
+                )
+                isOverlayVisible = nextVisibility
+                onSetDrawingCanvasVisible(nextVisibility)
+                if input.routeDisplay.displayedRoute != nil {
+                    onSetDisplayedRouteVisible(nextVisibility)
+                }
             },
             onStopLineTracking: {
                 isLineTrackingActive = false

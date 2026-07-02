@@ -39,6 +39,46 @@ struct MapSceneOpenRequestsTests {
         #expect(resolved == .openCanvas(payload))
     }
 
+    @Test func resolvePendingLibraryMapOpenActionWaitsForCanvasAndRecordingRegionsSeparately() {
+        let canvasPayload = LibraryCanvasOpenPayload(
+            requestToken: 7,
+            regionID: "region-1",
+            canvasID: "canvas-1",
+            canvasName: "Canvas One"
+        )
+        let recordingPayload = LibraryRecordingOpenPayload(
+            requestToken: 9,
+            route: RouteDisplayPayload(
+                recordingID: "rec-9",
+                regionID: "region-3",
+                name: "Morning Route",
+                pointCount: 12,
+                startTrackingOnDisplay: true
+            )
+        )
+
+        #expect(resolvePendingLibraryMapOpenAction(
+            request: .canvas(canvasPayload),
+            activeCanvasRegionID: "region-2",
+            activeRecordingRegionID: nil
+        ) == nil)
+        #expect(resolvePendingLibraryMapOpenAction(
+            request: .canvas(canvasPayload),
+            activeCanvasRegionID: "region-1",
+            activeRecordingRegionID: nil
+        ) == .openCanvas(canvasPayload))
+        #expect(resolvePendingLibraryMapOpenAction(
+            request: .recording(recordingPayload),
+            activeCanvasRegionID: nil,
+            activeRecordingRegionID: "region-2"
+        ) == nil)
+        #expect(resolvePendingLibraryMapOpenAction(
+            request: .recording(recordingPayload),
+            activeCanvasRegionID: nil,
+            activeRecordingRegionID: "region-3"
+        ) == .openRecording(recordingPayload))
+    }
+
     @Test func resolvesLibraryRecordingWhenRegionMatches() throws {
         let payload = LibraryRecordingOpenPayload(
             requestToken: 2,

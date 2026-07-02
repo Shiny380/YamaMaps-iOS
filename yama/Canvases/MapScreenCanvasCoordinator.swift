@@ -113,34 +113,13 @@ final class MapScreenCanvasCoordinator {
                 throw GeoJSONExportError.selectedDrawingUnavailable
             }
 
-            let normalizedFileName = normalizeDrawingExportFileName(fileName, format: format)
-            let temporaryURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString, isDirectory: true)
-                .appendingPathComponent(normalizedFileName, isDirectory: false)
-
-            let fileContents: String
-            switch format {
-            case .geoJSON:
-                fileContents = try DrawingGeoJSONExporter.buildGeoJSON(
-                    drawings: context.drawings,
-                    metadata: context.metadata,
-                    scope: scope,
-                    selectedDrawingID: context.selectedDrawingID
-                )
-            case .gpx:
-                let route = DrawingGPXExporter.buildRoute(
-                    drawings: context.drawings,
-                    metadata: context.metadata,
-                    scope: scope,
-                    selectedDrawingID: context.selectedDrawingID,
-                    routeName: stripDrawingExportFileExtension(normalizedFileName),
-                    exportedAtEpochMilliseconds: Int64(Date().timeIntervalSince1970 * 1_000)
-                )
-                fileContents = recordingRepository.exportRouteXML(route)
-            }
-
-            try CanvasDocumentIO.writeText(fileContents, to: temporaryURL)
-            return ExportedCanvasDocument(fileURL: temporaryURL, fileName: normalizedFileName)
+            return try buildCanvasExportDocument(
+                context: context,
+                scope: scope,
+                format: format,
+                fileName: fileName,
+                recordingRepository: recordingRepository
+            )
         }
     }
 
@@ -477,27 +456,14 @@ final class MapScreenCanvasCoordinator {
         presentationState.isPresentingCanvasImport = false
 
         do {
-            let outcome = try importGeoJSONCanvas(
+            let outcome = try importSharedGeoJSONCanvas(
                 sourceURL: sourceURL,
                 activeRegionID: activeRegionID,
-                onImportGeoJSONCanvas: dependencies.onImportGeoJSONCanvas,
-                onOpenRegionByID: dependencies.onOpenRegionByID
+                onImportGeoJSONCanvas: dependencies.onImportGeoJSONCanvas
             )
-            onShowToast(outcome.successMessage)
-            if let followupMessage = outcome.followupMessage {
-                onShowFollowupToast(followupMessage)
-            }
-        } catch let error as GeoJSONImportError {
-            onShowToast(error.errorDescription ?? "GeoJSON import failed")
-        } catch let error as CanvasDocumentIOError {
-            switch error {
-            case .unableToOpenSelectedFile:
-                onShowToast("Unable to open the selected file.")
-            case .unableToOpenExportDestination:
-                onShowToast("GeoJSON import failed.")
-            }
+            onShowToast(outcome.successMessage(activeRegionID: activeRegionID))
         } catch {
-            onShowToast("GeoJSON import failed.")
+            onShowToast(sharedMapImportErrorMessage(error, kind: .geoJSON))
         }
     }
 
@@ -633,125 +599,9 @@ final class MapScreenCanvasCoordinator {
     }
 }
 
-struct GeoJSONCanvasImportOutcome {
-    let successMessage: String
-    let followupMessage: String?
-}
-
-func buildDrawingSessionCanvasExportContext(
-    drawings: [MapDrawing],
-    regionID: String?,
-    canvasName: String?,
-    canvasNotes: String,
-    canvasID: String?,
-    selectedDrawingID: String?,
-    hasActiveStroke: Bool,
-    exportedAt: Date = Date()
-) -> CanvasExportContext {
-    CanvasExportContext(
-        drawings: drawings,
-        metadata: ExportableCanvasMetadata(
-            regionID: regionID,
-            canvasName: canvasName,
-            canvasNotes: canvasNotes,
-            canvasID: canvasID,
-            exportedAt: ISO8601DateFormatter().string(from: exportedAt)
-        ),
-        selectedDrawingID: selectedDrawingID,
-        availableScopes: drawingSessionExportScopes(),
-        hasActiveStroke: hasActiveStroke
-    )
-}
-
-func buildSavedCanvasExportContext(
-    _ savedCanvas: SavedCanvas,
-    exportedAt: Date = Date()
-) -> CanvasExportContext {
-    CanvasExportContext(
-        drawings: savedCanvas.drawings,
-        metadata: ExportableCanvasMetadata(
-            regionID: savedCanvas.regionID,
-            canvasName: savedCanvas.name,
-            canvasNotes: savedCanvas.notes,
-            canvasID: savedCanvas.id,
-            exportedAt: ISO8601DateFormatter().string(from: exportedAt)
-        ),
-        selectedDrawingID: nil,
-        availableScopes: savedCanvasExportScopes(),
-        hasActiveStroke: false
-    )
-}
-
-func importGeoJSONCanvas(
-    sourceURL: URL,
-    activeRegionID: String?,
-    onImportGeoJSONCanvas: (ImportedCanvasPayload) throws -> SavedCanvas,
-    onOpenRegionByID: (String) -> RegionOpenByIDResult
-) throws -> GeoJSONCanvasImportOutcome {
-    let geoJSON = try CanvasDocumentIO.readText(from: sourceURL)
-    let imported = try DrawingGeoJSONImporter.parseGeoJSON(
-        geoJSON,
-        fileDisplayName: CanvasDocumentIO.resolveDisplayName(sourceURL: sourceURL)
-    )
-    let savedCanvas = try onImportGeoJSONCanvas(imported)
-    let openResult = imported.regionID == activeRegionID
-        ? nil
-        : onOpenRegionByID(imported.regionID)
-    let importAction = resolveExternalGeoJSONImportAction(
-        targetRegionID: imported.regionID,
-        activeCanvasRegionID: activeRegionID,
-        openResult: openResult
-    )
-
-    let followupMessage: String?
-    if case let .showError(message) = importAction {
-        followupMessage = message
-    } else {
-        followupMessage = nil
-    }
-
-    return GeoJSONCanvasImportOutcome(
-        successMessage: geoJSONImportSuccessMessage(
-            savedCanvasName: savedCanvas.name,
-            targetRegionID: imported.regionID,
-            activeCanvasRegionID: activeRegionID,
-            skippedFeatureCount: imported.skippedFeatureCount
-        ),
-        followupMessage: followupMessage
-    )
-}
-
 struct LineTrackingEffectKey: Equatable {
     let trackedLineTarget: TrackedLineTarget?
     let trackedLineDrawing: MapDrawing?
     let currentLocation: MapCurrentLocation?
 }
 
-struct CanvasExportContext: Identifiable {
-    let id = UUID()
-    let drawings: [MapDrawing]
-    let metadata: ExportableCanvasMetadata
-    let selectedDrawingID: String?
-    let availableScopes: [ExportScope]
-    let hasActiveStroke: Bool
-
-    var hasSelectedDrawing: Bool {
-        selectedDrawingID != nil
-    }
-
-    func availableFormats(for scope: ExportScope) -> [DrawingExportFormat] {
-        availableScopes == savedCanvasExportScopes()
-            ? savedCanvasExportFormats()
-            : drawingExportFormats(
-                drawings: drawings,
-                scope: scope,
-                selectedDrawingID: selectedDrawingID
-            )
-    }
-}
-
-struct ExportedCanvasDocument: Identifiable {
-    let id = UUID()
-    let fileURL: URL
-    let fileName: String
-}

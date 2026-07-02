@@ -42,7 +42,7 @@ struct MapSceneContainerState: Equatable, Sendable {
         self.showsConnectionBanner = input.showsConnectionBanner
         self.showsEmptySelectionState = input.selectedTarget == nil
         self.pendingLibraryLabel = {
-            switch input.pendingLibraryOpenRequest {
+            switch input.pendingLibraryOpenRequest?.target {
             case let .canvas(payload):
                 return "Canvas · \(payload.canvasName)"
             case let .recording(payload):

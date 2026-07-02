@@ -71,6 +71,12 @@ struct MapShellControllerCanvasSessionTests {
         #expect(controller.pendingCanvasCloseAction != nil)
         #expect(controller.sceneUIState.activeDialog == .unsavedCanvasChanges)
 
+        controller.hidePendingCanvasCloseDialog()
+
+        #expect(!continued.value)
+        #expect(controller.pendingCanvasCloseAction != nil)
+        #expect(controller.sceneUIState.activeDialog == nil)
+
         controller.confirmPendingCanvasClose()
 
         #expect(continued.value)
