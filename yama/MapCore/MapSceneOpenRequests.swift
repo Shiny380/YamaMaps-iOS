@@ -12,26 +12,30 @@ struct LibraryRecordingOpenPayload: Equatable, Sendable, Codable {
     let route: RouteDisplayPayload
 }
 
-enum PendingLibraryMapOpenRequest: Equatable, Sendable, Codable {
+enum LibraryMapOpenTarget: Equatable, Sendable, Codable {
     case canvas(LibraryCanvasOpenPayload)
     case recording(LibraryRecordingOpenPayload)
+}
 
-    var requestToken: Int {
-        switch self {
-        case let .canvas(payload):
-            payload.requestToken
-        case let .recording(payload):
-            payload.requestToken
-        }
+struct PendingLibraryMapOpenRequest: Equatable, Sendable, Codable {
+    let requestToken: Int
+    let regionID: String
+    let target: LibraryMapOpenTarget
+
+    static func canvas(_ payload: LibraryCanvasOpenPayload) -> PendingLibraryMapOpenRequest {
+        PendingLibraryMapOpenRequest(
+            requestToken: payload.requestToken,
+            regionID: payload.regionID,
+            target: .canvas(payload)
+        )
     }
 
-    var regionID: String {
-        switch self {
-        case let .canvas(payload):
-            payload.regionID
-        case let .recording(payload):
-            payload.route.regionID ?? ""
-        }
+    static func recording(_ payload: LibraryRecordingOpenPayload) -> PendingLibraryMapOpenRequest {
+        PendingLibraryMapOpenRequest(
+            requestToken: payload.requestToken,
+            regionID: payload.route.regionID ?? "",
+            target: .recording(payload)
+        )
     }
 }
 
@@ -46,11 +50,39 @@ enum PendingExternalMapOpenRequest: Equatable, Sendable, Codable {
     case gpx(RouteDisplayPayload)
 }
 
+enum PendingLibraryMapOpenAction: Equatable, Sendable, Codable {
+    case openCanvas(LibraryCanvasOpenPayload)
+    case openRecording(LibraryRecordingOpenPayload)
+}
+
 enum ResolvedMapSceneOpenAction: Equatable, Sendable, Codable {
     case openCanvas(LibraryCanvasOpenPayload)
     case openRecording(LibraryRecordingOpenPayload)
     case openImportedGeoJSON(ImportedGeoJSONOpenPayload)
     case openImportedGPX(RouteDisplayPayload)
+}
+
+func resolvePendingLibraryMapOpenAction(
+    request: PendingLibraryMapOpenRequest?,
+    activeCanvasRegionID: String?,
+    activeRecordingRegionID: String?
+) -> PendingLibraryMapOpenAction? {
+    guard let request else {
+        return nil
+    }
+
+    switch request.target {
+    case let .canvas(payload):
+        guard activeCanvasRegionID == request.regionID else {
+            return nil
+        }
+        return .openCanvas(payload)
+    case let .recording(payload):
+        guard activeRecordingRegionID == request.regionID else {
+            return nil
+        }
+        return .openRecording(payload)
+    }
 }
 
 func resolveMapSceneOpenAction(
@@ -60,14 +92,16 @@ func resolveMapSceneOpenAction(
 ) -> ResolvedMapSceneOpenAction? {
     let activeRegionID = selectedTarget?.canonicalRegionID
 
-    if let libraryRequest {
-        switch libraryRequest {
-        case let .canvas(payload) where activeRegionID == payload.regionID:
+    if let libraryAction = resolvePendingLibraryMapOpenAction(
+        request: libraryRequest,
+        activeCanvasRegionID: activeRegionID,
+        activeRecordingRegionID: activeRegionID
+    ) {
+        switch libraryAction {
+        case let .openCanvas(payload):
             return .openCanvas(payload)
-        case let .recording(payload) where activeRegionID == payload.route.regionID:
+        case let .openRecording(payload):
             return .openRecording(payload)
-        default:
-            break
         }
     }
 

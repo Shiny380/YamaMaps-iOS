@@ -110,4 +110,27 @@ struct MapActionDockPresentationStateTests {
 
         #expect(state.utilityKinds == [.overlayVisibility, .layers, .location])
     }
+
+    @Test func resolveNextOverlayVisibilityMatchesAndroidCombinedOverlayRules() {
+        #expect(resolveNextOverlayVisibility(
+            isDrawingCanvasVisible: true,
+            hasDisplayedRoute: false,
+            isDisplayedRouteVisible: false
+        ) == false)
+        #expect(resolveNextOverlayVisibility(
+            isDrawingCanvasVisible: false,
+            hasDisplayedRoute: true,
+            isDisplayedRouteVisible: true
+        ) == false)
+        #expect(resolveNextOverlayVisibility(
+            isDrawingCanvasVisible: false,
+            hasDisplayedRoute: true,
+            isDisplayedRouteVisible: false
+        ) == true)
+        #expect(resolveNextOverlayVisibility(
+            isDrawingCanvasVisible: false,
+            hasDisplayedRoute: false,
+            isDisplayedRouteVisible: false
+        ) == true)
+    }
 }

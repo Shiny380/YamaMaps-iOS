@@ -4,10 +4,18 @@ import SwiftUI
 struct AppAuthGateView: View {
     @State private var sessionController: AuthSessionController
     @State private var loginController: LoginFlowController
+    let pendingExternalOpenURL: URL?
+    let onConsumePendingExternalOpenURL: () -> Void
 
-    init(sessionController: AuthSessionController) {
+    init(
+        sessionController: AuthSessionController,
+        pendingExternalOpenURL: URL? = nil,
+        onConsumePendingExternalOpenURL: @escaping () -> Void = {}
+    ) {
         _sessionController = State(initialValue: sessionController)
         _loginController = State(initialValue: LoginFlowController(sessionController: sessionController))
+        self.pendingExternalOpenURL = pendingExternalOpenURL
+        self.onConsumePendingExternalOpenURL = onConsumePendingExternalOpenURL
     }
 
     var body: some View {
@@ -17,6 +25,8 @@ struct AppAuthGateView: View {
                 AppShellView(
                     user: user,
                     unauthorizedNotifier: sessionController.unauthorizedNotifier,
+                    pendingExternalOpenURL: pendingExternalOpenURL,
+                    onConsumePendingExternalOpenURL: onConsumePendingExternalOpenURL,
                     onSubmitFeedback: submitFeedback,
                     onSignOut: signOut
                 )

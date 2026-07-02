@@ -23,6 +23,13 @@ struct LibraryCanvasRow: Equatable {
     let canvas: SavedCanvas
 }
 
+struct LibraryRecordingRow: Equatable {
+    let regionID: String
+    let regionDisplayLabel: String
+    let updatedAtEpochMilliseconds: Int64
+    let recording: SavedRouteRecording
+}
+
 struct LibraryRegionGroup<Item: Equatable>: Equatable {
     let regionID: String
     let regionDisplayLabel: String
@@ -33,6 +40,11 @@ struct PendingLibraryCanvasNavigation: Equatable {
     let request: LibraryCanvasOpenPayload
     let currentRegionID: String
     let currentSavedCanvases: [SavedCanvas]
+}
+
+enum LibraryMessages {
+    static let unavailableRegion = "Region for library item not available in app."
+    static let failedToSavePlan = "Failed to save plan"
 }
 
 enum LibraryCanvasOpenDecision: Equatable {
@@ -47,7 +59,7 @@ func buildLibraryOfflineRegionSources(
     offlineRegions.map { region in
         let metadata = parseOfflineRegionMetadata(region.metadataJSON)
         return LibraryOfflineRegionSource(
-            regionID: metadata.regionID ?? region.id,
+            regionID: metadata.regionID,
             sourceRegionID: metadata.sourceRegionID ?? region.sourceRegionID,
             sourceRegionName: metadata.sourceRegionName
         )
@@ -100,34 +112,37 @@ func buildCanvasLibraryGroups(
     canvases: [SavedCanvas],
     regionLabelsByID: [String: String]
 ) -> [LibraryRegionGroup<LibraryCanvasRow>] {
-    let buckets = Dictionary(grouping: canvases) { canvas in
-        canvas.regionID.normalizedOrNil ?? ""
-    }
-
-    return buckets.map { regionID, bucketItems in
-        let regionDisplayLabel = resolveLibraryRegionDisplayLabel(regionID: regionID, regionLabelsByID: regionLabelsByID)
-        return LibraryRegionGroup(
+    buildLibraryRegionGroups(
+        items: canvases,
+        regionIDSelector: \SavedCanvas.regionID,
+        updatedAtSelector: \SavedCanvas.updatedAtEpochMilliseconds,
+        regionLabelsByID: regionLabelsByID
+    ) { canvas, regionID, regionDisplayLabel in
+        LibraryCanvasRow(
             regionID: regionID,
             regionDisplayLabel: regionDisplayLabel,
-            items: bucketItems
-                .sorted { $0.updatedAtEpochMilliseconds > $1.updatedAtEpochMilliseconds }
-                .map { canvas in
-                    LibraryCanvasRow(
-                        regionID: regionID,
-                        regionDisplayLabel: regionDisplayLabel,
-                        updatedAtEpochMilliseconds: canvas.updatedAtEpochMilliseconds,
-                        canvas: canvas
-                    )
-                }
+            updatedAtEpochMilliseconds: canvas.updatedAtEpochMilliseconds,
+            canvas: canvas
         )
     }
-    .sorted {
-        let leftLabel = $0.regionDisplayLabel.lowercased()
-        let rightLabel = $1.regionDisplayLabel.lowercased()
-        if leftLabel != rightLabel {
-            return leftLabel < rightLabel
-        }
-        return $0.regionID.lowercased() < $1.regionID.lowercased()
+}
+
+func buildRecordingLibraryGroups(
+    recordings: [SavedRouteRecording],
+    regionLabelsByID: [String: String]
+) -> [LibraryRegionGroup<LibraryRecordingRow>] {
+    buildLibraryRegionGroups(
+        items: recordings,
+        regionIDSelector: { $0.regionMetadata.regionID ?? "" },
+        updatedAtSelector: \SavedRouteRecording.updatedAtEpochMilliseconds,
+        regionLabelsByID: regionLabelsByID
+    ) { recording, regionID, regionDisplayLabel in
+        LibraryRecordingRow(
+            regionID: regionID,
+            regionDisplayLabel: regionDisplayLabel,
+            updatedAtEpochMilliseconds: recording.updatedAtEpochMilliseconds,
+            recording: recording
+        )
     }
 }
 
@@ -140,7 +155,7 @@ func resolveLibraryCanvasOpenDecision(
     canOpenTargetRegion: Bool
 ) -> LibraryCanvasOpenDecision {
     guard canOpenTargetRegion else {
-        return .showError("Plan region not available in app.")
+        return .showError(LibraryMessages.unavailableRegion)
     }
 
     let request = LibraryCanvasOpenPayload(
@@ -188,6 +203,39 @@ func shouldConsumeImportedGeoJSONResolvedOpenAction(
         return true
     }
     return false
+}
+
+private func buildLibraryRegionGroups<Item, Row: Equatable>(
+    items: [Item],
+    regionIDSelector: (Item) -> String,
+    updatedAtSelector: (Item) -> Int64,
+    regionLabelsByID: [String: String],
+    rowBuilder: (Item, String, String) -> Row
+) -> [LibraryRegionGroup<Row>] {
+    let buckets = Dictionary(grouping: items) { item in
+        regionIDSelector(item).normalizedOrNil ?? ""
+    }
+
+    return buckets.map { regionID, bucketItems in
+        let regionDisplayLabel = resolveLibraryRegionDisplayLabel(regionID: regionID, regionLabelsByID: regionLabelsByID)
+        return LibraryRegionGroup(
+            regionID: regionID,
+            regionDisplayLabel: regionDisplayLabel,
+            items: bucketItems
+                .sorted { updatedAtSelector($0) > updatedAtSelector($1) }
+                .map { item in
+                    rowBuilder(item, regionID, regionDisplayLabel)
+                }
+        )
+    }
+    .sorted {
+        let leftLabel = $0.regionDisplayLabel.lowercased()
+        let rightLabel = $1.regionDisplayLabel.lowercased()
+        if leftLabel != rightLabel {
+            return leftLabel < rightLabel
+        }
+        return $0.regionID.lowercased() < $1.regionID.lowercased()
+    }
 }
 
 private func flattenNavRegions(_ root: NavRegion?) -> [NavRegion] {

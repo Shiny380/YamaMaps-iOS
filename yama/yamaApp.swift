@@ -10,13 +10,20 @@ import SwiftUI
 struct yamaApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var recordingLifecycleHost = RecordingRuntimeLifecycleHost()
+    @State private var pendingExternalOpenURL: URL?
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(
+                pendingExternalOpenURL: pendingExternalOpenURL,
+                onConsumePendingExternalOpenURL: { pendingExternalOpenURL = nil }
+            )
                 .tint(AppTheme.defaultActiveColor)
                 .onOpenURL { url in
-                    GIDSignIn.sharedInstance.handle(url)
+                    guard GIDSignIn.sharedInstance.handle(url) == false else {
+                        return
+                    }
+                    pendingExternalOpenURL = url
                 }
                 .task {
                     await recordingLifecycleHost.start()

@@ -19,7 +19,7 @@ extension MainMenuTab {
             MainMenuTabPresentation(
                 title: "Library",
                 systemImage: "books.vertical",
-                placeholderMessage: "Library arrives in a later parity slice."
+                placeholderMessage: nil
             )
         case .community:
             MainMenuTabPresentation(

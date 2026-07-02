@@ -131,6 +131,14 @@ struct MapSceneChromeStatusState: Equatable, Sendable {
     }
 }
 
+func resolveNextOverlayVisibility(
+    isDrawingCanvasVisible: Bool,
+    hasDisplayedRoute: Bool,
+    isDisplayedRouteVisible: Bool
+) -> Bool {
+    !(isDrawingCanvasVisible || (hasDisplayedRoute && isDisplayedRouteVisible))
+}
+
 struct MapSceneBearingBoxView: View {
     let state: MapBearingBoxPresentationState
     let onExpandedChange: () -> Void

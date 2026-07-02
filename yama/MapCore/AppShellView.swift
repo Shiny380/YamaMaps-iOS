@@ -3,12 +3,16 @@ import SwiftUI
 @MainActor
 struct AppShellView: View {
     @State private var controller: MapShellController
+    private let pendingExternalOpenURL: URL?
+    private let onConsumePendingExternalOpenURL: () -> Void
     private let onSubmitFeedback: (String, String?, String?, String) async throws -> Void
     private let onSignOut: () async -> Void
 
     init(
         user: User,
         unauthorizedNotifier: UnauthorizedNotifier,
+        pendingExternalOpenURL: URL? = nil,
+        onConsumePendingExternalOpenURL: @escaping () -> Void = {},
         onSubmitFeedback: @escaping (String, String?, String?, String) async throws -> Void,
         onSignOut: @escaping () async -> Void
     ) {
@@ -18,6 +22,8 @@ struct AppShellView: View {
                 unauthorizedNotifier: unauthorizedNotifier
             )
         )
+        self.pendingExternalOpenURL = pendingExternalOpenURL
+        self.onConsumePendingExternalOpenURL = onConsumePendingExternalOpenURL
         self.onSubmitFeedback = onSubmitFeedback
         self.onSignOut = onSignOut
     }
@@ -25,6 +31,8 @@ struct AppShellView: View {
     var body: some View {
         AppShellRouteHostView(
             controller: controller,
+            pendingExternalOpenURL: pendingExternalOpenURL,
+            onConsumePendingExternalOpenURL: onConsumePendingExternalOpenURL,
             onSubmitFeedback: onSubmitFeedback,
             onSignOut: onSignOut
         )
@@ -38,15 +46,24 @@ struct AppShellView: View {
 @MainActor
 private struct AppShellRouteHostView: View {
     let controller: MapShellController
+    let pendingExternalOpenURL: URL?
+    let onConsumePendingExternalOpenURL: () -> Void
     let onSubmitFeedback: (String, String?, String?, String) async throws -> Void
     let onSignOut: () async -> Void
 
     private var shouldShowIntroductionDialog: Bool {
         shouldRenderIntroductionDialog(
             showIntroductionDialog: controller.showsIntroductionDialog,
-            hasExternalConfirm: false,
+            hasExternalConfirm: controller.showsExternalFileOpenConfirmDialog,
             hasCanvasCloseDialog: false,
             hasCanvasSaveDialog: false
+        )
+    }
+
+    private var isShowingExternalFileOpenNotice: Binding<Bool> {
+        Binding(
+            get: { controller.externalFileOpenNotice != nil },
+            set: { if !$0 { controller.dismissExternalFileOpenNotice() } }
         )
     }
 
@@ -63,6 +80,13 @@ private struct AppShellRouteHostView: View {
                 MapScreenRouteView(controller: controller)
             }
         }
+        .task(id: pendingExternalOpenURL) {
+            guard let pendingExternalOpenURL else {
+                return
+            }
+            controller.handleIncomingExternalFileOpen(url: pendingExternalOpenURL)
+            onConsumePendingExternalOpenURL()
+        }
         .overlay {
             if shouldShowIntroductionDialog {
                 IntroductionDialogView(
@@ -70,6 +94,32 @@ private struct AppShellRouteHostView: View {
                     onDone: controller.completeIntroduction
                 )
             }
+        }
+        .alert(
+            controller.activeExternalFileOpenRequest.map {
+                "Open \($0.displayName ?? externalFileOpenDisplayLabel($0.kind))?"
+            } ?? "Open file?",
+            isPresented: Binding(
+                get: { controller.showsExternalFileOpenConfirmDialog },
+                set: { if !$0 { controller.dismissPendingExternalFileOpenRequest() } }
+            ),
+            presenting: controller.activeExternalFileOpenRequest
+        ) { _ in
+            Button("Cancel", role: .cancel) {
+                controller.dismissPendingExternalFileOpenRequest()
+            }
+            Button("Open") {
+                controller.acceptPendingExternalFileOpenRequest()
+            }
+        } message: { request in
+            Text("File type: \(externalFileOpenDisplayLabel(request.kind))")
+        }
+        .alert("File Open", isPresented: isShowingExternalFileOpenNotice) {
+            Button("OK", role: .cancel) {
+                controller.dismissExternalFileOpenNotice()
+            }
+        } message: {
+            Text(controller.externalFileOpenNotice ?? "")
         }
     }
 }
@@ -99,12 +149,19 @@ private struct MapScreenRouteView: View {
             onActivityStateChange: controller.changeActivityState,
             onBeginDrawing: controller.beginDrawingForSelectedRegion,
             onRequestCloseDrawing: controller.requestCloseDrawingIfDirty,
+            onConfirmPendingCanvasClose: controller.confirmPendingCanvasClose,
+            onDismissPendingCanvasClose: controller.dismissPendingCanvasClose,
+            onHidePendingCanvasCloseDialog: controller.hidePendingCanvasCloseDialog,
+            onSetDrawingCanvasVisible: controller.setDrawingCanvasVisible,
+            onSetDisplayedRouteVisible: controller.setDisplayedRouteVisible,
             onLoadSavedCanvas: controller.loadSavedCanvasIntoActiveSession,
             onDeleteSavedCanvas: controller.deleteSavedCanvas,
             onSaveActiveCanvas: controller.saveActiveCanvas,
             onApplyDraftCanvasInfo: controller.applyDraftCanvasInfo,
             onUpdateSavedCanvasInfo: controller.updateSavedCanvasInfo,
             onImportGeoJSONCanvas: controller.importGeoJSONCanvas,
+            pendingExternalFileOpenRequest: controller.confirmedExternalFileOpenRequest,
+            onConsumePendingExternalFileOpenRequest: controller.consumeConfirmedExternalFileOpenRequestIfMatching,
             onCreateOfflineRegion: controller.createOfflineRegionFromMap,
             onOpenOnlineRegion: controller.openOnlineRegionFromRegions,
             onOpenOfflineRegion: controller.openOfflineRegionFromRegions,
@@ -139,15 +196,11 @@ private struct MainMenuShellView: View {
                 }
                 .tag(MainMenuTab.regions)
 
-            PlaceholderFeatureScreen(
-                title: MainMenuTab.library.presentation.title,
-                systemImage: MainMenuTab.library.presentation.systemImage,
-                message: MainMenuTab.library.presentation.placeholderMessage ?? ""
-            )
-            .tabItem {
-                Label(MainMenuTab.library.presentation.title, systemImage: MainMenuTab.library.presentation.systemImage)
-            }
-            .tag(MainMenuTab.library)
+            LibraryScreenView(controller: controller)
+                .tabItem {
+                    Label(MainMenuTab.library.presentation.title, systemImage: MainMenuTab.library.presentation.systemImage)
+                }
+                .tag(MainMenuTab.library)
 
             PlaceholderFeatureScreen(
                 title: MainMenuTab.community.presentation.title,
