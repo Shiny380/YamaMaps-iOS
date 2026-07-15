@@ -33,7 +33,7 @@ struct MapStylePolicyTests {
 
         #expect(selection == ResolvedStyleSelection(
             styleID: "satellite",
-            styleURI: "https://example.com/v0/tiles/styles/satellite/style.json"
+            styleURI: "https://example.com/v1/tiles/styles/satellite/style.json"
         ))
     }
 
@@ -59,7 +59,7 @@ struct MapStylePolicyTests {
 
         #expect(selection == ResolvedStyleSelection(
             styleID: "terrain",
-            styleURI: "https://example.com/v0/tiles/styles/terrain/style.json"
+            styleURI: "https://example.com/v1/tiles/styles/terrain/style.json"
         ))
     }
 
@@ -85,7 +85,7 @@ struct MapStylePolicyTests {
 
         #expect(selection == ResolvedStyleSelection(
             styleID: "topo",
-            styleURI: "https://example.com/v0/tiles/styles/topo/style.json"
+            styleURI: "https://example.com/v1/tiles/styles/topo/style.json"
         ))
     }
 
@@ -111,7 +111,7 @@ struct MapStylePolicyTests {
 
         #expect(selection == ResolvedStyleSelection(
             styleID: "terrain",
-            styleURI: "https://example.com/v0/tiles/styles/terrain/style.json"
+            styleURI: "https://example.com/v1/tiles/styles/terrain/style.json"
         ))
     }
 

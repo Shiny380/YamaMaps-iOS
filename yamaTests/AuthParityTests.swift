@@ -1,21 +1,20 @@
 import Foundation
+import Supabase
 import Testing
 @testable import yama
 
 @MainActor
 struct AuthParityTests {
 
-    @Test func debugSkipLoginCreatesFakeUserWithoutRealTokens() throws {
+    @Test func debugSkipLoginCreatesFakeUserWithoutStartingOtpFlow() {
         let storage = SharedInMemoryKeyValueStore()
-        let keychain = SharedInMemoryKeychainStore()
         let sessionController = AuthSessionController(cachedUserStore: CachedUserStore(storage: storage))
         let controller = LoginFlowController(
             sessionController: sessionController,
-            tokenStore: SecureTokenStore(keychain: keychain),
-            googleSignInService: StubGoogleIDTokenFetcher(result: .success("unused")),
-            googleBackendSignInService: StubGoogleBackendSigner(result: .failure(StubFailure(message: "unused"))),
-            emailOtpStartService: StubEmailOtpStarter(),
-            emailOtpVerifyService: StubEmailOtpVerifier(),
+            authRepository: StubSupabaseAuthRepository(),
+            googleSignInService: StubGoogleIDTokenFetcher(
+                result: .success(GoogleIDTokenResult(idToken: "unused", nonce: "unused"))
+            ),
             debugSkipLoginEnabled: true
         )
 
@@ -27,7 +26,8 @@ struct AuthParityTests {
             email: "temporary.user@local.test"
         ))
         #expect(sessionController.authState == .signedIn)
-        #expect(try SecureTokenStore(keychain: keychain).loadTokens() == nil)
+        #expect(controller.awaitingOtp == false)
+        #expect(controller.errorMessage == nil)
     }
 
     @Test func invalidEmailBlocksOtpStartWithParityMessage() async {
@@ -41,21 +41,36 @@ struct AuthParityTests {
         #expect(controller.isLoading == false)
     }
 
-    @Test func authServerConfigurationNormalizesAndRejectsInvalidBaseURLs() throws {
-        let config = AuthServerConfiguration(
-            configProvider: StubAuthConfigProvider(serverURL: " https://example.com/ ")
+    @Test func supabaseUserMappingMatchesAndroidDisplayNamePriority() {
+        let user = makeParitySupabaseUser(
+            email: "android-parity@example.com",
+            metadata: [
+                "displayName": .string("Fourth"),
+                "display_name": .string("Third"),
+                "name": .string("Second"),
+                "full_name": .string("First")
+            ]
         )
 
-        #expect(try config.authSignInUpURL().absoluteString == "https://example.com/v0/auth/signinup")
-        #expect(throws: AuthServerConfigurationError.invalidServerURL) {
-            _ = try AuthServerConfiguration(
-                configProvider: StubAuthConfigProvider(serverURL: "https://example.com/path?bad=1")
-            ).authSignInUpURL()
-        }
-        #expect(throws: AuthServerConfigurationError.invalidServerURL) {
-            _ = try AuthServerConfiguration(
-                configProvider: StubAuthConfigProvider(serverURL: "https://example.com#bad")
-            ).authSignInUpURL()
-        }
+        #expect(mapSupabaseUser(user) == User(
+            id: user.id.uuidString.lowercased(),
+            displayName: "First",
+            email: "android-parity@example.com"
+        ))
     }
+}
+
+private func makeParitySupabaseUser(
+    email: String?,
+    metadata: [String: AnyJSON] = [:]
+) -> Supabase.User {
+    Supabase.User(
+        id: UUID(),
+        appMetadata: [:],
+        userMetadata: metadata,
+        aud: "authenticated",
+        email: email,
+        createdAt: Date(timeIntervalSince1970: 0),
+        updatedAt: Date(timeIntervalSince1970: 0)
+    )
 }

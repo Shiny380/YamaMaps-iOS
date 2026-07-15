@@ -18,7 +18,7 @@ struct FeedbackAPITests {
 
         #expect(transport.requests.count == 1)
         let request = transport.requests[0]
-        #expect(request.url.absoluteString == "https://example.com/v0/be/feedback/submit")
+        #expect(request.url.absoluteString == "https://example.com/v1/be/feedback/submit")
         #expect(request.method == .post)
         let object = try #require(try JSONSerialization.jsonObject(with: request.body ?? Data()) as? [String: Any])
         #expect(object["userId"] as? String == "user-1")
@@ -75,8 +75,7 @@ struct FeedbackAPITests {
         FeedbackAPI(
             client: SharedAuthenticatedHTTPClient(
                 transport: transport,
-                tokenStore: SecureTokenStore(keychain: SharedInMemoryKeychainStore()),
-                unauthorizedNotifier: UnauthorizedNotifier(),
+                authRepository: StubSupabaseSessionAuthRepository(),
                 connectionMonitor: nil
             ),
             endpoints: ServerEndpointBuilder(

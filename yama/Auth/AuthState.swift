@@ -3,11 +3,11 @@ import Foundation
 enum AuthSignInMethod: String, Equatable, Sendable {
     case google
     case emailOtp
-    case debug
 }
 
 enum AuthStateSnapshot: String, Equatable, Sendable {
     case signedOut
+    case restoring
     case signingIn
     case signedIn
     case loggingOut
@@ -20,6 +20,7 @@ struct AuthErrorState: Equatable, Sendable {
 
 enum AuthState: Equatable, Sendable {
     case signedOut
+    case restoring
     case signingIn(method: AuthSignInMethod?)
     case signedIn
     case loggingOut
@@ -29,6 +30,8 @@ enum AuthState: Equatable, Sendable {
         switch self {
         case .signedOut:
             .signedOut
+        case .restoring:
+            .restoring
         case .signingIn:
             .signingIn
         case .signedIn:
@@ -42,7 +45,7 @@ enum AuthState: Equatable, Sendable {
 
     var isBusy: Bool {
         switch self {
-        case .signingIn, .loggingOut:
+        case .restoring, .signingIn, .loggingOut:
             true
         case .signedOut, .signedIn, .error:
             false

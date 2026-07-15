@@ -39,6 +39,10 @@ extension HTTPResponse {
 }
 
 #if canImport(MapLibre)
+enum MapLibreResourceNetworkingError: Error {
+    case missingHandler
+}
+
 enum MapLibreResourceNetworking {
     static func install(handler: MapResourceURLRequestHandler) {
         MapLibreAuthenticatedResourceURLProtocol.handler = handler
@@ -49,15 +53,13 @@ enum MapLibreResourceNetworking {
     }
 
     static func install(
-        tokenStore: SecureTokenStore = SecureTokenStore(),
-        unauthorizedNotifier: UnauthorizedNotifier?,
+        authRepository: any SupabaseAuthing,
         connectionMonitor: ServerConnectionMonitor?
     ) {
         install(
             handler: MapResourceURLRequestHandler(
                 client: SharedAuthenticatedHTTPClient(
-                    tokenStore: tokenStore,
-                    unauthorizedNotifier: unauthorizedNotifier,
+                    authRepository: authRepository,
                     connectionMonitor: connectionMonitor
                 )
             )
@@ -66,9 +68,7 @@ enum MapLibreResourceNetworking {
 }
 
 final class MapLibreAuthenticatedResourceURLProtocol: URLProtocol {
-    static var handler = MapResourceURLRequestHandler(
-        client: SharedAuthenticatedHTTPClient()
-    )
+    static var handler: MapResourceURLRequestHandler?
 
     private static let handledKey = "MapLibreAuthenticatedResourceURLProtocolHandled"
     private var loadTask: Task<Void, Never>?
@@ -92,7 +92,10 @@ final class MapLibreAuthenticatedResourceURLProtocol: URLProtocol {
 
         loadTask = Task {
             do {
-                let (data, response) = try await Self.handler.load(request)
+                guard let handler = Self.handler else {
+                    throw MapLibreResourceNetworkingError.missingHandler
+                }
+                let (data, response) = try await handler.load(request)
                 guard !Task.isCancelled else { return }
                 client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
                 if !data.isEmpty {

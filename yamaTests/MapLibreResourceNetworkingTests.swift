@@ -15,25 +15,20 @@ struct MapLibreResourceNetworkingTests {
                 body: Data("ok".utf8)
             )
         )
-        let keychain = SharedInMemoryKeychainStore()
-        let tokenStore = SecureTokenStore(keychain: keychain)
-        try tokenStore.saveTokens(SessionTokens(accessToken: "map-access", refreshToken: "map-refresh"))
         let handler = MapResourceURLRequestHandler(
             client: SharedAuthenticatedHTTPClient(
                 transport: transport,
-                tokenStore: tokenStore,
-                unauthorizedNotifier: UnauthorizedNotifier(),
+                authRepository: StubSupabaseSessionAuthRepository(currentAccessTokenValue: "map-access"),
                 connectionMonitor: nil
             )
         )
-        let request = URLRequest(url: URL(string: "https://example.com/v0/tiles/styles.json")!)
+        let request = URLRequest(url: URL(string: "https://example.com/v1/tiles/styles.json")!)
 
         let (data, response) = try await handler.load(request)
 
         #expect(String(decoding: data, as: UTF8.self) == "ok")
         #expect(response.statusCode == 200)
         #expect(transport.requests.count == 1)
-        #expect(transport.requests[0].headers["st-auth-mode"] == "header")
         #expect(transport.requests[0].headers["Authorization"] == "Bearer map-access")
     }
 
@@ -45,8 +40,7 @@ struct MapLibreResourceNetworkingTests {
                     transport: StubMapResourceHTTPTransport(
                         response: HTTPResponse(statusCode: 200, headers: [:], body: Data())
                     ),
-                    tokenStore: SecureTokenStore(keychain: SharedInMemoryKeychainStore()),
-                    unauthorizedNotifier: UnauthorizedNotifier(),
+                    authRepository: StubSupabaseSessionAuthRepository(),
                     connectionMonitor: nil
                 )
             )

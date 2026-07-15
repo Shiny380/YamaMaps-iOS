@@ -29,8 +29,7 @@ struct AvailableRegionsRepositoryTests {
             store: store,
             client: SharedAuthenticatedHTTPClient(
                 transport: StubAvailableRegionsHTTPTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data())),
-                tokenStore: SecureTokenStore(keychain: SharedInMemoryKeychainStore()),
-                unauthorizedNotifier: UnauthorizedNotifier(),
+                authRepository: StubSupabaseSessionAuthRepository(),
                 connectionMonitor: nil
             )
         )
@@ -81,7 +80,7 @@ struct AvailableRegionsRepositoryTests {
 
         #expect(result.changed)
         #expect(transport.requests.count == 1)
-        #expect(transport.requests[0].url.absoluteString == "https://example.com/v0/available_regions")
+        #expect(transport.requests[0].url.absoluteString == "https://example.com/v1/available_regions")
         #expect(store.savedSnapshots.count == 1)
         #expect(store.savedSnapshots[0].updatedAtEpochMs == 1234)
         #expect(providers.count == 2)
@@ -182,8 +181,7 @@ struct AvailableRegionsRepositoryTests {
             store: store,
             client: SharedAuthenticatedHTTPClient(
                 transport: transport,
-                tokenStore: SecureTokenStore(keychain: SharedInMemoryKeychainStore()),
-                unauthorizedNotifier: UnauthorizedNotifier(),
+                authRepository: StubSupabaseSessionAuthRepository(),
                 connectionMonitor: nil
             ),
             endpoints: ServerEndpointBuilder(

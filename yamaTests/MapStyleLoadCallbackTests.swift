@@ -6,7 +6,7 @@ struct MapStyleLoadCallbackTests {
     @Test func loadedStyleIDResolutionUsesLoadedURIForOnlineMode() {
         #expect(
             resolveLoadedStyleID(
-                loadedStyleURI: "https://example.com/v0/tiles/styles/satellite/style.json",
+                loadedStyleURI: "https://example.com/v1/tiles/styles/satellite/style.json",
                 activeMode: .online,
                 selectedStyleID: "terrain"
             ) == "satellite"
@@ -16,14 +16,14 @@ struct MapStyleLoadCallbackTests {
     @Test func loadedStyleIDResolutionPrefersSelectedStyleForOfflineMode() {
         #expect(
             resolveLoadedStyleID(
-                loadedStyleURI: "https://example.com/v0/tiles/styles/satellite/style.json",
+                loadedStyleURI: "https://example.com/v1/tiles/styles/satellite/style.json",
                 activeMode: .offline,
                 selectedStyleID: "terrain"
             ) == "terrain"
         )
         #expect(
             resolveLoadedStyleID(
-                loadedStyleURI: "https://example.com/v0/tiles/styles/satellite/style.json",
+                loadedStyleURI: "https://example.com/v1/tiles/styles/satellite/style.json",
                 activeMode: .offline,
                 selectedStyleID: nil
             ) == "satellite"

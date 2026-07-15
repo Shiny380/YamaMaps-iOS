@@ -1,7 +1,7 @@
 import Foundation
 @testable import yama
 
-final class SharedInMemoryKeychainStore: KeychainStoring {
+final class SharedInMemoryKeychainStore: KeychainStoring, @unchecked Sendable {
     var values: [String: Data] = [:]
 
     func set(_ value: Data, for key: String) throws {

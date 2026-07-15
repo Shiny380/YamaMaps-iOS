@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import GoogleSignIn
 import Security
@@ -24,8 +25,13 @@ struct BundleGoogleSignInConfigProvider: GoogleSignInConfigProviding {
     }
 }
 
+struct GoogleIDTokenResult: Equatable, Sendable {
+    let idToken: String
+    let nonce: String
+}
+
 protocol GoogleIDTokenFetching {
-    func fetchGoogleIDToken() async throws -> String
+    func fetchGoogleIDToken() async throws -> GoogleIDTokenResult
 }
 
 protocol GoogleNonceGenerating {
@@ -44,6 +50,11 @@ struct GoogleNonceGenerator: GoogleNonceGenerating {
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
     }
+}
+
+private func hashGoogleSignInNonce(_ nonce: String) -> String {
+    let digest = SHA256.hash(data: Data(nonce.utf8))
+    return digest.map { String(format: "%02x", $0) }.joined()
 }
 
 struct GoogleSignInConfiguration: Equatable, Sendable {
@@ -78,13 +89,18 @@ struct GoogleSignInService: GoogleIDTokenFetching {
         self.performer = performer
     }
 
-    func fetchGoogleIDToken() async throws -> String {
+    func fetchGoogleIDToken() async throws -> GoogleIDTokenResult {
         let configuration = try makeConfiguration()
         let nonce = nonceGenerator.makeNonce()
+        let hashedNonce = hashGoogleSignInNonce(nonce)
 
         do {
-            return try await performer.signIn(configuration: configuration, nonce: nonce)
-        } catch let error as GoogleLocalSignInError where error == .canceled {
+            let idToken = try await performer.signIn(configuration: configuration, nonce: hashedNonce)
+            guard decodedNonce(from: idToken) == hashedNonce else {
+                throw GoogleLocalSignInError.credentialProviderFailure("Google ID token nonce mismatch")
+            }
+            return GoogleIDTokenResult(idToken: idToken, nonce: nonce)
+        } catch let error as GoogleLocalSignInError {
             throw error
         } catch {
             throw GoogleLocalSignInError.credentialProviderFailure(error.localizedDescription)
@@ -107,6 +123,31 @@ struct GoogleSignInService: GoogleIDTokenFetching {
         }
 
         return GoogleSignInConfiguration(iosClientID: iosClientID, serverClientID: serverClientID)
+    }
+}
+
+private func decodedNonce(from jwt: String) -> String? {
+    let segments = jwt.components(separatedBy: ".")
+    guard segments.count >= 2,
+          let payloadData = Data(base64URLEncoded: segments[1]),
+          let payload = try? JSONSerialization.jsonObject(with: payloadData) as? [String: Any] else {
+        return nil
+    }
+    return payload["nonce"] as? String
+}
+
+private extension Data {
+    init?(base64URLEncoded value: String) {
+        var base64 = value
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+
+        let padding = (4 - base64.count % 4) % 4
+        if padding > 0 {
+            base64 += String(repeating: "=", count: padding)
+        }
+
+        self.init(base64Encoded: base64)
     }
 }
 

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import yama
@@ -30,7 +31,7 @@ struct GoogleSignInServiceTests {
     }
 
     @Test func freshNonceIsUsedForEachAttempt() async throws {
-        let performer = StubGooglePerformer(result: .success("token"))
+        let performer = StubGooglePerformer(resultFactory: { makeJWT(nonce: $0) })
         let nonceGenerator = StubNonceGenerator(nonces: ["nonce-1", "nonce-2"])
         let service = GoogleSignInService(
             configProvider: StubGoogleConfigProvider(iosClientID: "ios-id", serverClientID: "server-id"),
@@ -38,12 +39,45 @@ struct GoogleSignInServiceTests {
             performer: performer
         )
 
-        _ = try await service.fetchGoogleIDToken()
-        _ = try await service.fetchGoogleIDToken()
+        let first = try await service.fetchGoogleIDToken()
+        let second = try await service.fetchGoogleIDToken()
 
-        #expect(performer.calls.map(\.nonce) == ["nonce-1", "nonce-2"])
+        let firstHashedNonce = hashNonceForTest("nonce-1")
+        let secondHashedNonce = hashNonceForTest("nonce-2")
+        #expect(first.nonce == "nonce-1")
+        #expect(second.nonce == "nonce-2")
+        #expect(decodeNonceForTest(first.idToken) == firstHashedNonce)
+        #expect(decodeNonceForTest(second.idToken) == secondHashedNonce)
+        #expect(performer.calls.map(\.nonce) == [firstHashedNonce, secondHashedNonce])
         #expect(performer.calls.map(\.iosClientID) == ["ios-id", "ios-id"])
         #expect(performer.calls.map(\.serverClientID) == ["server-id", "server-id"])
+    }
+
+    @Test func mismatchedReturnedNonceFails() async {
+        let service = GoogleSignInService(
+            configProvider: StubGoogleConfigProvider(iosClientID: "ios-id", serverClientID: "server-id"),
+            nonceGenerator: StubNonceGenerator(nonces: ["expected-nonce"]),
+            performer: StubGooglePerformer(result: .success(makeJWT(nonce: "different-nonce")))
+        )
+
+        await #expect(throws: GoogleLocalSignInError.credentialProviderFailure("Google ID token nonce mismatch")) {
+            try await service.fetchGoogleIDToken()
+        }
+    }
+
+    @Test func rawNonceIsReturnedForSupabaseExchangeEvenThoughGoogleReceivesHashedNonce() async throws {
+        let rawNonce = "expected-nonce"
+        let hashedNonce = hashNonceForTest(rawNonce)
+        let service = GoogleSignInService(
+            configProvider: StubGoogleConfigProvider(iosClientID: "ios-id", serverClientID: "server-id"),
+            nonceGenerator: StubNonceGenerator(nonces: [rawNonce]),
+            performer: StubGooglePerformer(result: .success(makeJWT(nonce: hashedNonce)))
+        )
+
+        let result = try await service.fetchGoogleIDToken()
+
+        #expect(result.nonce == rawNonce)
+        #expect(decodeNonceForTest(result.idToken) == hashedNonce)
     }
 
     @Test func cancelStaysCancel() async {
@@ -75,7 +109,7 @@ struct GoogleSignInServiceTests {
             configProvider: StubGoogleConfigProvider(iosClientID: "ios-id", serverClientID: "server-id"),
             nonceGenerator: StubNonceGenerator(nonces: ["nonce"]),
             performer: StubGooglePerformer(
-                result: .success("token"),
+                result: .success(makeJWT(nonce: "nonce")),
                 clearError: StubFailure(message: "disconnect failed")
             )
         )
@@ -111,15 +145,26 @@ private final class StubGooglePerformer: GoogleLocalSignInPerforming {
         let nonce: String
     }
 
-    let result: Result<String, Error>
+    let result: Result<String, Error>?
+    let resultFactory: ((String) -> String)?
     let clearError: Error?
     private(set) var calls: [Call] = []
 
     init(
-        result: Result<String, Error> = .success("token"),
+        result: Result<String, Error> = .success(makeJWT(nonce: "nonce")),
         clearError: Error? = nil
     ) {
         self.result = result
+        self.resultFactory = nil
+        self.clearError = clearError
+    }
+
+    init(
+        resultFactory: @escaping (String) -> String,
+        clearError: Error? = nil
+    ) {
+        self.result = nil
+        self.resultFactory = resultFactory
         self.clearError = clearError
     }
 
@@ -131,7 +176,10 @@ private final class StubGooglePerformer: GoogleLocalSignInPerforming {
                 nonce: nonce
             )
         )
-        return try result.get()
+        if let resultFactory {
+            return resultFactory(nonce)
+        }
+        return try result!.get()
     }
 
     func clearCredentialState() async throws {
@@ -139,4 +187,38 @@ private final class StubGooglePerformer: GoogleLocalSignInPerforming {
             throw clearError
         }
     }
+}
+
+private func makeJWT(nonce: String) -> String {
+    let header = ["alg": "none", "typ": "JWT"]
+    let payload = ["nonce": nonce]
+    return "\(base64URLJSON(header)).\(base64URLJSON(payload)).signature"
+}
+
+private func base64URLJSON(_ value: [String: String]) -> String {
+    let data = try! JSONSerialization.data(withJSONObject: value, options: [])
+    return data.base64EncodedString()
+        .replacingOccurrences(of: "+", with: "-")
+        .replacingOccurrences(of: "/", with: "_")
+        .replacingOccurrences(of: "=", with: "")
+}
+
+private func hashNonceForTest(_ nonce: String) -> String {
+    let digest = SHA256.hash(data: Data(nonce.utf8))
+    return digest.map { String(format: "%02x", $0) }.joined()
+}
+
+private func decodeNonceForTest(_ jwt: String) -> String? {
+    let parts = jwt.split(separator: ".")
+    guard parts.count >= 2 else { return nil }
+    var base64 = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+    let padding = (4 - base64.count % 4) % 4
+    if padding > 0 {
+        base64 += String(repeating: "=", count: padding)
+    }
+    guard let data = Data(base64Encoded: base64),
+          let json = try? JSONSerialization.jsonObject(with: data) as? [String: String] else {
+        return nil
+    }
+    return json["nonce"]
 }

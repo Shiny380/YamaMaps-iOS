@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		A10000052FC91DAE009B15DA /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = A10000062FC91DAE009B15DA /* GoogleSignIn */; };
 		A10000072FC91DAE009B15DA /* MapLibre in Frameworks */ = {isa = PBXBuildFile; productRef = A10000082FC91DAE009B15DA /* MapLibre */; };
+		A10000092FC91DAE009B15DA /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = A100000A2FC91DAE009B15DA /* Supabase */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -75,6 +76,7 @@
 			files = (
 				A10000052FC91DAE009B15DA /* GoogleSignIn in Frameworks */,
 				A10000072FC91DAE009B15DA /* MapLibre in Frameworks */,
+				A10000092FC91DAE009B15DA /* Supabase in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -148,6 +150,7 @@
 			packageProductDependencies = (
 				A10000062FC91DAE009B15DA /* GoogleSignIn */,
 				A10000082FC91DAE009B15DA /* MapLibre */,
+				A100000A2FC91DAE009B15DA /* Supabase */,
 			);
 			productName = yama;
 			productReference = 9A7CB2C82FC91DAE009B15DA /* yama.app */;
@@ -234,6 +237,7 @@
 			packageReferences = (
 				9AB7454D2FCEB55E00A2A68C /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
 				9AB745C22FCF7FDE00A2A68C /* XCRemoteSwiftPackageReference "maplibre-gl-native-distribution" */,
+				9A20728B2FF5F3C10008D8CD /* XCRemoteSwiftPackageReference "supabase-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 9A7CB2C92FC91DAE009B15DA /* Products */;
@@ -626,6 +630,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		9A20728B2FF5F3C10008D8CD /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/supabase/supabase-swift.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.5.1;
+			};
+		};
 		9AB7454D2FCEB55E00A2A68C /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/google/GoogleSignIn-iOS";
@@ -654,6 +666,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 9AB745C22FCF7FDE00A2A68C /* XCRemoteSwiftPackageReference "maplibre-gl-native-distribution" */;
 			productName = MapLibre;
+		};
+		A100000A2FC91DAE009B15DA /* Supabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 9A20728B2FF5F3C10008D8CD /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Supabase;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

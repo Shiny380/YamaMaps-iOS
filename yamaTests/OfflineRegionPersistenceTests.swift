@@ -59,7 +59,7 @@ struct OfflineRegionPersistenceTests {
         let metadataJSON = try #require(buildHiddenDefaultOfflineRegionMetadata(
             sourceRegionID: "alpine",
             sourceRegionName: "Alpine",
-            styleURI: "https://example.com/v0/tiles/styles/terrain/style.json",
+            styleURI: "https://example.com/v1/tiles/styles/terrain/style.json",
             styleID: "terrain",
             bounds: RegionBounds(north: 5, east: 6, south: 4, west: 3)
         ))
@@ -69,7 +69,7 @@ struct OfflineRegionPersistenceTests {
         #expect(metadata.sourceRegionID == "alpine")
         #expect(metadata.sourceRegionName == "Alpine")
         #expect(metadata.userLabel == "region-default-alpine")
-        #expect(metadata.url == "https://example.com/v0/tiles/styles/terrain/style.json")
+        #expect(metadata.url == "https://example.com/v1/tiles/styles/terrain/style.json")
         #expect(metadata.styleID == "terrain")
         #expect(metadata.selectedSourceIDs.isEmpty)
         #expect(metadata.isDefaultRegion)
@@ -83,7 +83,7 @@ struct OfflineRegionPersistenceTests {
             sourceRegionID: "alpine",
             sourceRegionName: "Alpine",
             userLabel: "My Pack",
-            styleURI: "https://example.com/v0/tiles/filteredstyle/terrain?source=roads",
+            styleURI: "https://example.com/v1/tiles/filteredstyle/terrain?source=roads",
             styleID: "terrain",
             selectedSourceIDs: ["roads", "poi"],
             bounds: RegionBounds(north: 5, east: 6, south: 4, west: 3)
@@ -94,7 +94,7 @@ struct OfflineRegionPersistenceTests {
         #expect(metadata.sourceRegionID == "alpine")
         #expect(metadata.sourceRegionName == "Alpine")
         #expect(metadata.userLabel == "My Pack")
-        #expect(metadata.url == "https://example.com/v0/tiles/filteredstyle/terrain?source=roads")
+        #expect(metadata.url == "https://example.com/v1/tiles/filteredstyle/terrain?source=roads")
         #expect(metadata.styleID == "terrain")
         #expect(metadata.selectedSourceIDs == ["roads", "poi"])
         #expect(!metadata.isDefaultRegion)
