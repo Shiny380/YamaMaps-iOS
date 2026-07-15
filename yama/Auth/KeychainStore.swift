@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-protocol KeychainStoring {
+protocol KeychainStoring: Sendable {
     func set(_ value: Data, for key: String) throws
     func get(for key: String) throws -> Data?
     func removeValue(for key: String) throws
@@ -66,59 +66,5 @@ struct KeychainStore: KeychainStoring {
             kSecAttrService as String: service,
             kSecAttrAccount as String: key
         ]
-    }
-}
-
-struct SecureTokenStore {
-    private enum Keys {
-        static let accessToken = "access_token"
-        static let refreshToken = "refresh_token"
-    }
-
-    private let keychain: any KeychainStoring
-
-    init(keychain: any KeychainStoring = KeychainStore(service: "com.dmcdev.yama.auth")) {
-        self.keychain = keychain
-    }
-
-    func saveTokens(_ tokens: SessionTokens) throws {
-        try keychain.set(Data(tokens.accessToken.utf8), for: Keys.accessToken)
-        if let refreshToken = tokens.refreshToken {
-            try keychain.set(Data(refreshToken.utf8), for: Keys.refreshToken)
-        }
-    }
-
-    func loadTokens() throws -> SessionTokens? {
-        guard let accessToken = try accessToken() else {
-            return nil
-        }
-
-        return SessionTokens(
-            accessToken: accessToken,
-            refreshToken: try refreshToken()
-        )
-    }
-
-    func accessToken() throws -> String? {
-        try string(for: Keys.accessToken)
-    }
-
-    func refreshToken() throws -> String? {
-        try string(for: Keys.refreshToken)
-    }
-
-    func clear() throws {
-        try keychain.removeValue(for: Keys.accessToken)
-        try keychain.removeValue(for: Keys.refreshToken)
-    }
-
-    private func string(for key: String) throws -> String? {
-        guard let data = try keychain.get(for: key) else {
-            return nil
-        }
-        guard let value = String(data: data, encoding: .utf8) else {
-            throw KeychainStoreError.invalidStringData
-        }
-        return value
     }
 }

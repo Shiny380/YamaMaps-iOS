@@ -15,8 +15,7 @@ struct BaseMapStylesRepositoryTests {
             store: store,
             client: SharedAuthenticatedHTTPClient(
                 transport: StubBaseMapStylesHTTPTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data())),
-                tokenStore: SecureTokenStore(keychain: SharedInMemoryKeychainStore()),
-                unauthorizedNotifier: UnauthorizedNotifier(),
+                authRepository: StubSupabaseSessionAuthRepository(),
                 connectionMonitor: nil
             )
         )
@@ -37,8 +36,7 @@ struct BaseMapStylesRepositoryTests {
             store: store,
             client: SharedAuthenticatedHTTPClient(
                 transport: transport,
-                tokenStore: SecureTokenStore(keychain: SharedInMemoryKeychainStore()),
-                unauthorizedNotifier: UnauthorizedNotifier(),
+                authRepository: StubSupabaseSessionAuthRepository(),
                 connectionMonitor: nil
             ),
             endpoints: ServerEndpointBuilder(
@@ -57,7 +55,7 @@ struct BaseMapStylesRepositoryTests {
             MapStyle(id: "terrain", label: "Terrain")
         ])
         #expect(transport.requests.count == 1)
-        #expect(transport.requests[0].url.absoluteString == "https://example.com/v0/tiles/styles.json")
+        #expect(transport.requests[0].url.absoluteString == "https://example.com/v1/tiles/styles.json")
         #expect(store.savedSnapshots.count == 1)
         #expect(store.savedSnapshots[0].updatedAtEpochMs == 1234)
     }
@@ -78,8 +76,7 @@ struct BaseMapStylesRepositoryTests {
             store: store,
             client: SharedAuthenticatedHTTPClient(
                 transport: transport,
-                tokenStore: SecureTokenStore(keychain: SharedInMemoryKeychainStore()),
-                unauthorizedNotifier: UnauthorizedNotifier(),
+                authRepository: StubSupabaseSessionAuthRepository(),
                 connectionMonitor: nil
             )
         )
@@ -94,8 +91,7 @@ struct BaseMapStylesRepositoryTests {
             store: StubBaseMapStylesCacheStore(snapshot: nil),
             client: SharedAuthenticatedHTTPClient(
                 transport: StubBaseMapStylesHTTPTransport(response: HTTPResponse(statusCode: 500, headers: [:], body: Data())),
-                tokenStore: SecureTokenStore(keychain: SharedInMemoryKeychainStore()),
-                unauthorizedNotifier: UnauthorizedNotifier(),
+                authRepository: StubSupabaseSessionAuthRepository(),
                 connectionMonitor: nil
             ),
             endpoints: ServerEndpointBuilder(
@@ -120,8 +116,7 @@ struct BaseMapStylesRepositoryTests {
                     headers: [:],
                     body: Data(#"[{"id":"satellite"}]"#.utf8)
                 )),
-                tokenStore: SecureTokenStore(keychain: SharedInMemoryKeychainStore()),
-                unauthorizedNotifier: UnauthorizedNotifier(),
+                authRepository: StubSupabaseSessionAuthRepository(),
                 connectionMonitor: nil
             ),
             endpoints: ServerEndpointBuilder(

@@ -70,7 +70,7 @@ struct MapSceneRenderSurfaceTests {
             setsMapConnected: true,
             styleSelection: ResolvedStyleSelection(
                 styleID: "terrain",
-                styleURI: "https://example.com/v0/tiles/styles/terrain/style.json"
+                styleURI: "https://example.com/v1/tiles/styles/terrain/style.json"
             ),
             cameraAction: .fitBounds(RegionBounds(north: 2, east: 2, south: 1, west: 1))
         )
@@ -91,7 +91,7 @@ struct MapSceneRenderSurfaceTests {
         let state = MapSceneRenderSurfaceState(input: input)
 
         #expect(state.mode == .online)
-        #expect(state.styleURLString == "https://example.com/v0/tiles/styles/terrain/style.json")
+        #expect(state.styleURLString == "https://example.com/v1/tiles/styles/terrain/style.json")
         #expect(state.cameraAction == .fitBounds(RegionBounds(north: 2, east: 2, south: 1, west: 1)))
         #expect(state.regionOpenToken == "online:region-1#2")
         #expect(state.activeRegionBounds == RegionBounds(north: 2, east: 2, south: 1, west: 1))

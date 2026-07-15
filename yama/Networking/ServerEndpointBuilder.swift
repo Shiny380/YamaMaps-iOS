@@ -11,30 +11,6 @@ struct ServerEndpointBuilder {
         try environmentProvider.currentServerEnvironment().onlineURL()
     }
 
-    func authURL() throws -> URL {
-        try url(appending: "/auth")
-    }
-
-    func authPasswordlessStartURL() throws -> URL {
-        try authURL(path: "/signinup/code")
-    }
-
-    func authPasswordlessVerifyURL() throws -> URL {
-        try authURL(path: "/signinup/code/consume")
-    }
-
-    func authThirdPartySignInUpURL() throws -> URL {
-        try authURL(path: "/signinup")
-    }
-
-    func authSessionRefreshURL() throws -> URL {
-        try authURL(path: "/session/refresh")
-    }
-
-    func authSignOutURL() throws -> URL {
-        try authURL(path: "/signout")
-    }
-
     func availableRegionsURL() throws -> URL {
         try url(appending: "/available_regions")
     }
@@ -83,10 +59,6 @@ struct ServerEndpointBuilder {
 
         let styleID = String(absoluteString[startIndex..<endRange.lowerBound])
         return styleID.isEmpty ? nil : styleID
-    }
-
-    private func authURL(path: String) throws -> URL {
-        try url(appending: "/auth" + path)
     }
 
     private func url(appending path: String) throws -> URL {

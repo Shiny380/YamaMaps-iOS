@@ -1352,12 +1352,12 @@ struct MapShellControllerTests {
         try controller.applyDebugServerBaseURLOverride(" http://10.0.2.2:9000/ ")
 
         #expect(controller.settingsState.currentServerBaseURL == "http://10.0.2.2:9000")
-        #expect(connectionMonitor.tracks(url: try #require(URL(string: "http://10.0.2.2:9000/v0/available_regions"))))
+        #expect(connectionMonitor.tracks(url: try #require(URL(string: "http://10.0.2.2:9000/v1/available_regions"))))
 
         controller.resetDebugServerBaseURLOverride()
 
         #expect(controller.settingsState.currentServerBaseURL == "https://example.com")
-        #expect(connectionMonitor.tracks(url: try #require(URL(string: "https://example.com/v0/available_regions"))))
+        #expect(connectionMonitor.tracks(url: try #require(URL(string: "https://example.com/v1/available_regions"))))
     }
 
     @Test func activeStyleLoadedPopulatesSceneInputTileSourcesAndLayerGroups() async throws {
@@ -1807,7 +1807,7 @@ struct MapShellControllerTests {
         #expect(request.sourceRegionID == "region-1")
         #expect(request.sourceRegionName == "Region One")
         #expect(request.styleID == "terrain")
-        #expect(request.onlineStyleURI == "https://example.com/v0/tiles/styles/terrain/style.json")
+        #expect(request.onlineStyleURI == "https://example.com/v1/tiles/styles/terrain/style.json")
         #expect(request.sourceRegionBounds == RegionBounds(north: 2, east: 3, south: 1, west: 0))
         #expect(request.defaultRegionMinimumZoom == 7)
         #expect(request.selectedSourceIDs == ["roads", "buildings"])

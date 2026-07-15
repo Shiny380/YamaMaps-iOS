@@ -21,26 +21,14 @@ struct AuthModelTests {
         #expect(user.email == nil)
     }
 
-    @Test func sessionTokensAllowsMissingRefreshToken() {
-        let tokens = SessionTokens(accessToken: "access-only")
-
-        #expect(tokens.accessToken == "access-only")
-        #expect(tokens.refreshToken == nil)
-    }
-
-    @Test func authModelsRoundTripThroughCodable() throws {
+    @Test func userRoundTripsThroughCodable() throws {
         let user = User(id: "user-456", displayName: nil, email: "person@example.com")
-        let tokens = SessionTokens(accessToken: "access-token", refreshToken: "refresh-token")
         let encoder = JSONEncoder()
         let decoder = JSONDecoder()
 
         let encodedUser = try encoder.encode(user)
-        let encodedTokens = try encoder.encode(tokens)
-
         let decodedUser = try decoder.decode(User.self, from: encodedUser)
-        let decodedTokens = try decoder.decode(SessionTokens.self, from: encodedTokens)
 
         #expect(decodedUser == user)
-        #expect(decodedTokens == tokens)
     }
 }

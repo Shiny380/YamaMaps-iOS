@@ -33,7 +33,7 @@ struct NetworkingParityTests {
         )
 
         #expect(try environment.currentServerBaseURLString() == "https://example.com")
-        #expect(try environment.currentServerEnvironment().onlineURL().absoluteString == "https://example.com/v0")
+        #expect(try environment.currentServerEnvironment().onlineURL().absoluteString == "https://example.com/v1")
     }
 
     @Test func runtimeServerEnvironmentUsesNormalizedOverrideUntilReset() throws {
@@ -69,11 +69,10 @@ struct NetworkingParityTests {
         )
         let endpoints = ServerEndpointBuilder(environmentProvider: environment)
 
-        #expect(try endpoints.availableRegionsURL().absoluteString == "https://example.com/v0/available_regions")
-        #expect(try endpoints.baseStylesURL(id: "ignored").absoluteString == "https://example.com/v0/tiles/styles.json")
-        #expect(try endpoints.styleURL(id: "satellite").absoluteString == "https://example.com/v0/tiles/styles/satellite/style.json")
-        #expect(try endpoints.feedbackSubmitURL().absoluteString == "https://example.com/v0/be/feedback/submit")
-        #expect(try endpoints.authSessionRefreshURL().absoluteString == "https://example.com/v0/auth/session/refresh")
+        #expect(try endpoints.availableRegionsURL().absoluteString == "https://example.com/v1/available_regions")
+        #expect(try endpoints.baseStylesURL(id: "ignored").absoluteString == "https://example.com/v1/tiles/styles.json")
+        #expect(try endpoints.styleURL(id: "satellite").absoluteString == "https://example.com/v1/tiles/styles/satellite/style.json")
+        #expect(try endpoints.feedbackSubmitURL().absoluteString == "https://example.com/v1/be/feedback/submit")
     }
 
     @Test func endpointBuilderBuildsFilteredStyleURLWithRepeatedOrderedSourceParams() throws {
@@ -83,9 +82,9 @@ struct NetworkingParityTests {
         )
         let endpoints = ServerEndpointBuilder(environmentProvider: environment)
 
-        #expect(try endpoints.filteredStyleURL(styleID: "satellite", selectedSourceIDs: []).absoluteString == "https://example.com/v0/be/filteredstyle/satellite")
-        #expect(try endpoints.filteredStyleURL(styleID: "satellite", selectedSourceIDs: ["roads", "contours"]).absoluteString == "https://example.com/v0/be/filteredstyle/satellite?source=roads&source=contours")
-        #expect(try endpoints.filteredStyleURL(styleID: "satellite", selectedSourceIDs: ["roads & tracks", "contours/10m"]).absoluteString == "https://example.com/v0/be/filteredstyle/satellite?source=roads+%26+tracks&source=contours%2F10m")
+        #expect(try endpoints.filteredStyleURL(styleID: "satellite", selectedSourceIDs: []).absoluteString == "https://example.com/v1/be/filteredstyle/satellite")
+        #expect(try endpoints.filteredStyleURL(styleID: "satellite", selectedSourceIDs: ["roads", "contours"]).absoluteString == "https://example.com/v1/be/filteredstyle/satellite?source=roads&source=contours")
+        #expect(try endpoints.filteredStyleURL(styleID: "satellite", selectedSourceIDs: ["roads & tracks", "contours/10m"]).absoluteString == "https://example.com/v1/be/filteredstyle/satellite?source=roads+%26+tracks&source=contours%2F10m")
     }
 
     @Test func endpointBuilderExtractsStyleIDOnlyFromStandardStyleURL() {
@@ -99,15 +98,4 @@ struct NetworkingParityTests {
         #expect(endpoints.styleID(from: URL(string: "https://maps.example.com/api/tiles/styles//style.json")) == nil)
     }
 
-    @Test func authServerConfigurationCanUseRuntimeOverrideState() throws {
-        let environment = RuntimeServerEnvironment(
-            configProvider: StubServerBaseURLProvider(serverURL: "https://example.com"),
-            allowsRuntimeOverride: true
-        )
-        try environment.applyDebugOverride("https://debug.example.com/")
-
-        let configuration = AuthServerConfiguration(environmentProvider: environment)
-
-        #expect(try configuration.authSignInUpURL().absoluteString == "https://debug.example.com/v0/auth/signinup")
-    }
 }

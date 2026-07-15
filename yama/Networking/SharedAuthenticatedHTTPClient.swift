@@ -65,160 +65,71 @@ struct URLSessionHTTPTransport: HTTPTransporting {
     }
 }
 
-enum SessionRefreshResult: Equatable, Sendable {
-    case success(SessionTokens)
-    case invalidRefreshToken
-    case transientFailure
-}
-
-protocol SessionRefreshing {
-    func refreshSession(using refreshToken: String) async -> SessionRefreshResult
-}
-
-struct SessionRefreshService: SessionRefreshing {
-    private let transport: any HTTPTransporting
-    private let endpointBuilder: ServerEndpointBuilder
-
-    init(
-        transport: any HTTPTransporting = URLSessionHTTPTransport(),
-        endpointBuilder: ServerEndpointBuilder = ServerEndpointBuilder()
-    ) {
-        self.transport = transport
-        self.endpointBuilder = endpointBuilder
-    }
-
-    func refreshSession(using refreshToken: String) async -> SessionRefreshResult {
-        do {
-            let request = HTTPRequest(
-                url: try endpointBuilder.authSessionRefreshURL(),
-                method: .post,
-                headers: [
-                    "st-auth-mode": "header",
-                    "Authorization": "Bearer \(refreshToken)",
-                    "Content-Type": "application/json; charset=utf-8"
-                ],
-                body: Data("{}".utf8)
-            )
-            let response = try await transport.send(request)
-
-            guard (200..<300).contains(response.statusCode) else {
-                if response.statusCode == 401 || response.statusCode == 403 {
-                    return .invalidRefreshToken
-                }
-                return .transientFailure
-            }
-
-            guard let accessToken = header(named: "st-access-token", in: response.headers), !accessToken.isEmpty else {
-                return .transientFailure
-            }
-
-            let rotatedRefreshToken = header(named: "st-refresh-token", in: response.headers) ?? refreshToken
-            return .success(SessionTokens(accessToken: accessToken, refreshToken: rotatedRefreshToken))
-        } catch {
-            return .transientFailure
-        }
-    }
-
-    private func header(named name: String, in headers: [String: String]) -> String? {
-        headers.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value
-    }
-}
-
 enum RefreshRetryDecision: Equatable {
     case retryWithAccessToken(String)
     case doNotRetry
 }
 
 actor SessionRefreshCoordinator {
-    private let tokenStore: SecureTokenStore
-    private let refresher: any SessionRefreshing
-    private let unauthorizedNotifier: UnauthorizedNotifier?
-    private var inFlightRefreshTask: Task<SessionRefreshResult, Never>?
+    private let authRepository: any SupabaseAuthing
+    private var inFlightRefreshTask: Task<SupabaseSessionRefreshResult, Never>?
 
-    init(
-        tokenStore: SecureTokenStore,
-        refresher: any SessionRefreshing,
-        unauthorizedNotifier: UnauthorizedNotifier?
-    ) {
-        self.tokenStore = tokenStore
-        self.refresher = refresher
-        self.unauthorizedNotifier = unauthorizedNotifier
+    init(authRepository: any SupabaseAuthing) {
+        self.authRepository = authRepository
     }
 
-    func retryDecision(requestAuthorizationHeader: String?) async throws -> RefreshRetryDecision {
-        if let latestAccessToken = try tokenStore.accessToken(),
+    func retryDecision(requestAuthorizationHeader: String?) async -> RefreshRetryDecision {
+        if let latestAccessToken = await authRepository.currentAccessToken(),
            !latestAccessToken.isEmpty,
            requestAuthorizationHeader != "Bearer \(latestAccessToken)" {
             return .retryWithAccessToken(latestAccessToken)
         }
 
-        guard let refreshToken = try tokenStore.refreshToken(), !refreshToken.isEmpty else {
-            try tokenStore.clear()
-            await notifyUnauthorized()
-            return .doNotRetry
-        }
-
         if let inFlightRefreshTask {
-            return try await map(await inFlightRefreshTask.value)
+            return await map(await inFlightRefreshTask.value)
         }
 
-        let task = Task<SessionRefreshResult, Never> {
-            await refresher.refreshSession(using: refreshToken)
+        let task = Task<SupabaseSessionRefreshResult, Never> {
+            await authRepository.refreshCurrentSession()
         }
         inFlightRefreshTask = task
         let result = await task.value
         inFlightRefreshTask = nil
-
-        return try await map(result)
+        return await map(result)
     }
 
-    private func map(_ result: SessionRefreshResult) async throws -> RefreshRetryDecision {
+    private func map(_ result: SupabaseSessionRefreshResult) async -> RefreshRetryDecision {
         switch result {
-        case .success(let tokens):
-            try tokenStore.saveTokens(tokens)
-            return .retryWithAccessToken(tokens.accessToken)
-        case .invalidRefreshToken:
-            try tokenStore.clear()
-            await notifyUnauthorized()
-            return .doNotRetry
+        case .success(let accessToken):
+            return .retryWithAccessToken(accessToken)
         case .transientFailure:
             return .doNotRetry
-        }
-    }
-
-    private func notifyUnauthorized() async {
-        guard let unauthorizedNotifier else { return }
-        await MainActor.run {
-            unauthorizedNotifier.notifyUnauthorized()
+        case .terminalFailure:
+            await authRepository.clearLocalSession(notifyUnauthorized: true)
+            return .doNotRetry
         }
     }
 }
 
 struct SharedAuthenticatedHTTPClient {
     private let transport: any HTTPTransporting
-    private let tokenStore: SecureTokenStore
     private let connectionMonitor: ServerConnectionMonitor?
     private let refreshCoordinator: SessionRefreshCoordinator
+    private let authRepository: any SupabaseAuthing
 
     init(
         transport: any HTTPTransporting = URLSessionHTTPTransport(),
-        tokenStore: SecureTokenStore = SecureTokenStore(),
-        unauthorizedNotifier: UnauthorizedNotifier? = nil,
-        connectionMonitor: ServerConnectionMonitor? = nil,
-        refresher: (any SessionRefreshing)? = nil
+        authRepository: any SupabaseAuthing,
+        connectionMonitor: ServerConnectionMonitor? = nil
     ) {
         self.transport = transport
-        self.tokenStore = tokenStore
+        self.authRepository = authRepository
         self.connectionMonitor = connectionMonitor
-        self.refreshCoordinator = SessionRefreshCoordinator(
-            tokenStore: tokenStore,
-            refresher: refresher ?? SessionRefreshService(),
-            unauthorizedNotifier: unauthorizedNotifier
-        )
+        self.refreshCoordinator = SessionRefreshCoordinator(authRepository: authRepository)
     }
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
-        var authenticatedRequest = try decorate(request)
+        var authenticatedRequest = await decorate(request)
         var hasRetriedAfterRefresh = false
 
         while true {
@@ -231,17 +142,14 @@ struct SharedAuthenticatedHTTPClient {
                 throw error
             }
 
-            try updateTokens(from: response)
-
             guard isUnauthorized(response), !hasRetriedAfterRefresh else {
                 return response
             }
 
-            switch try await refreshCoordinator.retryDecision(
+            switch await refreshCoordinator.retryDecision(
                 requestAuthorizationHeader: authenticatedRequest.headers["Authorization"]
             ) {
             case .retryWithAccessToken(let accessToken):
-                authenticatedRequest.headers["st-auth-mode"] = "header"
                 authenticatedRequest.headers["Authorization"] = "Bearer \(accessToken)"
                 hasRetriedAfterRefresh = true
             case .doNotRetry:
@@ -250,36 +158,15 @@ struct SharedAuthenticatedHTTPClient {
         }
     }
 
-    private func decorate(_ request: HTTPRequest) throws -> HTTPRequest {
+    private func decorate(_ request: HTTPRequest) async -> HTTPRequest {
         var request = request
-        request.headers["st-auth-mode"] = "header"
-
-        if let accessToken = try tokenStore.accessToken(), !accessToken.isEmpty {
+        if let accessToken = await authRepository.currentAccessToken(), !accessToken.isEmpty {
             request.headers["Authorization"] = "Bearer \(accessToken)"
         }
-
         return request
     }
 
-    private func updateTokens(from response: HTTPResponse) throws {
-        guard let accessToken = header(named: "st-access-token", in: response.headers), !accessToken.isEmpty else {
-            return
-        }
-
-        let refreshToken: String?
-        if let rotatedRefreshToken = header(named: "st-refresh-token", in: response.headers) {
-            refreshToken = rotatedRefreshToken
-        } else {
-            refreshToken = try tokenStore.refreshToken()
-        }
-        try tokenStore.saveTokens(SessionTokens(accessToken: accessToken, refreshToken: refreshToken))
-    }
-
     private func isUnauthorized(_ response: HTTPResponse) -> Bool {
-        response.statusCode == 401 || response.statusCode == 403
-    }
-
-    private func header(named name: String, in headers: [String: String]) -> String? {
-        headers.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value
+        response.statusCode == 401
     }
 }

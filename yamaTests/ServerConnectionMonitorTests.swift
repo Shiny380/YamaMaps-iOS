@@ -36,7 +36,7 @@ struct ServerConnectionMonitorTests {
 
     @Test func trackedRequestSuccessClearsIssueState() {
         let monitor = ServerConnectionMonitor(serverBaseURL: "https://maps.example.com")
-        let trackedURL = URL(string: "https://maps.example.com/v0/available_regions")!
+        let trackedURL = URL(string: "https://maps.example.com/v1/available_regions")!
 
         monitor.reportConnectionFailure()
         monitor.reportTrackedRequestSuccess(for: trackedURL)
@@ -46,7 +46,7 @@ struct ServerConnectionMonitorTests {
 
     @Test func trackedNonCancelledFailureSetsIssueState() {
         let monitor = ServerConnectionMonitor(serverBaseURL: "https://maps.example.com")
-        let trackedURL = URL(string: "https://maps.example.com/v0/available_regions")!
+        let trackedURL = URL(string: "https://maps.example.com/v1/available_regions")!
 
         monitor.reportTrackedRequestFailure(for: trackedURL, error: URLError(.notConnectedToInternet))
 
@@ -55,7 +55,7 @@ struct ServerConnectionMonitorTests {
 
     @Test func trackedCancelledFailureDoesNotSetIssueState() {
         let monitor = ServerConnectionMonitor(serverBaseURL: "https://maps.example.com")
-        let trackedURL = URL(string: "https://maps.example.com/v0/available_regions")!
+        let trackedURL = URL(string: "https://maps.example.com/v1/available_regions")!
 
         monitor.reportTrackedRequestFailure(for: trackedURL, error: URLError(.cancelled))
 
@@ -64,7 +64,7 @@ struct ServerConnectionMonitorTests {
 
     @Test func untrackedFailureDoesNotSetIssueState() {
         let monitor = ServerConnectionMonitor(serverBaseURL: "https://maps.example.com")
-        let untrackedURL = URL(string: "https://other.example.com/v0/available_regions")!
+        let untrackedURL = URL(string: "https://other.example.com/v1/available_regions")!
 
         monitor.reportTrackedRequestFailure(for: untrackedURL, error: URLError(.timedOut))
 

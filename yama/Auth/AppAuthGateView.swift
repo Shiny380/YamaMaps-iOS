@@ -20,8 +20,11 @@ struct AppAuthGateView: View {
 
     var body: some View {
         Group {
-            if let user = sessionController.currentUser,
-               sessionController.authState.isAuthenticated {
+            if sessionController.isRestoringSession {
+                ProgressView("Restoring session…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let user = sessionController.currentUser,
+                      sessionController.authState.isAuthenticated {
                 AppShellView(
                     user: user,
                     unauthorizedNotifier: sessionController.unauthorizedNotifier,
@@ -34,6 +37,10 @@ struct AppAuthGateView: View {
             } else {
                 LoginView(controller: loginController)
             }
+        }
+        .task {
+            guard !isRunningPreview else { return }
+            await sessionController.restoreSessionIfNeeded()
         }
     }
 
@@ -52,9 +59,7 @@ struct AppAuthGateView: View {
     }
 
     private func signOut() async {
-        var service = makeLogoutService()
-        try? await service.logout()
-        sessionController.completeLocalSignOut()
+        await sessionController.signOut()
     }
 
     private func makeFeedbackClient() -> SharedAuthenticatedHTTPClient {
@@ -62,19 +67,15 @@ struct AppAuthGateView: View {
         let serverBaseURL = (try? runtimeServerEnvironment.currentServerBaseURLString()) ?? ""
         let connectionMonitor = ServerConnectionMonitor(serverBaseURL: serverBaseURL)
         return SharedAuthenticatedHTTPClient(
-            tokenStore: SecureTokenStore(),
-            unauthorizedNotifier: sessionController.unauthorizedNotifier,
+            authRepository: SupabaseAuthRepository(
+                unauthorizedNotifier: sessionController.unauthorizedNotifier
+            ),
             connectionMonitor: connectionMonitor
         )
     }
 
-    private func makeLogoutService() -> LogoutService {
-        LogoutService(
-            cachedUserStore: CachedUserStore(),
-            tokenStore: SecureTokenStore(),
-            requestPerformer: URLSessionAuthRequestPerformer(),
-            googleCredentialCleaner: GoogleSignInService()
-        )
+    private var isRunningPreview: Bool {
+        ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
     }
 }
 

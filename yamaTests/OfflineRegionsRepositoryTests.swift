@@ -55,7 +55,7 @@ struct OfflineRegionsRepositoryTests {
             request: HiddenDefaultOfflineRegionRequest(
                 sourceRegionID: "source-1",
                 sourceRegionName: "Source One",
-                styleURI: "https://example.com/v0/tiles/styles/terrain/style.json",
+                styleURI: "https://example.com/v1/tiles/styles/terrain/style.json",
                 styleID: "terrain",
                 bounds: RegionBounds(north: 5, east: 6, south: 4, west: 3),
                 minimumZoom: -2
@@ -65,7 +65,7 @@ struct OfflineRegionsRepositoryTests {
             request: HiddenDefaultOfflineRegionRequest(
                 sourceRegionID: "source-1",
                 sourceRegionName: "Source One",
-                styleURI: "https://example.com/v0/tiles/styles/terrain/style.json",
+                styleURI: "https://example.com/v1/tiles/styles/terrain/style.json",
                 styleID: "terrain",
                 bounds: RegionBounds(north: 5, east: 6, south: 4, west: 3),
                 minimumZoom: 8
@@ -113,7 +113,7 @@ struct OfflineRegionsRepositoryTests {
                 sourceRegionID: "source-1",
                 sourceRegionName: "Source One",
                 styleID: "terrain",
-                onlineStyleURI: "https://example.com/v0/tiles/styles/terrain/style.json",
+                onlineStyleURI: "https://example.com/v1/tiles/styles/terrain/style.json",
                 sourceRegionBounds: RegionBounds(north: 10, east: 11, south: 8, west: 7),
                 defaultRegionMinimumZoom: -4,
                 selectedSourceIDs: ["roads", "contours"]
@@ -125,15 +125,15 @@ struct OfflineRegionsRepositoryTests {
         #expect(!created.isHidden)
         #expect(!created.isDefaultRegion)
         #expect(created.sourceRegionID == "source-1")
-        #expect(created.styleURI == "https://example.com/v0/be/filteredstyle/terrain?source=roads&source=contours")
+        #expect(created.styleURI == "https://example.com/v1/be/filteredstyle/terrain?source=roads&source=contours")
         #expect(repository.hiddenRegions.map(\.id) == ["region-default-source-1"])
         #expect(repository.offlineRegions.map(\.id) == ["123e4567-e89b-12d3-a456-426614174000"])
         let createRequests = await manager.createRequests
         #expect(createRequests.map(\.nativePackID) == ["region-default-source-1", "123e4567-e89b-12d3-a456-426614174000"])
-        #expect(createRequests[0].styleURI == "https://example.com/v0/tiles/styles/terrain/style.json")
+        #expect(createRequests[0].styleURI == "https://example.com/v1/tiles/styles/terrain/style.json")
         #expect(createRequests[0].minZoom == 0)
         #expect(createRequests[0].maxZoom == 0)
-        #expect(createRequests[1].styleURI == "https://example.com/v0/be/filteredstyle/terrain?source=roads&source=contours")
+        #expect(createRequests[1].styleURI == "https://example.com/v1/be/filteredstyle/terrain?source=roads&source=contours")
         #expect(createRequests[1].minZoom == 5)
         #expect(createRequests[1].maxZoom == 9)
         let visibleMetadata = try #require(decodeOfflineRegionMetadata(createRequests[1].metadataJSON))
@@ -141,7 +141,7 @@ struct OfflineRegionsRepositoryTests {
         #expect(visibleMetadata.sourceRegionID == "source-1")
         #expect(visibleMetadata.sourceRegionName == "Source One")
         #expect(visibleMetadata.userLabel == created.userLabel)
-        #expect(visibleMetadata.url == "https://example.com/v0/be/filteredstyle/terrain?source=roads&source=contours")
+        #expect(visibleMetadata.url == "https://example.com/v1/be/filteredstyle/terrain?source=roads&source=contours")
         #expect(visibleMetadata.styleID == "terrain")
         #expect(visibleMetadata.selectedSourceIDs == ["roads", "contours"])
         #expect(!visibleMetadata.isDefaultRegion)

@@ -5,28 +5,35 @@ import Observation
 @Observable
 final class AuthSessionController {
     private var cachedUserStore: CachedUserStore
+    private let authRepository: any SupabaseAuthing
     let unauthorizedNotifier: UnauthorizedNotifier
     private var unauthorizedListenerID: UUID?
+    private var hasRestoredSession = false
 
     private(set) var currentUser: User?
-    private(set) var authState: AuthState = .signedOut
+    private(set) var authState: AuthState = .restoring
 
     init(
         cachedUserStore: CachedUserStore,
-        unauthorizedNotifier: UnauthorizedNotifier
+        unauthorizedNotifier: UnauthorizedNotifier,
+        authRepository: (any SupabaseAuthing)? = nil
     ) {
         self.cachedUserStore = cachedUserStore
         self.unauthorizedNotifier = unauthorizedNotifier
+        self.authRepository = authRepository ?? SupabaseAuthRepository(
+            cachedUserStore: cachedUserStore,
+            unauthorizedNotifier: unauthorizedNotifier
+        )
         unauthorizedListenerID = unauthorizedNotifier.addListener { [weak self] in
             self?.handleUnauthorizedSession()
         }
-        restoreCachedUser()
     }
 
     convenience init(cachedUserStore: CachedUserStore) {
         self.init(
             cachedUserStore: cachedUserStore,
-            unauthorizedNotifier: UnauthorizedNotifier()
+            unauthorizedNotifier: UnauthorizedNotifier(),
+            authRepository: nil
         )
     }
 
@@ -34,8 +41,24 @@ final class AuthSessionController {
         self.init(cachedUserStore: CachedUserStore())
     }
 
+    var isRestoringSession: Bool {
+        authState == .restoring
+    }
 
-    func restoreCachedUser() {
+    func restoreSessionIfNeeded() async {
+        guard !hasRestoredSession else { return }
+        hasRestoredSession = true
+        authState = .restoring
+
+        if let user = await authRepository.restoreSession() {
+            currentUser = user
+            authState = .signedIn
+        } else {
+            completeLocalSignOut()
+        }
+    }
+
+    func restoreCachedUserState() {
         do {
             let user = try cachedUserStore.loadUser()
             currentUser = user
@@ -54,6 +77,11 @@ final class AuthSessionController {
         authState = .failed(message: message, previousState: .signingIn)
     }
 
+    func awaitOtpVerification() {
+        currentUser = nil
+        authState = .signedOut
+    }
+
     func completeSignIn(user: User) throws {
         try cachedUserStore.saveUser(user)
         currentUser = user
@@ -64,6 +92,12 @@ final class AuthSessionController {
         cachedUserStore.clear()
         currentUser = nil
         authState = .signedOut
+    }
+
+    func signOut() async {
+        authState = .loggingOut
+        await authRepository.signOut()
+        completeLocalSignOut()
     }
 
     func handleUnauthorizedSession() {

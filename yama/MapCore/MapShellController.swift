@@ -168,15 +168,15 @@ final class MapShellController {
         let runtimeServerEnvironment = RuntimeServerEnvironment.shared
         let serverBaseURL = (try? runtimeServerEnvironment.currentServerBaseURLString()) ?? ""
         let connectionMonitor = ServerConnectionMonitor(serverBaseURL: serverBaseURL)
-        let tokenStore = SecureTokenStore()
+        let authRepository = SupabaseAuthRepository(
+            unauthorizedNotifier: unauthorizedNotifier
+        )
         let client = SharedAuthenticatedHTTPClient(
-            tokenStore: tokenStore,
-            unauthorizedNotifier: unauthorizedNotifier,
+            authRepository: authRepository,
             connectionMonitor: connectionMonitor
         )
         MapLibreResourceNetworking.install(
-            tokenStore: tokenStore,
-            unauthorizedNotifier: unauthorizedNotifier,
+            authRepository: authRepository,
             connectionMonitor: connectionMonitor
         )
         let availableRegionsRepository = AvailableRegionsRepository(client: client)

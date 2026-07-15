@@ -56,7 +56,7 @@ struct ServerEnvironment: Equatable, Sendable {
     }
 
     func onlineURL() throws -> URL {
-        try url(appending: "/v0")
+        try url(appending: "/v1")
     }
 }
 

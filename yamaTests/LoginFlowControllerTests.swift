@@ -20,24 +20,18 @@ struct LoginFlowControllerTests {
         #expect(controller.otpCode == "12345678")
     }
 
-    @Test func googleFlowSignsInAndPersistsTokens() async throws {
+    @Test func googleFlowSignsInWithNonceAndPersistsUser() async throws {
         let storage = SharedInMemoryKeyValueStore()
-        let keychain = SharedInMemoryKeychainStore()
         let sessionController = AuthSessionController(cachedUserStore: CachedUserStore(storage: storage))
+        let authRepository = StubSupabaseAuthRepository(
+            googleSignInResult: .success(User(id: "user-1", displayName: "Taylor", email: "taylor@example.com"))
+        )
         let controller = LoginFlowController(
             sessionController: sessionController,
-            tokenStore: SecureTokenStore(keychain: keychain),
-            googleSignInService: StubGoogleIDTokenFetcher(result: .success("google-token")),
-            googleBackendSignInService: StubGoogleBackendSigner(
-                result: .success(
-                    ThirdPartyVerifyResult(
-                        user: User(id: "user-1", displayName: "Taylor", email: "taylor@example.com"),
-                        tokens: SessionTokens(accessToken: "access", refreshToken: "refresh")
-                    )
-                )
+            authRepository: authRepository,
+            googleSignInService: StubGoogleIDTokenFetcher(
+                result: .success(GoogleIDTokenResult(idToken: "google-token", nonce: "nonce-123"))
             ),
-            emailOtpStartService: StubEmailOtpStarter(),
-            emailOtpVerifyService: StubEmailOtpVerifier(),
             debugSkipLoginEnabled: false
         )
 
@@ -45,28 +39,24 @@ struct LoginFlowControllerTests {
 
         #expect(sessionController.currentUser == User(id: "user-1", displayName: "Taylor", email: "taylor@example.com"))
         #expect(sessionController.authState == .signedIn)
-        #expect(try SecureTokenStore(keychain: keychain).loadTokens() == SessionTokens(accessToken: "access", refreshToken: "refresh"))
+        #expect(authRepository.googleSignInCalls == [GoogleSignInCall(idToken: "google-token", nonce: "nonce-123")])
         #expect(controller.errorMessage == nil)
+
+        var reloadedStore = CachedUserStore(storage: storage)
+        #expect(try reloadedStore.loadUser() == User(id: "user-1", displayName: "Taylor", email: "taylor@example.com"))
     }
 
-    @Test func emailOtpFlowRequestsThenVerifies() async throws {
+    @Test func emailOtpFlowRequestsThenVerifiesViaRepository() async throws {
         let storage = SharedInMemoryKeyValueStore()
-        let keychain = SharedInMemoryKeychainStore()
         let sessionController = AuthSessionController(cachedUserStore: CachedUserStore(storage: storage))
-        let challenge = OtpChallenge(deviceID: "device-1", preAuthSessionID: "preauth-1", email: "user@example.com")
+        let authRepository = StubSupabaseAuthRepository(
+            verifyEmailOtpResult: .success(User(id: "user@example.com", displayName: nil, email: "user@example.com"))
+        )
         let controller = LoginFlowController(
             sessionController: sessionController,
-            tokenStore: SecureTokenStore(keychain: keychain),
-            googleSignInService: StubGoogleIDTokenFetcher(result: .success("unused")),
-            googleBackendSignInService: StubGoogleBackendSigner(result: .failure(StubFailure(message: "unused"))),
-            emailOtpStartService: StubEmailOtpStarter(result: .success(challenge)),
-            emailOtpVerifyService: StubEmailOtpVerifier(
-                result: .success(
-                    PasswordlessVerifyResult(
-                        user: User(id: "user@example.com", displayName: nil, email: "user@example.com"),
-                        tokens: SessionTokens(accessToken: "access-2", refreshToken: "refresh-2")
-                    )
-                )
+            authRepository: authRepository,
+            googleSignInService: StubGoogleIDTokenFetcher(
+                result: .success(GoogleIDTokenResult(idToken: "unused", nonce: "unused"))
             ),
             debugSkipLoginEnabled: false
         )
@@ -74,6 +64,11 @@ struct LoginFlowControllerTests {
 
         await controller.requestOtp()
         #expect(controller.awaitingOtp)
+        #expect(controller.otpChallenge == OtpChallenge(email: "user@example.com"))
+        #expect(sessionController.currentUser == nil)
+        #expect(sessionController.authState == .signedOut)
+        #expect(controller.isLoading == false)
+        #expect(authRepository.requestEmailOtpCalls == ["user@example.com"])
 
         controller.updateOtpCode("123456")
         await controller.verifyOtp()
@@ -81,7 +76,10 @@ struct LoginFlowControllerTests {
         #expect(sessionController.currentUser == User(id: "user@example.com", displayName: nil, email: "user@example.com"))
         #expect(sessionController.authState == .signedIn)
         #expect(controller.awaitingOtp == false)
-        #expect(try SecureTokenStore(keychain: keychain).loadTokens() == SessionTokens(accessToken: "access-2", refreshToken: "refresh-2"))
+        #expect(authRepository.verifyEmailOtpCalls == [VerifyEmailOtpCall(email: "user@example.com", otpCode: "123456")])
+
+        var reloadedStore = CachedUserStore(storage: storage)
+        #expect(try reloadedStore.loadUser() == User(id: "user@example.com", displayName: nil, email: "user@example.com"))
     }
 
     @Test func resetOtpFlowClearsTransientState() async {
@@ -113,53 +111,79 @@ func makeController(debugSkipLoginEnabled: Bool = false) -> LoginFlowController 
     let sessionController = AuthSessionController(cachedUserStore: CachedUserStore(storage: storage))
     return LoginFlowController(
         sessionController: sessionController,
-        tokenStore: SecureTokenStore(keychain: SharedInMemoryKeychainStore()),
-        googleSignInService: StubGoogleIDTokenFetcher(result: .success("google-token")),
-        googleBackendSignInService: StubGoogleBackendSigner(result: .failure(StubFailure(message: "unused"))),
-        emailOtpStartService: StubEmailOtpStarter(
-            result: .success(OtpChallenge(deviceID: "device-1", preAuthSessionID: "preauth-1", email: "user@example.com"))
+        authRepository: StubSupabaseAuthRepository(),
+        googleSignInService: StubGoogleIDTokenFetcher(
+            result: .success(GoogleIDTokenResult(idToken: "google-token", nonce: "nonce-1"))
         ),
-        emailOtpVerifyService: StubEmailOtpVerifier(),
         debugSkipLoginEnabled: debugSkipLoginEnabled
     )
 }
 
 struct StubGoogleIDTokenFetcher: GoogleIDTokenFetching {
-    let result: Result<String, Error>
+    let result: Result<GoogleIDTokenResult, Error>
 
-    func fetchGoogleIDToken() async throws -> String {
+    func fetchGoogleIDToken() async throws -> GoogleIDTokenResult {
         try result.get()
     }
 }
 
-struct StubGoogleBackendSigner: GoogleBackendSigningIn {
-    let result: Result<ThirdPartyVerifyResult, Error>
-
-    func signIn(idToken: String) async throws -> ThirdPartyVerifyResult {
-        try result.get()
-    }
+struct VerifyEmailOtpCall: Equatable {
+    let email: String
+    let otpCode: String
 }
 
-struct StubEmailOtpStarter: EmailOtpStarting {
-    let result: Result<OtpChallenge, Error>
-
-    init(result: Result<OtpChallenge, Error> = .success(OtpChallenge(deviceID: "device-1", preAuthSessionID: "preauth-1", email: "user@example.com"))) {
-        self.result = result
-    }
-
-    func requestOtp(email: String) async throws -> OtpChallenge {
-        try result.get()
-    }
+struct GoogleSignInCall: Equatable {
+    let idToken: String
+    let nonce: String
 }
 
-struct StubEmailOtpVerifier: EmailOtpVerifying {
-    let result: Result<PasswordlessVerifyResult, Error>
+final class StubSupabaseAuthRepository: SupabaseAuthing {
+    let requestEmailOtpResult: Result<Void, Error>
+    let verifyEmailOtpResult: Result<User, Error>
+    let googleSignInResult: Result<User, Error>
 
-    init(result: Result<PasswordlessVerifyResult, Error> = .failure(StubFailure(message: "unused"))) {
-        self.result = result
+    private(set) var requestEmailOtpCalls: [String] = []
+    private(set) var verifyEmailOtpCalls: [VerifyEmailOtpCall] = []
+    private(set) var googleSignInCalls: [GoogleSignInCall] = []
+
+    init(
+        requestEmailOtpResult: Result<Void, Error> = .success(()),
+        verifyEmailOtpResult: Result<User, Error> = .failure(StubFailure(message: "unused")),
+        googleSignInResult: Result<User, Error> = .failure(StubFailure(message: "unused"))
+    ) {
+        self.requestEmailOtpResult = requestEmailOtpResult
+        self.verifyEmailOtpResult = verifyEmailOtpResult
+        self.googleSignInResult = googleSignInResult
     }
 
-    func verifyOtp(email: String, otpCode: String, challenge: OtpChallenge) async throws -> PasswordlessVerifyResult {
-        try result.get()
+    func restoreSession() async -> User? {
+        nil
+    }
+
+    func requestEmailOtp(email: String) async throws {
+        requestEmailOtpCalls.append(email)
+        try requestEmailOtpResult.get()
+    }
+
+    func verifyEmailOtp(email: String, otpCode: String) async throws -> User {
+        verifyEmailOtpCalls.append(VerifyEmailOtpCall(email: email, otpCode: otpCode))
+        return try verifyEmailOtpResult.get()
+    }
+
+    func signInWithGoogle(idToken: String, nonce: String) async throws -> User {
+        googleSignInCalls.append(GoogleSignInCall(idToken: idToken, nonce: nonce))
+        return try googleSignInResult.get()
+    }
+
+    func signOut() async {}
+
+    func refreshCurrentSession() async -> SupabaseSessionRefreshResult {
+        .transientFailure
+    }
+
+    func clearLocalSession(notifyUnauthorized: Bool) async {}
+
+    func currentAccessToken() async -> String? {
+        nil
     }
 }

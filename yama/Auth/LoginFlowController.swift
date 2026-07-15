@@ -5,11 +5,8 @@ import Observation
 @Observable
 final class LoginFlowController {
     private let sessionController: AuthSessionController
-    private let tokenStore: SecureTokenStore
+    private let authRepository: any SupabaseAuthing
     private let googleSignInService: any GoogleIDTokenFetching
-    private let googleBackendSignInService: any GoogleBackendSigningIn
-    private let emailOtpStartService: any EmailOtpStarting
-    private let emailOtpVerifyService: any EmailOtpVerifying
     private let debugSkipLoginEnabled: Bool
 
     var email = ""
@@ -19,19 +16,13 @@ final class LoginFlowController {
 
     init(
         sessionController: AuthSessionController,
-        tokenStore: SecureTokenStore,
+        authRepository: any SupabaseAuthing,
         googleSignInService: any GoogleIDTokenFetching,
-        googleBackendSignInService: any GoogleBackendSigningIn,
-        emailOtpStartService: any EmailOtpStarting,
-        emailOtpVerifyService: any EmailOtpVerifying,
         debugSkipLoginEnabled: Bool = _isDebugAssertConfiguration()
     ) {
         self.sessionController = sessionController
-        self.tokenStore = tokenStore
+        self.authRepository = authRepository
         self.googleSignInService = googleSignInService
-        self.googleBackendSignInService = googleBackendSignInService
-        self.emailOtpStartService = emailOtpStartService
-        self.emailOtpVerifyService = emailOtpVerifyService
         self.debugSkipLoginEnabled = debugSkipLoginEnabled
     }
 
@@ -41,11 +32,10 @@ final class LoginFlowController {
     ) {
         self.init(
             sessionController: sessionController,
-            tokenStore: SecureTokenStore(),
+            authRepository: SupabaseAuthRepository(
+                unauthorizedNotifier: sessionController.unauthorizedNotifier
+            ),
             googleSignInService: GoogleSignInService(),
-            googleBackendSignInService: GoogleBackendSignInService(),
-            emailOtpStartService: EmailOtpStartService(),
-            emailOtpVerifyService: EmailOtpVerifyService(),
             debugSkipLoginEnabled: debugSkipLoginEnabled
         )
     }
@@ -83,10 +73,12 @@ final class LoginFlowController {
         errorMessage = nil
 
         do {
-            let idToken = try await googleSignInService.fetchGoogleIDToken()
-            let result = try await googleBackendSignInService.signIn(idToken: idToken)
-            try tokenStore.saveTokens(result.tokens)
-            try sessionController.completeSignIn(user: result.user)
+            let googleIDToken = try await googleSignInService.fetchGoogleIDToken()
+            let user = try await authRepository.signInWithGoogle(
+                idToken: googleIDToken.idToken,
+                nonce: googleIDToken.nonce
+            )
+            try sessionController.completeSignIn(user: user)
             otpChallenge = nil
             otpCode = ""
         } catch let error as GoogleLocalSignInError where error == .canceled {
@@ -110,8 +102,9 @@ final class LoginFlowController {
         errorMessage = nil
 
         do {
-            otpChallenge = try await emailOtpStartService.requestOtp(email: trimmedEmail)
-            sessionController.restoreCachedUser()
+            try await authRepository.requestEmailOtp(email: trimmedEmail)
+            otpChallenge = OtpChallenge(email: trimmedEmail)
+            sessionController.awaitOtpVerification()
         } catch {
             let message = error.localizedDescription
             sessionController.failSignIn(message: message)
@@ -130,13 +123,11 @@ final class LoginFlowController {
         errorMessage = nil
 
         do {
-            let result = try await emailOtpVerifyService.verifyOtp(
-                email: trimmedEmail,
-                otpCode: otpCode.trimmingCharacters(in: .whitespacesAndNewlines),
-                challenge: otpChallenge
+            let user = try await authRepository.verifyEmailOtp(
+                email: otpChallenge.email,
+                otpCode: otpCode.trimmingCharacters(in: .whitespacesAndNewlines)
             )
-            try tokenStore.saveTokens(result.tokens)
-            try sessionController.completeSignIn(user: result.user)
+            try sessionController.completeSignIn(user: user)
             self.otpChallenge = nil
             otpCode = ""
         } catch {
@@ -150,7 +141,7 @@ final class LoginFlowController {
         otpChallenge = nil
         otpCode = ""
         errorMessage = nil
-        sessionController.restoreCachedUser()
+        sessionController.restoreCachedUserState()
     }
 
     func skipLoginTemporarily() {
