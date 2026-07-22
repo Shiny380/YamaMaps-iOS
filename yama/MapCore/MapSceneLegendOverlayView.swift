@@ -1,5 +1,10 @@
 import SwiftUI
 
+private let legendSwatchSize: CGFloat = 30
+private let legendCornerRadius: CGFloat = 6
+private let colorWheelSize: CGFloat = 96
+private let colorWheelLabelRadiusFactor: CGFloat = 0.27
+
 struct VisibleLegendOverlayView: View {
     let visibleSourceLegends: [TileSource]
 
@@ -22,23 +27,12 @@ private struct ColorScaleLegendOverlayView: View {
     let legend: ColorScaleLegend
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(legend.title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            HStack(spacing: 0) {
-                ForEach(Array(legend.items.enumerated()), id: \.offset) { _, item in
-                    ColorScaleLegendSwatchView(item: item)
-                }
-            }
-            if let unit = legend.unit {
-                Text(unit)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(legend.items.enumerated()), id: \.offset) { _, item in
+                ColorScaleLegendSwatchView(item: item)
             }
         }
-        .padding(10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: legendCornerRadius, style: .continuous))
     }
 }
 
@@ -46,14 +40,19 @@ private struct ColorScaleLegendSwatchView: View {
     let item: LegendItem
 
     var body: some View {
-        let backgroundColor = parseLegendColor(item.color) ?? Color.secondary.opacity(0.2)
+        let backgroundColor = parseLegendColor(item.color) ?? legendFallbackColor
         let foregroundColor = legendTextColor(backgroundColor)
 
-        Text(item.label)
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(foregroundColor)
-            .frame(width: 30, height: 30)
-            .background(backgroundColor)
+        ZStack {
+            backgroundColor
+            Text(item.label)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(foregroundColor)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .padding(.horizontal, 2)
+        }
+        .frame(width: legendSwatchSize, height: legendSwatchSize)
     }
 }
 
@@ -61,39 +60,67 @@ private struct ColorWheelLegendOverlayView: View {
     let legend: ColorWheelLegend
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(legend.title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            ZStack {
-                ForEach(Array(legend.items.enumerated()), id: \.offset) { index, item in
-                    let count = max(legend.items.count, 1)
-                    let angle = Angle.degrees((Double(index) / Double(count)) * 360 - 90)
-                    let backgroundColor = parseLegendColor(item.color) ?? Color.secondary.opacity(0.2)
-                    let foregroundColor = legendTextColor(backgroundColor)
+        let segments = buildColorWheelSegments(items: legend.items)
 
-                    Text(item.label)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(foregroundColor)
-                        .frame(width: 22, height: 22)
-                        .background(backgroundColor, in: Circle())
-                        .offset(x: CGFloat(cos(angle.radians) * 24), y: CGFloat(sin(angle.radians) * 24))
+        ZStack {
+            Canvas { context, size in
+                let radius = min(size.width, size.height) / 2
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+
+                for segment in segments {
+                    var path = Path()
+                    path.move(to: center)
+                    path.addArc(
+                        center: center,
+                        radius: radius,
+                        startAngle: .degrees(segment.startAngle),
+                        endAngle: .degrees(segment.startAngle + segment.sweepAngle),
+                        clockwise: false
+                    )
+                    path.closeSubpath()
+                    context.fill(path, with: .color(parseLegendColor(segment.item.color) ?? legendFallbackColor))
                 }
 
-                Circle()
-                    .strokeBorder(.secondary.opacity(0.6), lineWidth: 1)
-                    .frame(width: 68, height: 68)
+                let inset = CGFloat(1)
+                context.stroke(
+                    Path(ellipseIn: CGRect(x: inset, y: inset, width: size.width - (inset * 2), height: size.height - (inset * 2))),
+                    with: .color(.secondary.opacity(0.6)),
+                    lineWidth: 2
+                )
             }
-            .frame(width: 80, height: 80)
-            if let unit = legend.unit {
-                Text(unit)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+            .frame(width: colorWheelSize, height: colorWheelSize)
+
+            GeometryReader { proxy in
+                let wheelSize = min(proxy.size.width, proxy.size.height)
+                let labelRadius = wheelSize * colorWheelLabelRadiusFactor
+
+                ZStack {
+                    ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                        let backgroundColor = parseLegendColor(segment.item.color) ?? legendFallbackColor
+                        let foregroundColor = legendTextColor(backgroundColor)
+                        let radians = segment.midAngle * .pi / 180
+
+                        Text(segment.item.label)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(foregroundColor)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(1)
+                            .offset(
+                                x: cos(radians) * labelRadius,
+                                y: sin(radians) * labelRadius
+                            )
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .frame(width: colorWheelSize, height: colorWheelSize)
         }
-        .padding(10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .frame(width: colorWheelSize, height: colorWheelSize)
     }
+}
+
+private var legendFallbackColor: Color {
+    Color.secondary.opacity(0.2)
 }
 
 struct MapboxLogoOverlayView: View {

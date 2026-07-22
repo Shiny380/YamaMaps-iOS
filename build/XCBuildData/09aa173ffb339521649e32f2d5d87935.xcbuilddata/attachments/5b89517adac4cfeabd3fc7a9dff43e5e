@@ -1,0 +1,4 @@
+module AppCheckCore {
+umbrella header "/Users/dan/Library/Developer/Xcode/DerivedData/yama-aqgfridpytcwrefglvtsuazwbylt/SourcePackages/checkouts/app-check/AppCheckCore/Sources/Public/AppCheckCore/AppCheckCore.h"
+export *
+}

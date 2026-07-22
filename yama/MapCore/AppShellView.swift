@@ -5,7 +5,7 @@ struct AppShellView: View {
     @State private var controller: MapShellController
     private let pendingExternalOpenURL: URL?
     private let onConsumePendingExternalOpenURL: () -> Void
-    private let onSubmitFeedback: (String, String?, String?, String) async throws -> Void
+    private let onSubmitFeedback: (String?, String?, String) async throws -> Void
     private let onSignOut: () async -> Void
 
     init(
@@ -13,7 +13,7 @@ struct AppShellView: View {
         unauthorizedNotifier: UnauthorizedNotifier,
         pendingExternalOpenURL: URL? = nil,
         onConsumePendingExternalOpenURL: @escaping () -> Void = {},
-        onSubmitFeedback: @escaping (String, String?, String?, String) async throws -> Void,
+        onSubmitFeedback: @escaping (String?, String?, String) async throws -> Void,
         onSignOut: @escaping () async -> Void
     ) {
         _controller = State(
@@ -48,7 +48,7 @@ private struct AppShellRouteHostView: View {
     let controller: MapShellController
     let pendingExternalOpenURL: URL?
     let onConsumePendingExternalOpenURL: () -> Void
-    let onSubmitFeedback: (String, String?, String?, String) async throws -> Void
+    let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onSignOut: () async -> Void
 
     private var shouldShowIntroductionDialog: Bool {
@@ -87,13 +87,16 @@ private struct AppShellRouteHostView: View {
             controller.handleIncomingExternalFileOpen(url: pendingExternalOpenURL)
             onConsumePendingExternalOpenURL()
         }
-        .overlay {
-            if shouldShowIntroductionDialog {
-                IntroductionDialogView(
-                    isCompleting: controller.isCompletingIntroduction,
-                    onDone: controller.completeIntroduction
-                )
-            }
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { shouldShowIntroductionDialog },
+                set: { _ in }
+            )
+        ) {
+            IntroductionDialogView(
+                isCompleting: controller.isCompletingIntroduction,
+                onDone: controller.completeIntroduction
+            )
         }
         .alert(
             controller.activeExternalFileOpenRequest.map {
@@ -178,7 +181,7 @@ private struct MapScreenRouteView: View {
 @MainActor
 private struct MainMenuShellView: View {
     let controller: MapShellController
-    let onSubmitFeedback: (String, String?, String?, String) async throws -> Void
+    let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onSignOut: () async -> Void
 
     private var selectedTab: Binding<MainMenuTab> {

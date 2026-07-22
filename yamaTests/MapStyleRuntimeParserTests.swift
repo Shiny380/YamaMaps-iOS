@@ -96,6 +96,38 @@ struct MapStyleRuntimeParserTests {
         }
     }
 
+    @Test func parsesStringEncodedColorScaleLegend() throws {
+        let styleJSON = #"""
+        {
+          "sources": {
+            "slope": {
+              "type": "vector",
+              "legend": "{\"type\":\"color-scale\",\"title\":\"Slope Angle\",\"unit\":\"degrees\",\"items\":[{\"label\":\"20-29\",\"color\":\"#00FF00\"}]}"
+            }
+          },
+          "layer-groups": {
+            "slope": {
+              "label": "Slope",
+              "layers": ["slope-layer"]
+            }
+          },
+          "layers": [
+            { "id": "slope-layer", "source": "slope" }
+          ]
+        }
+        """#
+
+        let runtime = try parseStyleRuntime(styleJSON: styleJSON)
+
+        #expect(runtime.tileSources["slope"]?.legend == .colorScale(ColorScaleLegend(
+            title: "Slope Angle",
+            unit: "degrees",
+            items: [
+                LegendItem(label: "20-29", color: "#00FF00")
+            ]
+        )))
+    }
+
     @Test func parsesStringEncodedColorWheelLegend() throws {
         let styleJSON = #"""
         {
@@ -128,4 +160,178 @@ struct MapStyleRuntimeParserTests {
             ]
         )))
     }
+
+    @Test func acceptsColourScaleAlias() throws {
+        let styleJSON = #"""
+        {
+          "sources": {
+            "slope": {
+              "type": "vector",
+              "legend": {
+                "type": "colour-scale",
+                "title": "Slope Angle",
+                "items": [
+                  { "label": "30-39", "color": "#FFFF00" }
+                ]
+              }
+            }
+          },
+          "layer-groups": {
+            "slope": {
+              "label": "Slope",
+              "layers": ["slope-layer"]
+            }
+          },
+          "layers": [
+            { "id": "slope-layer", "source": "slope" }
+          ]
+        }
+        """#
+
+        let runtime = try parseStyleRuntime(styleJSON: styleJSON)
+
+        #expect(runtime.tileSources["slope"]?.legend == .colorScale(ColorScaleLegend(
+            title: "Slope Angle",
+            unit: nil,
+            items: [LegendItem(label: "30-39", color: "#FFFF00")]
+        )))
+    }
+
+    @Test func returnsNilForMalformedLegendJsonString() throws {
+        let styleJSON = #"""
+        {
+          "sources": {
+            "broken": {
+              "type": "vector",
+              "legend": "{bad json"
+            }
+          },
+          "layer-groups": {
+            "broken": {
+              "label": "Broken",
+              "layers": ["broken-layer"]
+            }
+          },
+          "layers": [
+            { "id": "broken-layer", "source": "broken" }
+          ]
+        }
+        """#
+
+        let runtime = try parseStyleRuntime(styleJSON: styleJSON)
+
+        #expect(runtime.tileSources["broken"]?.legend == nil)
+    }
+
+    @Test func returnsNilForUnsupportedLegendType() throws {
+        let styleJSON = legendRuntimeStyleJSON(legendJSON: #"""
+        {
+          "type": "gradient",
+          "title": "Slope Angle",
+          "items": [
+            { "label": "20-29", "color": "#00FF00" }
+          ]
+        }
+        """#)
+
+        let runtime = try parseStyleRuntime(styleJSON: styleJSON)
+
+        #expect(runtime.tileSources["legend-source"]?.legend == nil)
+    }
+
+    @Test func returnsNilForColorWheelWithTooFewItems() throws {
+        let styleJSON = legendRuntimeStyleJSON(legendJSON: #"""
+        {
+          "type": "color-wheel",
+          "title": "Aspect",
+          "items": [
+            { "label": "N", "color": "#00FF00" }
+          ]
+        }
+        """#)
+
+        let runtime = try parseStyleRuntime(styleJSON: styleJSON)
+
+        #expect(runtime.tileSources["legend-source"]?.legend == nil)
+    }
+
+    @Test func returnsNilForColorWheelWithTooManyItems() throws {
+        let styleJSON = legendRuntimeStyleJSON(legendJSON: #"""
+        {
+          "type": "color-wheel",
+          "title": "Aspect",
+          "items": [
+            { "label": "1", "color": "#111111" },
+            { "label": "2", "color": "#222222" },
+            { "label": "3", "color": "#333333" },
+            { "label": "4", "color": "#444444" },
+            { "label": "5", "color": "#555555" },
+            { "label": "6", "color": "#666666" },
+            { "label": "7", "color": "#777777" },
+            { "label": "8", "color": "#888888" },
+            { "label": "9", "color": "#999999" }
+          ]
+        }
+        """#)
+
+        let runtime = try parseStyleRuntime(styleJSON: styleJSON)
+
+        #expect(runtime.tileSources["legend-source"]?.legend == nil)
+    }
+
+    @Test func returnsNilForColorWheelWithoutTitle() throws {
+        let styleJSON = legendRuntimeStyleJSON(legendJSON: #"""
+        {
+          "type": "color-wheel",
+          "items": [
+            { "label": "N", "color": "#00FF00" },
+            { "label": "S", "color": "#FF0000" }
+          ]
+        }
+        """#)
+
+        let runtime = try parseStyleRuntime(styleJSON: styleJSON)
+
+        #expect(runtime.tileSources["legend-source"]?.legend == nil)
+    }
+
+    @Test func returnsNilForColorWheelWithInvalidItem() throws {
+        let styleJSON = legendRuntimeStyleJSON(legendJSON: #"""
+        {
+          "type": "color-wheel",
+          "title": "Aspect",
+          "items": [
+            { "label": "N", "color": "#00FF00" },
+            { "label": "", "color": "#FF0000" }
+          ]
+        }
+        """#)
+
+        let runtime = try parseStyleRuntime(styleJSON: styleJSON)
+
+        #expect(runtime.tileSources["legend-source"]?.legend == nil)
+    }
+}
+
+private func legendRuntimeStyleJSON(legendJSON: String) -> String {
+    #"""
+    {
+      "sources": {
+        "legend-source": {
+          "type": "vector",
+          "legend": 
+    """# + legendJSON + #"""
+        }
+      },
+      "layer-groups": {
+        "legend-group": {
+          "label": "Legend",
+          "layers": ["legend-layer"]
+        }
+      },
+      "layers": [
+        { "id": "legend-layer", "source": "legend-source" }
+      ]
+    }
+    """#
 }

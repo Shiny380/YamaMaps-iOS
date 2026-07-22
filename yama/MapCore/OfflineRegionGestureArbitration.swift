@@ -1,5 +1,38 @@
 import Foundation
 
+struct OfflineRegionSelectionGesturePolicy: Equatable, Sendable {
+    func shouldBeginSelectionGesture(selectionIsEmpty: Bool) -> Bool {
+        selectionIsEmpty
+    }
+
+    func resolveTouchEnd(
+        isDelegatingToMap: Bool,
+        remainingTouchCount: Int
+    ) -> OfflineRegionGestureTouchEndResolution {
+        if isDelegatingToMap, remainingTouchCount > 0 {
+            return OfflineRegionGestureTouchEndResolution(
+                gestureEvent: .multiTouchPointerEnded,
+                recognizerTransition: .changed
+            )
+        }
+
+        return OfflineRegionGestureTouchEndResolution(
+            gestureEvent: .touchEnded,
+            recognizerTransition: .ended
+        )
+    }
+}
+
+enum OfflineRegionGestureRecognizerTransition: Equatable, Sendable {
+    case changed
+    case ended
+}
+
+struct OfflineRegionGestureTouchEndResolution: Equatable, Sendable {
+    let gestureEvent: OfflineRegionGestureEvent
+    let recognizerTransition: OfflineRegionGestureRecognizerTransition
+}
+
 struct OfflineRegionGestureArbitrationState: Equatable, Sendable {
     var isDelegatingToMap = false
     var ignoreSingleFingerUntilTouchEnd = false

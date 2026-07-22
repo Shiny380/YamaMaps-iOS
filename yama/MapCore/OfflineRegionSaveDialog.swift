@@ -272,14 +272,14 @@ struct OfflineRegionSaveDialogView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Dismiss") {
+                    Button("Cancel") {
                         onBack()
                         onDismiss()
                     }
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Confirm") {
+                    Button("Save") {
                         onSave(viewState.saveResult())
                         onDismiss()
                     }

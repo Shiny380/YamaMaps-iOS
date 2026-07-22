@@ -63,6 +63,51 @@ struct MapStyleLayerGroupsParserTests {
         #expect(groups["empty"] == nil)
     }
 
+    @Test func parseStyleRuntimePreservesLayerGroupSourceOrder() throws {
+        let styleJSON = #"""
+        {
+          "sources": {
+            "aspect-source": { "type": "vector" },
+            "slope-source": { "type": "vector" },
+            "roads-source": { "type": "vector" }
+          },
+          "layer-groups": {
+            "slope-angle": {
+              "label": "Slope Angle",
+              "layers": ["slope-layer"],
+              "avoid_overlap": true
+            },
+            "aspect": {
+              "label": "Aspect",
+              "layers": ["aspect-layer"]
+            },
+            "roads": {
+              "label": "Roads",
+              "layers": ["roads-layer"]
+            }
+          },
+          "layers": [
+            {
+              "id": "aspect-layer",
+              "source": "aspect-source"
+            },
+            {
+              "id": "roads-layer",
+              "source": "roads-source"
+            },
+            {
+              "id": "slope-layer",
+              "source": "slope-source"
+            }
+          ]
+        }
+        """#
+
+        let runtime = try parseStyleRuntime(styleJSON: styleJSON)
+
+        #expect(runtime.layerGroupOrder == ["slope-angle", "aspect", "roads"])
+    }
+
     @Test func parsesOpacityFromStopsExpressionUsingLastStopValue() {
         let styleJSON = #"""
         {

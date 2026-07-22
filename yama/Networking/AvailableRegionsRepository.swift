@@ -115,9 +115,10 @@ struct AvailableRegionsRepository {
             return nil
         }
 
+        let providerIDs = orderedTopLevelKeys(in: data, fallbackKeys: Array(json.keys))
         var providers: [MapRegionProvider] = []
-        for (providerID, value) in json {
-            guard let providerJSON = value as? [String: Any] else { continue }
+        for providerID in providerIDs {
+            guard let providerJSON = json[providerID] as? [String: Any] else { continue }
             let providerName = (providerJSON["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
             var navRegions: [NavRegion] = []
             for item in ((providerJSON["nav_regions"] as? [Any]) ?? []) {
@@ -134,6 +135,64 @@ struct AvailableRegionsRepository {
         }
 
         return providers.isEmpty ? nil : providers
+    }
+
+    private static func orderedTopLevelKeys(in data: Data, fallbackKeys: [String]) -> [String] {
+        let raw = String(decoding: data, as: UTF8.self)
+        var keys: [String] = []
+        var depth = 0
+        var index = raw.startIndex
+
+        while index < raw.endIndex {
+            let character = raw[index]
+            if character == "\"" {
+                let keyStart = raw.index(after: index)
+                var cursor = keyStart
+                var value = ""
+                var isEscaped = false
+                while cursor < raw.endIndex {
+                    let next = raw[cursor]
+                    if isEscaped {
+                        value.append(next)
+                        isEscaped = false
+                    } else if next == "\\" {
+                        isEscaped = true
+                    } else if next == "\"" {
+                        break
+                    } else {
+                        value.append(next)
+                    }
+                    cursor = raw.index(after: cursor)
+                }
+
+                if cursor < raw.endIndex, depth == 1 {
+                    var lookahead = raw.index(after: cursor)
+                    while lookahead < raw.endIndex, raw[lookahead].isWhitespace {
+                        lookahead = raw.index(after: lookahead)
+                    }
+                    if lookahead < raw.endIndex, raw[lookahead] == ":" {
+                        keys.append(value)
+                    }
+                }
+                index = cursor < raw.endIndex ? raw.index(after: cursor) : cursor
+                continue
+            }
+
+            if character == "{" {
+                depth += 1
+            } else if character == "}" {
+                depth = max(0, depth - 1)
+            }
+            index = raw.index(after: index)
+        }
+
+        let uniqueOrderedKeys = keys.reduce(into: [String]()) { result, key in
+            if fallbackKeys.contains(key), !result.contains(key) {
+                result.append(key)
+            }
+        }
+        let missingKeys = fallbackKeys.filter { !uniqueOrderedKeys.contains($0) }.sorted()
+        return uniqueOrderedKeys + missingKeys
     }
 
     private static func parseNavRegion(_ json: [String: Any]) -> NavRegion? {

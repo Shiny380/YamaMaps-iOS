@@ -2,18 +2,11 @@ import SwiftUI
 
 @MainActor
 struct FeedbackDialogView: View {
-    let userID: String?
+    let isUserAvailable: Bool
     let userEmail: String?
-    let onSubmitFeedback: (String, String?, String?, String) async throws -> Void
+    let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onDismiss: () -> Void
     let onFeedbackSubmitted: () -> Void
-
-    private enum Layout {
-        static let maxWidth: CGFloat = 560
-        static let maxHeight: CGFloat = 520
-        static let outerPadding: CGFloat = 24
-        static let horizontalPadding: CGFloat = 24
-    }
 
     @State private var name = ""
     @State private var email: String
@@ -22,22 +15,18 @@ struct FeedbackDialogView: View {
     @State private var isSubmitting = false
 
     init(
-        userID: String?,
+        isUserAvailable: Bool,
         userEmail: String?,
-        onSubmitFeedback: @escaping (String, String?, String?, String) async throws -> Void,
+        onSubmitFeedback: @escaping (String?, String?, String) async throws -> Void,
         onDismiss: @escaping () -> Void,
         onFeedbackSubmitted: @escaping () -> Void
     ) {
-        self.userID = userID
+        self.isUserAvailable = isUserAvailable
         self.userEmail = userEmail
         self.onSubmitFeedback = onSubmitFeedback
         self.onDismiss = onDismiss
         self.onFeedbackSubmitted = onFeedbackSubmitted
         _email = State(initialValue: userEmail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
-    }
-
-    private var resolvedUserID: String {
-        userID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
     private var trimmedName: String {
@@ -53,115 +42,63 @@ struct FeedbackDialogView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                Color.black.opacity(0.35)
-                    .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        dismissIfPossible()
-                    }
-
-                VStack(spacing: 0) {
-                    Spacer(minLength: 0)
-
-                    VStack(spacing: 0) {
-                        Text("Feedback")
-                            .font(.title3.weight(.semibold))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, Layout.horizontalPadding)
-                            .padding(.top, Layout.horizontalPadding)
-
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("This feedback will go directly to the developers inbox. Please share anything! Pros, cons, issues, feature request, tweaks")
-                                    .font(.body)
-                                    .foregroundStyle(.secondary)
-
-                                FeedbackTextField(
-                                    title: "Name (optional)",
-                                    text: $name,
-                                    axis: .horizontal,
-                                    minHeight: 52
-                                )
-                                .onChange(of: name) { _, _ in
-                                    clearError()
-                                }
-
-                                FeedbackTextField(
-                                    title: "Email (optional)",
-                                    text: $email,
-                                    axis: .horizontal,
-                                    minHeight: 52
-                                )
-                                .onChange(of: email) { _, _ in
-                                    clearError()
-                                }
-
-                                FeedbackTextField(
-                                    title: "Feedback",
-                                    text: $feedback,
-                                    axis: .vertical,
-                                    minHeight: 128
-                                )
-                                .onChange(of: feedback) { _, _ in
-                                    clearError()
-                                }
-
-                                if let errorText {
-                                    Text(errorText)
-                                        .font(.footnote)
-                                        .foregroundStyle(.red)
-                                }
-                            }
-                            .padding(.horizontal, Layout.horizontalPadding)
-                            .padding(.top, 16)
-                            .padding(.bottom, 16)
-                        }
-                        .frame(maxHeight: dialogHeight(for: geometry) - 120)
-
-                        Divider()
-
-                        HStack(spacing: 8) {
-                            Button("Cancel") {
-                                onDismiss()
-                            }
-                            .disabled(isSubmitting)
-
-                            Button(isSubmitting ? "Sending..." : "Send") {
-                                submit()
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(isSubmitting)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.horizontal, Layout.horizontalPadding)
-                        .padding(.vertical, 16)
-                    }
-                    .frame(maxWidth: Layout.maxWidth)
-                    .frame(maxHeight: dialogHeight(for: geometry))
-                    .background(
-                        RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .fill(Color(uiColor: .secondarySystemBackground))
-                            .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
-                    )
-
-                    Spacer(minLength: 0)
+        NavigationStack {
+            Form {
+                Section {
+                    Text("This feedback will go directly to developers. Share pros, cons, issues, feature requests, or small tweaks.")
+                        .foregroundStyle(.secondary)
                 }
-                .padding(Layout.outerPadding)
+
+                Section("About you") {
+                    TextField("Name (optional)", text: $name)
+                        .onChange(of: name) { _, _ in clearError() }
+
+                    TextField("Email (optional)", text: $email)
+                        .textInputAutocapitalization(.never)
+                        .textContentType(.emailAddress)
+                        .keyboardType(.emailAddress)
+                        .autocorrectionDisabled()
+                        .onChange(of: email) { _, _ in clearError() }
+                }
+
+                Section("Feedback") {
+                    TextField("What should we know?", text: $feedback, axis: .vertical)
+                        .lineLimit(6...10)
+                        .onChange(of: feedback) { _, _ in clearError() }
+                }
+
+                if let errorText {
+                    Section {
+                        Text(errorText)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle("Feedback")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: onDismiss)
+                        .disabled(isSubmitting)
+                }
+
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(action: submit) {
+                        if isSubmitting {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text("Send")
+                            }
+                        } else {
+                            Text("Send")
+                        }
+                    }
+                    .disabled(isSubmitting)
+                }
             }
         }
-    }
-
-    private func dialogHeight(for geometry: GeometryProxy) -> CGFloat {
-        min(geometry.size.height * 0.9, Layout.maxHeight)
-    }
-
-    private func dismissIfPossible() {
-        guard !isSubmitting else {
-            return
-        }
-        onDismiss()
+        .interactiveDismissDisabled(isSubmitting)
     }
 
     private func clearError() {
@@ -170,7 +107,7 @@ struct FeedbackDialogView: View {
 
     private func submit() {
         if let message = feedbackValidationMessage(
-            userID: userID,
+            isUserAvailable: isUserAvailable,
             email: email,
             feedback: feedback
         ) {
@@ -182,7 +119,6 @@ struct FeedbackDialogView: View {
         Task {
             do {
                 try await onSubmitFeedback(
-                    resolvedUserID,
                     trimmedName.isEmpty ? nil : trimmedName,
                     trimmedEmail.isEmpty ? nil : trimmedEmail,
                     trimmedFeedback
@@ -207,30 +143,5 @@ struct FeedbackDialogView: View {
     private func handleSubmitFailure(_ error: Error) {
         errorText = error.localizedDescription.isEmpty ? "Unable to submit feedback." : error.localizedDescription
         isSubmitting = false
-    }
-}
-
-private struct FeedbackTextField: View {
-    let title: String
-    @Binding var text: String
-    let axis: Axis
-    let minHeight: CGFloat
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            TextField("", text: $text, axis: axis)
-                .textFieldStyle(.plain)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 12)
-                .frame(minHeight: minHeight, alignment: .topLeading)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.secondary.opacity(0.3), lineWidth: 1)
-                )
-        }
     }
 }

@@ -121,7 +121,10 @@ struct MapSceneLayerSheetState: Equatable, Sendable {
             return copy(allowLayering: true)
         }
 
-        let normalized = normalizeExclusiveLayerGroups(currentGroups: layerGroupsByID)
+        let normalized = normalizeExclusiveLayerGroups(
+            currentGroups: layerGroupsByID,
+            orderedGroupIDs: layerGroups.map(\.id)
+        )
         return copy(
             layerGroups: remapLayerGroups(using: normalized.groups),
             allowLayering: false

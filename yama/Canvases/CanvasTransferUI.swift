@@ -112,26 +112,22 @@ struct CanvasExportDialogView: View {
                 }
 
                 Section("Scope") {
-                    ForEach(availableScopes, id: \.rawValue) { scope in
-                        Button {
-                            exportScope = scope
-                        } label: {
-                            optionRow(label: scope.label, selected: exportScope == scope)
+                    Picker("Scope", selection: $exportScope) {
+                        ForEach(availableScopes, id: \.rawValue) { scope in
+                            Text(scope.label).tag(scope)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .pickerStyle(.navigationLink)
                 }
 
                 if availableFormats.count > 1 {
                     Section("Format") {
-                        ForEach(availableFormats, id: \.rawValue) { format in
-                            Button {
-                                exportFormat = format
-                            } label: {
-                                optionRow(label: format.label, selected: exportFormat == format)
+                        Picker("Format", selection: $exportFormat) {
+                            ForEach(availableFormats, id: \.rawValue) { format in
+                                Text(format.label).tag(format)
                             }
-                            .buttonStyle(.plain)
                         }
+                        .pickerStyle(.navigationLink)
                     }
                 }
 
@@ -171,15 +167,4 @@ struct CanvasExportDialogView: View {
         }
     }
 
-    @ViewBuilder
-    private func optionRow(label: String, selected: Bool) -> some View {
-        HStack {
-            Text(label)
-            Spacer(minLength: 0)
-            if selected {
-                Image(systemName: "checkmark")
-                    .foregroundStyle(Color.accentColor)
-            }
-        }
-    }
 }

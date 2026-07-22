@@ -246,6 +246,8 @@ struct LibraryScreenView: View {
                 onDismiss: controller.dismissPendingLibraryCanvasNavigation,
                 onConfirm: controller.savePendingLibraryCanvasNavigation
             )
+            .presentationDetents([.height(220)])
+            .presentationDragIndicator(.visible)
         }
         .alert("Save canvas changes?", isPresented: isShowingLibraryCanvasCloseDialog) {
             Button("Cancel", role: .cancel) {

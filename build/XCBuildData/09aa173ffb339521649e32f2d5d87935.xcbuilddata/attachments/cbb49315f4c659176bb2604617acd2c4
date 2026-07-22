@@ -1,0 +1,4 @@
+module GoogleUtilities_Logger {
+umbrella "/Users/dan/Library/Developer/Xcode/DerivedData/yama-aqgfridpytcwrefglvtsuazwbylt/SourcePackages/checkouts/GoogleUtilities/GoogleUtilities/Logger/Public"
+export *
+}

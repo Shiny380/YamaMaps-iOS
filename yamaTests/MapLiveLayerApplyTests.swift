@@ -116,22 +116,28 @@ struct MapLiveLayerApplyTests {
             "b": makeGroup(groupID: "b", visible: true, avoidOverlap: true)
         ]
 
-        let update = normalizeExclusiveLayerGroups(currentGroups: groups)
+        let update = normalizeExclusiveLayerGroups(
+            currentGroups: groups,
+            orderedGroupIDs: ["a", "b"]
+        )
 
         let visibleOverlap = update.groups.values.filter { $0.visible && $0.avoidOverlap }
         #expect(visibleOverlap.count == 1)
     }
 
-    @Test func normalizeExclusiveLayerGroupsKeepsStableAlphabeticalWinner() {
+    @Test func normalizeExclusiveLayerGroupsKeepsFirstVisibleGroupInSourceOrder() {
         let groups = [
             "second": makeGroup(groupID: "second", visible: true, avoidOverlap: true),
             "first": makeGroup(groupID: "first", visible: true, avoidOverlap: true)
         ]
 
-        let update = normalizeExclusiveLayerGroups(currentGroups: groups)
+        let update = normalizeExclusiveLayerGroups(
+            currentGroups: groups,
+            orderedGroupIDs: ["second", "first"]
+        )
 
-        #expect(update.groups["first"]?.visible == true)
-        #expect(update.groups["second"]?.visible == false)
+        #expect(update.groups["second"]?.visible == true)
+        #expect(update.groups["first"]?.visible == false)
     }
 
     /// Normalize: non-overlap groups untouched.
@@ -142,7 +148,10 @@ struct MapLiveLayerApplyTests {
             "normal": makeGroup(groupID: "normal", visible: true, avoidOverlap: false)
         ]
 
-        let update = normalizeExclusiveLayerGroups(currentGroups: groups)
+        let update = normalizeExclusiveLayerGroups(
+            currentGroups: groups,
+            orderedGroupIDs: ["overlap-a", "overlap-b", "normal"]
+        )
 
         #expect(update.groups["normal"]?.visible == true)
         let overlapVisibles = update.groups.filter { $0.value.avoidOverlap && $0.value.visible }
@@ -156,7 +165,10 @@ struct MapLiveLayerApplyTests {
             "c": makeGroup(groupID: "c", visible: false, avoidOverlap: true)
         ]
 
-        let update = normalizeExclusiveLayerGroups(currentGroups: groups)
+        let update = normalizeExclusiveLayerGroups(
+            currentGroups: groups,
+            orderedGroupIDs: ["a", "b", "c"]
+        )
 
         #expect(update.changedGroupIDs.isEmpty)
     }
@@ -167,7 +179,10 @@ struct MapLiveLayerApplyTests {
             "b": makeGroup(groupID: "b", visible: false, avoidOverlap: true)
         ]
 
-        let update = normalizeExclusiveLayerGroups(currentGroups: groups)
+        let update = normalizeExclusiveLayerGroups(
+            currentGroups: groups,
+            orderedGroupIDs: ["a", "b"]
+        )
 
         #expect(update.changedGroupIDs.isEmpty)
     }
@@ -178,7 +193,10 @@ struct MapLiveLayerApplyTests {
             "b": makeGroup(groupID: "b", visible: true, avoidOverlap: false)
         ]
 
-        let update = normalizeExclusiveLayerGroups(currentGroups: groups)
+        let update = normalizeExclusiveLayerGroups(
+            currentGroups: groups,
+            orderedGroupIDs: ["a", "b"]
+        )
 
         #expect(update.changedGroupIDs.isEmpty)
     }
@@ -237,7 +255,10 @@ struct MapLiveLayerApplyTests {
         ]
 
         // Step 1: Normalize — only one visible overlap group remains
-        let normalized = normalizeExclusiveLayerGroups(currentGroups: groups)
+        let normalized = normalizeExclusiveLayerGroups(
+            currentGroups: groups,
+            orderedGroupIDs: ["a", "b"]
+        )
         let overlapVisibles = normalized.groups.values.filter { $0.visible && $0.avoidOverlap }
         #expect(overlapVisibles.count == 1)
 

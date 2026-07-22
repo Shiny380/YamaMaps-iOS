@@ -101,7 +101,6 @@ struct MapStyleLoadCallbackTests {
         #expect(updated?.selectedStyleID == "terrain")
         #expect(updated?.requestedStyleURI == "https://example.com/terrain.json")
         #expect(updated?.loadedStyleURI == "https://example.com/terrain.json")
-        #expect(updated?.loadedStyleJSON == styleJSON)
         #expect(updated?.tileSettings == [
             "raster-source": TileSource(
                 id: "raster-source",
@@ -314,7 +313,6 @@ struct MapStyleLoadCallbackTests {
         )
 
         #expect(updated?.loadedStyleURI == defaultMapStyleURI)
-        #expect(updated?.loadedStyleJSON == styleJSON)
         #expect(updated?.tileSettings.isEmpty == true)
         #expect(updated?.layerGroups.isEmpty == true)
     }

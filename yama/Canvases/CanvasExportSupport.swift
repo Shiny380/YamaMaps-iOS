@@ -1,6 +1,6 @@
 import Foundation
 
-enum ExportScope: String, CaseIterable, Equatable, Sendable, Codable {
+enum ExportScope: String, CaseIterable, Equatable, Hashable, Sendable, Codable {
     case selectedDrawing
     case entireCanvas
 
@@ -23,7 +23,7 @@ enum ExportScope: String, CaseIterable, Equatable, Sendable, Codable {
     }
 }
 
-enum DrawingExportFormat: String, CaseIterable, Equatable, Sendable, Codable {
+enum DrawingExportFormat: String, CaseIterable, Equatable, Hashable, Sendable, Codable {
     case geoJSON
     case gpx
 

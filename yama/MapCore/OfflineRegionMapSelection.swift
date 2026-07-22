@@ -7,6 +7,7 @@ import CoreLocation
 final class OfflineRegionMapBridge {
     weak var mapView: MLNMapView?
     private weak var gestureRecognizer: OfflineRegionSelectionGestureRecognizer?
+    private var previousScrollEnabled = true
 
     func attach(mapView: MLNMapView) {
         self.mapView = mapView
@@ -20,17 +21,19 @@ final class OfflineRegionMapBridge {
             return
         }
 
-        mapView.isScrollEnabled = !isEnabled
-
         if gestureRecognizer == nil {
             let recognizer = OfflineRegionSelectionGestureRecognizer()
             recognizer.bridge = self
+            recognizer.mapGestureCommandHandler = InlineMapGestureCommandHandler()
             mapView.addGestureRecognizer(recognizer)
             gestureRecognizer = recognizer
         }
 
         gestureRecognizer?.selection = selection
         gestureRecognizer?.isEnabled = isEnabled
+        if !isEnabled {
+            setSingleFingerMapPanEnabled(true)
+        }
     }
 
     func coordinate(for point: CGPoint) -> OfflineSelectionVertex? {
@@ -57,6 +60,19 @@ final class OfflineRegionMapBridge {
         }
 
         return mapView.convert(coordinate, toPointTo: mapView)
+    }
+
+    func setSingleFingerMapPanEnabled(_ isEnabled: Bool) {
+        guard let mapView else {
+            return
+        }
+
+        if isEnabled {
+            mapView.isScrollEnabled = previousScrollEnabled
+        } else {
+            previousScrollEnabled = mapView.isScrollEnabled
+            mapView.isScrollEnabled = false
+        }
     }
 
     func estimateFirstTileZoom(for bounds: RegionBounds, padding: CGFloat = 64) -> Double {
@@ -92,6 +108,24 @@ final class OfflineRegionMapBridge {
     }
 }
 
+private protocol OfflineRegionMapGestureCommandHandling: AnyObject {
+    func handle(_ commands: [OfflineRegionMapGestureCommand])
+}
+
+private final class InlineMapGestureCommandHandler: OfflineRegionMapGestureCommandHandling {
+    func handle(_ commands: [OfflineRegionMapGestureCommand]) {
+        guard !commands.isEmpty else {
+            return
+        }
+
+        // Android overlay must replay raw events into map because overlay owns touch stream.
+        // iOS selection recognizer attaches directly to MLNMapView and allows simultaneous
+        // recognition, so MapLibre gesture recognizers already receive same touches.
+        // Keep explicit command sink so platform-specific forwarding can be added later
+        // without mixing policy into recognizer logic.
+    }
+}
+
 private final class OfflineRegionSelectionGestureRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
     weak var bridge: OfflineRegionMapBridge?
     var selection: Binding<OfflineRegionSelectionDraft> = .constant(OfflineRegionSelectionDraft())
@@ -99,6 +133,8 @@ private final class OfflineRegionSelectionGestureRecognizer: UIGestureRecognizer
     private var arbitrationState = OfflineRegionGestureArbitrationState()
     private var pendingScreenOrigin: CGPoint?
     private let touchSlop: CGFloat = 8
+    private let gesturePolicy = OfflineRegionSelectionGesturePolicy()
+    var mapGestureCommandHandler: (any OfflineRegionMapGestureCommandHandling)?
 
     override init(target: Any?, action: Selector?) {
         super.init(target: target, action: action)
@@ -108,6 +144,7 @@ private final class OfflineRegionSelectionGestureRecognizer: UIGestureRecognizer
 
     override func reset() {
         super.reset()
+        bridge?.setSingleFingerMapPanEnabled(true)
         arbitrationState = OfflineRegionGestureArbitrationState()
         pendingScreenOrigin = nil
     }
@@ -121,12 +158,25 @@ private final class OfflineRegionSelectionGestureRecognizer: UIGestureRecognizer
             return
         }
 
-        let touchCount = event.allTouches?.count ?? touches.count
-        if touchCount >= 2 {
-            applySelectionCommand(.clear)
-            state = .cancelled
+        guard gesturePolicy.shouldBeginSelectionGesture(selectionIsEmpty: selection.wrappedValue.isEmpty) else {
+            bridge.setSingleFingerMapPanEnabled(true)
+            state = .failed
             return
         }
+
+        if touchCount(for: event, fallback: touches.count) >= 2 {
+            handleGestureResult(
+                reduceOfflineRegionGestureEvent(
+                    .secondFingerBegan,
+                    state: &arbitrationState,
+                    selectionIsEmpty: selection.wrappedValue.isEmpty
+                ),
+                stateOnChange: .changed
+            )
+            return
+        }
+
+        bridge.setSingleFingerMapPanEnabled(false)
 
         let point = touch.location(in: view)
         pendingScreenOrigin = point
@@ -135,12 +185,14 @@ private final class OfflineRegionSelectionGestureRecognizer: UIGestureRecognizer
             return
         }
 
-        _ = reduceOfflineRegionGestureEvent(
-            .touchBegan(vertex),
-            state: &arbitrationState,
-            selectionIsEmpty: selection.wrappedValue.isEmpty
+        handleGestureResult(
+            reduceOfflineRegionGestureEvent(
+                .touchBegan(vertex),
+                state: &arbitrationState,
+                selectionIsEmpty: selection.wrappedValue.isEmpty
+            ),
+            stateOnChange: .began
         )
-        state = .began
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -151,15 +203,15 @@ private final class OfflineRegionSelectionGestureRecognizer: UIGestureRecognizer
             return
         }
 
-        let touchCount = event.allTouches?.count ?? touches.count
-        if touchCount >= 2 {
-            let result = reduceOfflineRegionGestureEvent(
-                .secondFingerBegan,
-                state: &arbitrationState,
-                selectionIsEmpty: selection.wrappedValue.isEmpty
+        if touchCount(for: event, fallback: touches.count) >= 2 {
+            handleGestureResult(
+                reduceOfflineRegionGestureEvent(
+                    .secondFingerBegan,
+                    state: &arbitrationState,
+                    selectionIsEmpty: selection.wrappedValue.isEmpty
+                ),
+                stateOnChange: .changed
             )
-            applySelectionCommand(result.selectionCommand)
-            state = .cancelled
             return
         }
 
@@ -170,37 +222,91 @@ private final class OfflineRegionSelectionGestureRecognizer: UIGestureRecognizer
         }
 
         let hasExceededSlop = hypot(point.x - pendingScreenOrigin.x, point.y - pendingScreenOrigin.y) > touchSlop
-        let result = reduceOfflineRegionGestureEvent(
-            .touchMoved(vertex, hasExceededSlop: hasExceededSlop),
-            state: &arbitrationState,
-            selectionIsEmpty: selection.wrappedValue.isEmpty
+        handleGestureResult(
+            reduceOfflineRegionGestureEvent(
+                .touchMoved(vertex, hasExceededSlop: hasExceededSlop),
+                state: &arbitrationState,
+                selectionIsEmpty: selection.wrappedValue.isEmpty
+            ),
+            stateOnChange: .changed
         )
-        applySelectionCommand(result.selectionCommand)
-        state = .changed
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        let result = reduceOfflineRegionGestureEvent(
-            .touchEnded,
-            state: &arbitrationState,
-            selectionIsEmpty: selection.wrappedValue.isEmpty
+        let resolution = gesturePolicy.resolveTouchEnd(
+            isDelegatingToMap: arbitrationState.isDelegatingToMap,
+            remainingTouchCount: remainingTouchCount(after: event)
         )
-        applySelectionCommand(result.selectionCommand)
-        state = .ended
+        handleGestureResult(
+            reduceOfflineRegionGestureEvent(
+                resolution.gestureEvent,
+                state: &arbitrationState,
+                selectionIsEmpty: selection.wrappedValue.isEmpty
+            ),
+            stateOnChange: recognizerState(for: resolution.recognizerTransition)
+        )
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-        let result = reduceOfflineRegionGestureEvent(
-            .cancelled,
-            state: &arbitrationState,
-            selectionIsEmpty: selection.wrappedValue.isEmpty
+        handleGestureResult(
+            reduceOfflineRegionGestureEvent(
+                .cancelled,
+                state: &arbitrationState,
+                selectionIsEmpty: selection.wrappedValue.isEmpty
+            ),
+            stateOnChange: .cancelled
         )
-        applySelectionCommand(result.selectionCommand)
-        state = .cancelled
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
         true
+    }
+
+    private func handleGestureResult(
+        _ result: OfflineRegionGestureArbitrationResult,
+        stateOnChange: UIGestureRecognizer.State
+    ) {
+        applySelectionCommand(result.selectionCommand)
+        if result.mapCommands.isEmpty {
+            if arbitrationState.isDelegatingToMap {
+                bridge?.setSingleFingerMapPanEnabled(true)
+            }
+        } else if result.mapCommands.contains(where: { command in
+            switch command {
+            case .syntheticDown, .forwardCurrentEvent, .cancel:
+                return true
+            }
+        }) {
+            bridge?.setSingleFingerMapPanEnabled(true)
+        }
+        mapGestureCommandHandler?.handle(result.mapCommands)
+        state = stateOnChange
+    }
+
+    private func touchCount(for event: UIEvent?, fallback: Int) -> Int {
+        event?.allTouches?.count ?? fallback
+    }
+
+    private func remainingTouchCount(after event: UIEvent?) -> Int {
+        event?.allTouches?.reduce(into: 0) { count, touch in
+            switch touch.phase {
+            case .ended, .cancelled:
+                break
+            default:
+                count += 1
+            }
+        } ?? 0
+    }
+
+    private func recognizerState(
+        for transition: OfflineRegionGestureRecognizerTransition
+    ) -> UIGestureRecognizer.State {
+        switch transition {
+        case .changed:
+            return .changed
+        case .ended:
+            return .ended
+        }
     }
 
     private func applySelectionCommand(_ command: OfflineRegionSelectionCommand?) {

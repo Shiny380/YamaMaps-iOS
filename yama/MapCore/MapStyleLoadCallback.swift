@@ -27,7 +27,7 @@ func applyStyleLoadedCallback(
         return nil
     }
 
-    let parsedRuntime: (tileSources: [String: TileSource], layerGroups: [String: LayerGroup])?
+    let parsedRuntime: (tileSources: [String: TileSource], layerGroups: [String: LayerGroup], layerGroupOrder: [String])?
     if loadedStyleURI == defaultMapStyleURI {
         parsedRuntime = nil
     } else {
@@ -41,10 +41,10 @@ func applyStyleLoadedCallback(
 
     return currentBucket.withLoadedStyle(
         styleURI: loadedStyleURI,
-        styleJSON: loadedStyleJSON,
         styleID: resolvedStyleID,
         parsedTileSettings: parsedRuntime?.tileSources ?? [:],
-        parsedLayerGroups: overriddenLayerGroups
+        parsedLayerGroups: overriddenLayerGroups,
+        parsedLayerGroupOrder: parsedRuntime?.layerGroupOrder ?? []
     )
 }
 

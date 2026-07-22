@@ -119,9 +119,37 @@ struct OfflineRegionsShellControllerTests {
         )
 
         await controller.refreshOfflineRegions()
-        await controller.renameOfflineRegionFromRegions(original, requestedName: " New Name ")
+        let didRename = await controller.renameOfflineRegionFromRegions(original, requestedName: " New Name ")
 
+        #expect(didRename)
         #expect(controller.offlineRegions == [renamed])
+    }
+
+    @Test func renameOfflineRegionFromRegionsReturnsFalseOnFailure() async {
+        let original = OfflineRegionListItem(
+            id: "pack-1",
+            userLabel: "Old Name",
+            bounds: RegionBounds(north: 2, east: 3, south: 1, west: 0)
+        )
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: OfflineRegionsShellStubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] },
+            currentOfflineRegions: { [original] },
+            renameOfflineRegion: { _, _ in
+                throw OfflineRegionsShellTestError.renameFailed
+            }
+        )
+
+        await controller.refreshOfflineRegions()
+        let didRename = await controller.renameOfflineRegionFromRegions(original, requestedName: " New Name ")
+
+        #expect(!didRename)
+        #expect(controller.offlineRegions == [original])
+        #expect(controller.errorMessage == "Failed to rename offline region")
     }
 
     @Test func deletingSelectedOfflineRegionClearsSelection() async throws {
@@ -164,6 +192,10 @@ struct OfflineRegionsShellControllerTests {
             await Task.yield()
         }
     }
+}
+
+private enum OfflineRegionsShellTestError: Error {
+    case renameFailed
 }
 
 private final class OfflineRegionsShellStubMapSessionStore: MapSessionStoring {

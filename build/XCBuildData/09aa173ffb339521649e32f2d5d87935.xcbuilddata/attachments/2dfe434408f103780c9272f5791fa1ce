@@ -1,0 +1,4 @@
+module GTMSessionFetcherCore {
+umbrella "/Users/dan/Library/Developer/Xcode/DerivedData/yama-aqgfridpytcwrefglvtsuazwbylt/SourcePackages/checkouts/gtm-session-fetcher/Sources/Core/Public"
+export *
+}

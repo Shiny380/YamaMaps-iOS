@@ -39,6 +39,7 @@ struct RegionsScreenView: View {
             }
         }
         .navigationTitle("Regions")
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: isShowingRegionInfo) {
             if let selectedRegionInfo {
                 RegionInfoSheet(region: selectedRegionInfo)
@@ -72,80 +73,211 @@ private struct RegionsOnlineContentView: View {
     }
 
     var body: some View {
-        List {
-            if canNavigateBack, let currentRegion = controller.currentRegion {
-                Section {
-                    Button {
-                        controller.navigateBackFromCurrentRegion()
-                    } label: {
-                        Label(currentRegion.name, systemImage: "chevron.left")
-                            .font(.headline)
-                    }
-                }
-            }
-
-            if controller.hasServerConnectionIssue {
-                Section {
-                    Text("Server connection issue detected.")
-                        .foregroundStyle(.orange)
-                }
-            }
-
-            if let errorMessage = controller.errorMessage,
-               controller.rootNavRegion == nil {
-                Section {
-                    Text(errorMessage)
-                        .foregroundStyle(.red)
-                }
-            }
-
+        Group {
             if controller.isLoadingInitial, controller.rootNavRegion == nil {
-                Section {
-                    HStack {
-                        Spacer()
-                        ProgressView("Loading regions…")
-                        Spacer()
-                    }
-                }
+                RegionsLoadingView()
             } else if controller.rootNavRegion == nil {
-                Section {
-                    Text("Error loading map configuration.")
-                    Text("Pull down to refresh")
-                        .foregroundStyle(.secondary)
-                }
-            } else if let currentRegion = controller.currentRegion {
-                Section(currentRegion.name) {
-                    ForEach(currentRegion.subRegions, id: \.name) { region in
-                        RegionRow(
-                            region: region,
-                            onTap: { controller.handleRegionsOnlineRegionTap(region) },
-                            onInfoTap: { onRegionInfoSelected(region) }
-                        )
+                RegionsErrorView(hasServerConnectionIssue: controller.hasServerConnectionIssue)
+                    .refreshable {
+                        await controller.reloadServerData()
                     }
-                }
             } else {
-                ForEach(controller.regionProviders, id: \.id) { provider in
-                    Section(provider.name) {
-                        ForEach(provider.navRegions, id: \.name) { region in
-                            RegionRow(
-                                region: region,
-                                onTap: {
-                                    controller.handleRegionsRootProviderRegionTap(
-                                        providerID: provider.id,
-                                        region: region
-                                    )
-                                },
-                                onInfoTap: { onRegionInfoSelected(region) }
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        if let currentRegion = controller.currentRegion {
+                            RegionNavigationHeader(
+                                title: currentRegion.name,
+                                canNavigateBack: canNavigateBack,
+                                onBackClick: controller.navigateBackFromCurrentRegion
                             )
                         }
+
+                        if controller.hasServerConnectionIssue {
+                            RegionsConnectionIssueView()
+                        }
+
+                        if let currentRegion = controller.currentRegion {
+                            ForEach(currentRegion.subRegions, id: \.name) { region in
+                                RegionCard(
+                                    region: region,
+                                    onTap: { controller.handleRegionsOnlineRegionTap(region) },
+                                    onInfoTap: { onRegionInfoSelected(region) }
+                                )
+                            }
+                        } else {
+                            ForEach(controller.regionProviders, id: \.id) { provider in
+                                ProviderRegionSection(
+                                    provider: provider,
+                                    onRegionTap: { region in
+                                        controller.handleRegionsRootProviderRegionTap(
+                                            providerID: provider.id,
+                                            region: region
+                                        )
+                                    },
+                                    onRegionInfoTap: onRegionInfoSelected
+                                )
+                            }
+                        }
                     }
+                    .padding(16)
+                }
+                .background(Color(uiColor: .systemBackground))
+                .refreshable {
+                    await controller.reloadServerData()
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .refreshable {
-            await controller.reloadServerData()
+    }
+}
+
+private struct RegionsLoadingView: View {
+    var body: some View {
+        VStack {
+            Spacer()
+            ProgressView()
+            Spacer()
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemBackground))
+    }
+}
+
+private struct RegionsErrorView: View {
+    let hasServerConnectionIssue: Bool
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                if hasServerConnectionIssue {
+                    RegionsConnectionIssueView()
+                        .padding(.bottom, 8)
+                }
+                Spacer(minLength: 120)
+                Text("Error loading map configuration.")
+                Text("Pull down to refresh")
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 120)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .background(Color(uiColor: .systemBackground))
+    }
+}
+
+private struct RegionsConnectionIssueView: View {
+    var body: some View {
+        Text("Server connection issue detected.")
+            .font(.subheadline)
+            .foregroundStyle(.orange)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Color.orange.opacity(0.12))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+private struct RegionNavigationHeader: View {
+    let title: String
+    let canNavigateBack: Bool
+    let onBackClick: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if canNavigateBack {
+                Button(action: onBackClick) {
+                    Image(systemName: "chevron.left")
+                        .font(.headline)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back")
+            }
+
+            Text(title)
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.primary)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.bottom, 4)
+    }
+}
+
+private struct ProviderRegionSection: View {
+    let provider: MapRegionProvider
+    let onRegionTap: (NavRegion) -> Void
+    let onRegionInfoTap: (NavRegion) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(provider.name)
+                .font(.headline)
+                .foregroundStyle(.primary)
+            Divider()
+            ForEach(provider.navRegions, id: \.name) { region in
+                RegionCard(
+                    region: region,
+                    onTap: { onRegionTap(region) },
+                    onInfoTap: { onRegionInfoTap(region) }
+                )
+            }
+        }
+        .padding(.vertical, 12)
+    }
+}
+
+private struct RegionCard: View {
+    let region: NavRegion
+    let onTap: () -> Void
+    let onInfoTap: () -> Void
+
+    private var isEnabled: Bool {
+        region.available
+    }
+
+    private var showsInfoButton: Bool {
+        region.subRegions.isEmpty && region.available
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: onTap) {
+                Text(region.name)
+                    .font(.headline)
+                    .foregroundStyle(isEnabled ? .primary : .secondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 20)
+                    .padding(.vertical, 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!isEnabled)
+
+            if showsInfoButton {
+                Button(action: onInfoTap) {
+                    Image(systemName: "info.circle")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Region info")
+            }
+        }
+        .padding(.trailing, showsInfoButton ? 4 : 0)
+        .frame(maxWidth: .infinity)
+        .background(Color(uiColor: .secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color(uiColor: .separator).opacity(0.18), lineWidth: 1)
+        }
+        .opacity(isEnabled ? 1 : 0.6)
     }
 }
 
@@ -172,44 +304,6 @@ private struct RegionsOfflineContentView: View {
         .task {
             await controller.refreshOfflineRegions()
         }
-    }
-}
-
-private struct RegionRow: View {
-    let region: NavRegion
-    let onTap: () -> Void
-    let onInfoTap: () -> Void
-
-    private var rowIcon: String {
-        region.subRegions.isEmpty ? "map" : "chevron.right"
-    }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Button(action: onTap) {
-                HStack(spacing: 12) {
-                    Text(region.name)
-                        .foregroundStyle(region.available ? .primary : .secondary)
-                    Spacer()
-                    Image(systemName: rowIcon)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!region.available)
-
-            if region.subRegions.isEmpty && region.available {
-                Button(action: onInfoTap) {
-                    Image(systemName: "info.circle")
-                }
-                .buttonStyle(.borderless)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .opacity(region.available ? 1 : 0.6)
     }
 }
 

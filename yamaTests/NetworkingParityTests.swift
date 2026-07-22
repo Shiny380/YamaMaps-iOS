@@ -36,6 +36,20 @@ struct NetworkingParityTests {
         #expect(try environment.currentServerEnvironment().onlineURL().absoluteString == "https://example.com/v1")
     }
 
+    @Test func runtimeServerEnvironmentDefaultsToDedicatedDebugBuildFlag() {
+        let debugEnvironment = RuntimeServerEnvironment(
+            configProvider: StubServerBaseURLProvider(serverURL: "https://example.com"),
+            debugBuildFlagProvider: StubDebugBuildFlagProvider(isDebugBuild: true)
+        )
+        let releaseEnvironment = RuntimeServerEnvironment(
+            configProvider: StubServerBaseURLProvider(serverURL: "https://example.com"),
+            debugBuildFlagProvider: StubDebugBuildFlagProvider(isDebugBuild: false)
+        )
+
+        #expect(debugEnvironment.isRuntimeOverrideEnabled)
+        #expect(releaseEnvironment.isRuntimeOverrideEnabled == false)
+    }
+
     @Test func runtimeServerEnvironmentUsesNormalizedOverrideUntilReset() throws {
         let environment = RuntimeServerEnvironment(
             configProvider: StubServerBaseURLProvider(serverURL: "https://example.com"),
@@ -72,7 +86,6 @@ struct NetworkingParityTests {
         #expect(try endpoints.availableRegionsURL().absoluteString == "https://example.com/v1/available_regions")
         #expect(try endpoints.baseStylesURL(id: "ignored").absoluteString == "https://example.com/v1/tiles/styles.json")
         #expect(try endpoints.styleURL(id: "satellite").absoluteString == "https://example.com/v1/tiles/styles/satellite/style.json")
-        #expect(try endpoints.feedbackSubmitURL().absoluteString == "https://example.com/v1/be/feedback/submit")
     }
 
     @Test func endpointBuilderBuildsFilteredStyleURLWithRepeatedOrderedSourceParams() throws {

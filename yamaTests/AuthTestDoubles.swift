@@ -5,6 +5,10 @@ struct StubServerBaseURLProvider: ServerBaseURLProviding {
     let serverURL: String?
 }
 
+struct StubDebugBuildFlagProvider: DebugBuildFlagProviding {
+    let isDebugBuild: Bool
+}
+
 struct StubSupabaseConfigProvider: SupabaseConfigProviding {
     let supabasePublishableKey: String?
 }

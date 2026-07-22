@@ -1,0 +1,761 @@
+{
+  "" : {
+    "const-values" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/yama-primary.swiftconstvalues",
+    "dependencies" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/yama-primary.d",
+    "diagnostics" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/yama-primary.dia",
+    "emit-module-dependencies" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/yama-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/yama-primary-emit-module.dia",
+    "pch" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/yama-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/yama-primary.swiftdeps"
+  },
+  "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/DerivedSources/GeneratedAssetSymbols.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/GeneratedAssetSymbols.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/GeneratedAssetSymbols.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/GeneratedAssetSymbols.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/AppTheme.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AppTheme.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AppTheme.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AppTheme.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/AppAuthGateView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AppAuthGateView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AppAuthGateView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AppAuthGateView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/AuthSessionController.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AuthSessionController.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AuthSessionController.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AuthSessionController.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/AuthState.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AuthState.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AuthState.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AuthState.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/CachedUserStore.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CachedUserStore.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CachedUserStore.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CachedUserStore.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/GoogleCredentialStateCleaning.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/GoogleCredentialStateCleaning.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/GoogleCredentialStateCleaning.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/GoogleCredentialStateCleaning.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/GoogleSignInService.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/GoogleSignInService.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/GoogleSignInService.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/GoogleSignInService.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/KeychainStore.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/KeychainStore.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/KeychainStore.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/KeychainStore.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/LoginFlowController.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LoginFlowController.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LoginFlowController.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LoginFlowController.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/LoginView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LoginView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LoginView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LoginView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/OtpChallenge.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OtpChallenge.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OtpChallenge.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OtpChallenge.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/SupabaseAuthRepository.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SupabaseAuthRepository.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SupabaseAuthRepository.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SupabaseAuthRepository.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/SupabaseClientProvider.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SupabaseClientProvider.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SupabaseClientProvider.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SupabaseClientProvider.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/SupabaseSessionStore.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SupabaseSessionStore.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SupabaseSessionStore.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SupabaseSessionStore.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/UnauthorizedNotifier.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/UnauthorizedNotifier.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/UnauthorizedNotifier.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/UnauthorizedNotifier.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Auth/User.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/User.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/User.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/User.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/CanvasCloseSupport.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasCloseSupport.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasCloseSupport.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasCloseSupport.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/CanvasDocumentIO.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasDocumentIO.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasDocumentIO.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasDocumentIO.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/CanvasExportFlow.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasExportFlow.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasExportFlow.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasExportFlow.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/CanvasExportSupport.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasExportSupport.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasExportSupport.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasExportSupport.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/CanvasImportFlow.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasImportFlow.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasImportFlow.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasImportFlow.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/CanvasPersistence.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasPersistence.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasPersistence.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasPersistence.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/CanvasSavePolicy.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasSavePolicy.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasSavePolicy.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasSavePolicy.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/CanvasSessionActions.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasSessionActions.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasSessionActions.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasSessionActions.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/CanvasTransferUI.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasTransferUI.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasTransferUI.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/CanvasTransferUI.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingCanvasSessionState.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingCanvasSessionState.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingCanvasSessionState.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingCanvasSessionState.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingCanvasState.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingCanvasState.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingCanvasState.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingCanvasState.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingGPXExport.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingGPXExport.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingGPXExport.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingGPXExport.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingGeoJSON.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingGeoJSON.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingGeoJSON.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingGeoJSON.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingGeometry.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingGeometry.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingGeometry.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingGeometry.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingHitTesting.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingHitTesting.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingHitTesting.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingHitTesting.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingLineTracking.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingLineTracking.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingLineTracking.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingLineTracking.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingMapOverlay.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingMapOverlay.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingMapOverlay.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingMapOverlay.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingModels.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingModels.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingModels.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingModels.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingPathSnap.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingPathSnap.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingPathSnap.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingPathSnap.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingSelectedStats.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingSelectedStats.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingSelectedStats.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingSelectedStats.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingShapeEditingSupport.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingShapeEditingSupport.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingShapeEditingSupport.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingShapeEditingSupport.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingStatsSheetState.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingStatsSheetState.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingStatsSheetState.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingStatsSheetState.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingUI.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingUI.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingUI.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingUI.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/DrawingVisibleHandles.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingVisibleHandles.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingVisibleHandles.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/DrawingVisibleHandles.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/MapScreenCanvasCoordinator.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapScreenCanvasCoordinator.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapScreenCanvasCoordinator.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapScreenCanvasCoordinator.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/MapScreenCanvasEffects.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapScreenCanvasEffects.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapScreenCanvasEffects.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapScreenCanvasEffects.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Canvases/MapScreenCanvasPresentations.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapScreenCanvasPresentations.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapScreenCanvasPresentations.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapScreenCanvasPresentations.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/ContentView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ContentView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ContentView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ContentView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/AppShellState.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AppShellState.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AppShellState.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AppShellState.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/AppShellView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AppShellView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AppShellView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AppShellView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/AvailableRegionsTree.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AvailableRegionsTree.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AvailableRegionsTree.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AvailableRegionsTree.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/ExternalFileRouting.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ExternalFileRouting.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ExternalFileRouting.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ExternalFileRouting.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/LibraryCanvasSupport.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryCanvasSupport.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryCanvasSupport.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryCanvasSupport.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/LibraryDataLoader.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryDataLoader.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryDataLoader.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryDataLoader.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/LibraryImportDocumentPicker.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryImportDocumentPicker.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryImportDocumentPicker.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryImportDocumentPicker.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/LibraryScreenContentView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryScreenContentView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryScreenContentView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryScreenContentView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/LibraryScreenPresentations.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryScreenPresentations.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryScreenPresentations.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryScreenPresentations.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/LibraryScreenView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryScreenView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryScreenView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/LibraryScreenView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MainMenuTabPresentation.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MainMenuTabPresentation.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MainMenuTabPresentation.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MainMenuTabPresentation.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapBearingBoxContentProvider.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapBearingBoxContentProvider.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapBearingBoxContentProvider.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapBearingBoxContentProvider.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapFollowModeCyclePolicy.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapFollowModeCyclePolicy.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapFollowModeCyclePolicy.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapFollowModeCyclePolicy.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapLayerOverrides.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLayerOverrides.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLayerOverrides.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLayerOverrides.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapLibreNativeOfflinePackManager.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLibreNativeOfflinePackManager.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLibreNativeOfflinePackManager.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLibreNativeOfflinePackManager.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapLiveLayerApply.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLiveLayerApply.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLiveLayerApply.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLiveLayerApply.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapLocationAuthorizationController.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLocationAuthorizationController.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLocationAuthorizationController.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLocationAuthorizationController.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapLocationButtonPolicy.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLocationButtonPolicy.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLocationButtonPolicy.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLocationButtonPolicy.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapLocationInteractionPolicy.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLocationInteractionPolicy.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLocationInteractionPolicy.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLocationInteractionPolicy.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapOpenKey.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapOpenKey.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapOpenKey.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapOpenKey.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapPassiveLocationFeedService.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapPassiveLocationFeedService.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapPassiveLocationFeedService.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapPassiveLocationFeedService.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneCameraListenerBridge.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneCameraListenerBridge.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneCameraListenerBridge.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneCameraListenerBridge.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneCameraRestorePolicy.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneCameraRestorePolicy.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneCameraRestorePolicy.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneCameraRestorePolicy.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneChromeControls.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneChromeControls.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneChromeControls.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneChromeControls.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneChromePlacement.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneChromePlacement.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneChromePlacement.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneChromePlacement.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneContainerState.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneContainerState.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneContainerState.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneContainerState.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneContainerView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneContainerView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneContainerView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneContainerView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneLayerSheetState.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneLayerSheetState.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneLayerSheetState.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneLayerSheetState.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneLayerSheetView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneLayerSheetView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneLayerSheetView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneLayerSheetView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneLegendOverlayView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneLegendOverlayView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneLegendOverlayView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneLegendOverlayView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneOfflineOpenEffect.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneOfflineOpenEffect.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneOfflineOpenEffect.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneOfflineOpenEffect.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneOnlineOpenEffect.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneOnlineOpenEffect.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneOnlineOpenEffect.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneOnlineOpenEffect.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneOpenRequests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneOpenRequests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneOpenRequests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneOpenRequests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneOverlayStack.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneOverlayStack.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneOverlayStack.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneOverlayStack.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneRenderSurface.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneRenderSurface.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneRenderSurface.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneRenderSurface.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneRouteDisplay.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneRouteDisplay.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneRouteDisplay.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneRouteDisplay.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneRuntimeChildren.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneRuntimeChildren.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneRuntimeChildren.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneRuntimeChildren.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneRuntimeState.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneRuntimeState.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneRuntimeState.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneRuntimeState.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneUIState.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneUIState.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneUIState.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneUIState.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSceneVisibleSourcePolicy.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneVisibleSourcePolicy.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneVisibleSourcePolicy.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSceneVisibleSourcePolicy.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapScreenView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapScreenView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapScreenView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapScreenView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapSessionStore.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSessionStore.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSessionStore.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapSessionStore.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapShellController.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapShellController.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapShellController.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapShellController.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapStyleLayerGroupsParser.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStyleLayerGroupsParser.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStyleLayerGroupsParser.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStyleLayerGroupsParser.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapStyleLoadCallback.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStyleLoadCallback.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStyleLoadCallback.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStyleLoadCallback.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapStylePolicy.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStylePolicy.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStylePolicy.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStylePolicy.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapStyleRuntimeParser.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStyleRuntimeParser.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStyleRuntimeParser.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStyleRuntimeParser.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/MapTrackingResetPolicy.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapTrackingResetPolicy.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapTrackingResetPolicy.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapTrackingResetPolicy.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/OfflineRegionGestureArbitration.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionGestureArbitration.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionGestureArbitration.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionGestureArbitration.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/OfflineRegionListItem.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionListItem.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionListItem.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionListItem.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/OfflineRegionMapSelection.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionMapSelection.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionMapSelection.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionMapSelection.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/OfflineRegionPersistence.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionPersistence.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionPersistence.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionPersistence.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/OfflineRegionSaveDialog.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionSaveDialog.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionSaveDialog.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionSaveDialog.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/OfflineRegionSelection.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionSelection.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionSelection.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionSelection.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/OfflineRegionsListView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionsListView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionsListView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionsListView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/OfflineRegionsRepository.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionsRepository.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionsRepository.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineRegionsRepository.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/OfflineTileCountEstimator.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineTileCountEstimator.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineTileCountEstimator.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OfflineTileCountEstimator.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/OnlineRegionsBrowser.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OnlineRegionsBrowser.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OnlineRegionsBrowser.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/OnlineRegionsBrowser.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/PlaceholderFeatureScreen.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/PlaceholderFeatureScreen.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/PlaceholderFeatureScreen.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/PlaceholderFeatureScreen.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/RegionsScreenView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RegionsScreenView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RegionsScreenView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RegionsScreenView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/SavedMapCamera.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SavedMapCamera.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SavedMapCamera.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SavedMapCamera.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/SelectedMapTarget.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SelectedMapTarget.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SelectedMapTarget.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SelectedMapTarget.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/MapCore/SharedImportSupport.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SharedImportSupport.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SharedImportSupport.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SharedImportSupport.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Networking/AvailableRegionsRepository.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AvailableRegionsRepository.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AvailableRegionsRepository.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AvailableRegionsRepository.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Networking/AvailableRegionsStore.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AvailableRegionsStore.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AvailableRegionsStore.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/AvailableRegionsStore.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Networking/BaseMapStylesRepository.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/BaseMapStylesRepository.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/BaseMapStylesRepository.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/BaseMapStylesRepository.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Networking/BaseMapStylesStore.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/BaseMapStylesStore.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/BaseMapStylesStore.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/BaseMapStylesStore.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Networking/FeedbackAPI.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/FeedbackAPI.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/FeedbackAPI.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/FeedbackAPI.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Networking/MapLibreResourceNetworking.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLibreResourceNetworking.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLibreResourceNetworking.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapLibreResourceNetworking.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Networking/MapStyle.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStyle.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStyle.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapStyle.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Networking/NetworkCacheSupport.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/NetworkCacheSupport.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/NetworkCacheSupport.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/NetworkCacheSupport.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Networking/ServerConnectionMonitor.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ServerConnectionMonitor.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ServerConnectionMonitor.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ServerConnectionMonitor.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Networking/ServerEndpointBuilder.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ServerEndpointBuilder.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ServerEndpointBuilder.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ServerEndpointBuilder.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Networking/ServerEnvironment.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ServerEnvironment.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ServerEnvironment.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/ServerEnvironment.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Networking/SharedAuthenticatedHTTPClient.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SharedAuthenticatedHTTPClient.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SharedAuthenticatedHTTPClient.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SharedAuthenticatedHTTPClient.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingBackgroundShell.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingBackgroundShell.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingBackgroundShell.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingBackgroundShell.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingCaptureController.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingCaptureController.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingCaptureController.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingCaptureController.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingCapturePolicy.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingCapturePolicy.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingCapturePolicy.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingCapturePolicy.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingEntryService.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingEntryService.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingEntryService.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingEntryService.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingExportFlow.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingExportFlow.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingExportFlow.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingExportFlow.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingFlowSupport.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingFlowSupport.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingFlowSupport.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingFlowSupport.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingGPXRepository.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingGPXRepository.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingGPXRepository.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingGPXRepository.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingImportFlow.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingImportFlow.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingImportFlow.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingImportFlow.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingInfoEditorState.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingInfoEditorState.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingInfoEditorState.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingInfoEditorState.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingLocationProvider.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingLocationProvider.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingLocationProvider.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingLocationProvider.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingMapSupport.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingMapSupport.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingMapSupport.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingMapSupport.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingModels.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingModels.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingModels.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingModels.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingNotificationCoordinator.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingNotificationCoordinator.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingNotificationCoordinator.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingNotificationCoordinator.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingPermissionPipeline.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingPermissionPipeline.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingPermissionPipeline.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingPermissionPipeline.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingRegionResolver.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingRegionResolver.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingRegionResolver.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingRegionResolver.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingRouteDerivedData.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingRouteDerivedData.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingRouteDerivedData.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingRouteDerivedData.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingRuntime.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingRuntime.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingRuntime.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingRuntime.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingRuntimeLifecycleHost.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingRuntimeLifecycleHost.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingRuntimeLifecycleHost.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingRuntimeLifecycleHost.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingSavedRouteDisplayPolicy.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingSavedRouteDisplayPolicy.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingSavedRouteDisplayPolicy.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingSavedRouteDisplayPolicy.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingSessionSnapshotStore.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingSessionSnapshotStore.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingSessionSnapshotStore.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingSessionSnapshotStore.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingSessionStore.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingSessionStore.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingSessionStore.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingSessionStore.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Recording/RecordingUI.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingUI.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingUI.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/RecordingUI.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Settings/FeedbackDialogView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/FeedbackDialogView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/FeedbackDialogView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/FeedbackDialogView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Settings/IntroSeenStore.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/IntroSeenStore.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/IntroSeenStore.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/IntroSeenStore.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Settings/IntroductionDialogView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/IntroductionDialogView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/IntroductionDialogView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/IntroductionDialogView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Settings/MapUIPreferencesStore.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapUIPreferencesStore.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapUIPreferencesStore.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/MapUIPreferencesStore.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Settings/SettingsScreenState.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SettingsScreenState.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SettingsScreenState.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SettingsScreenState.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Settings/SettingsScreenView.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SettingsScreenView.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SettingsScreenView.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SettingsScreenView.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/Settings/SettingsSupport.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SettingsSupport.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SettingsSupport.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/SettingsSupport.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yama/yamaApp.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/yamaApp.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/yamaApp.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yama.build/Objects-normal/arm64/yamaApp.o"
+  }
+}

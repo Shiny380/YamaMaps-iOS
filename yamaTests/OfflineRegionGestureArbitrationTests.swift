@@ -4,6 +4,34 @@ import Testing
 
 @MainActor
 struct OfflineRegionGestureArbitrationTests {
+    @Test func selectionGestureDoesNotStartWhenRectangleAlreadyExists() {
+        let policy = OfflineRegionSelectionGesturePolicy()
+
+        #expect(policy.shouldBeginSelectionGesture(selectionIsEmpty: true))
+        #expect(!policy.shouldBeginSelectionGesture(selectionIsEmpty: false))
+    }
+
+    @Test func multiTouchPointerEndResolvesToChangedStateUntilFinalLift() {
+        let policy = OfflineRegionSelectionGesturePolicy()
+        let multiTouchResolution = policy.resolveTouchEnd(
+            isDelegatingToMap: true,
+            remainingTouchCount: 1
+        )
+        let finalLiftResolution = policy.resolveTouchEnd(
+            isDelegatingToMap: false,
+            remainingTouchCount: 0
+        )
+
+        #expect(multiTouchResolution == OfflineRegionGestureTouchEndResolution(
+            gestureEvent: .multiTouchPointerEnded,
+            recognizerTransition: .changed
+        ))
+        #expect(finalLiftResolution == OfflineRegionGestureTouchEndResolution(
+            gestureEvent: .touchEnded,
+            recognizerTransition: .ended
+        ))
+    }
+
     @Test func singleFingerDragCreatesRectangleAfterTouchSlop() {
         var state = OfflineRegionGestureArbitrationState()
 

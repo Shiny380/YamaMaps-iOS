@@ -1,0 +1,4 @@
+module AppAuth {
+umbrella "/Users/dan/Library/Developer/Xcode/DerivedData/yama-aqgfridpytcwrefglvtsuazwbylt/SourcePackages/checkouts/AppAuth-iOS/Sources/AppAuth"
+export *
+}

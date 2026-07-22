@@ -1,0 +1,621 @@
+{
+  "" : {
+    "const-values" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/yamaTests-primary.swiftconstvalues",
+    "dependencies" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/yamaTests-primary.d",
+    "diagnostics" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/yamaTests-primary.dia",
+    "emit-module-dependencies" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/yamaTests-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/yamaTests-primary-emit-module.dia",
+    "pch" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/yamaTests-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/yamaTests-primary.swiftdeps"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/AppThemeTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AppThemeTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AppThemeTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AppThemeTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/AuthModelTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthModelTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthModelTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthModelTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/AuthParityTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthParityTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthParityTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthParityTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/AuthSessionControllerTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthSessionControllerTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthSessionControllerTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthSessionControllerTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/AuthStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/AuthStorageTestDoubles.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthStorageTestDoubles.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthStorageTestDoubles.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthStorageTestDoubles.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/AuthTestDoubles.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthTestDoubles.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthTestDoubles.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AuthTestDoubles.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/AvailableRegionsRepositoryTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AvailableRegionsRepositoryTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AvailableRegionsRepositoryTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AvailableRegionsRepositoryTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/AvailableRegionsStoreTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AvailableRegionsStoreTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AvailableRegionsStoreTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AvailableRegionsStoreTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/AvailableRegionsTreeTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AvailableRegionsTreeTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AvailableRegionsTreeTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/AvailableRegionsTreeTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/BaseMapStylesRepositoryTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/BaseMapStylesRepositoryTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/BaseMapStylesRepositoryTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/BaseMapStylesRepositoryTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/BaseMapStylesStoreTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/BaseMapStylesStoreTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/BaseMapStylesStoreTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/BaseMapStylesStoreTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/CachedUserStoreTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CachedUserStoreTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CachedUserStoreTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CachedUserStoreTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/CanvasCloseSupportTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasCloseSupportTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasCloseSupportTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasCloseSupportTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/CanvasExportFlowTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasExportFlowTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasExportFlowTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasExportFlowTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/CanvasExportSupportTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasExportSupportTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasExportSupportTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasExportSupportTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/CanvasImportFlowTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasImportFlowTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasImportFlowTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasImportFlowTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/CanvasPersistenceTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasPersistenceTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasPersistenceTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasPersistenceTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/CanvasSavePolicyTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasSavePolicyTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasSavePolicyTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/CanvasSavePolicyTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingCanvasSessionStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingCanvasSessionStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingCanvasSessionStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingCanvasSessionStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingCanvasStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingCanvasStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingCanvasStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingCanvasStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingElevationChartTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingElevationChartTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingElevationChartTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingElevationChartTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingGPXExporterTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingGPXExporterTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingGPXExporterTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingGPXExporterTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingGeoJSONExporterTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingGeoJSONExporterTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingGeoJSONExporterTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingGeoJSONExporterTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingGeoJSONImporterTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingGeoJSONImporterTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingGeoJSONImporterTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingGeoJSONImporterTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingHitTestingTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingHitTestingTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingHitTestingTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingHitTestingTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingLineTrackingTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingLineTrackingTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingLineTrackingTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingLineTrackingTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingMapOverlayTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingMapOverlayTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingMapOverlayTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingMapOverlayTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingPathSnapTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingPathSnapTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingPathSnapTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingPathSnapTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingSelectedStatsTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingSelectedStatsTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingSelectedStatsTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingSelectedStatsTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingShapeEditingSupportTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingShapeEditingSupportTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingShapeEditingSupportTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingShapeEditingSupportTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingStatsSheetStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingStatsSheetStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingStatsSheetStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingStatsSheetStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingUITests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingUITests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingUITests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingUITests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/DrawingVisibleHandlesTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingVisibleHandlesTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingVisibleHandlesTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/DrawingVisibleHandlesTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/ExternalFileRoutingTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/ExternalFileRoutingTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/ExternalFileRoutingTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/ExternalFileRoutingTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/FeedbackAPITests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/FeedbackAPITests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/FeedbackAPITests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/FeedbackAPITests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/GoogleSignInServiceTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/GoogleSignInServiceTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/GoogleSignInServiceTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/GoogleSignInServiceTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/IntroSeenStoreTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/IntroSeenStoreTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/IntroSeenStoreTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/IntroSeenStoreTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/LibraryCanvasSupportTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/LibraryCanvasSupportTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/LibraryCanvasSupportTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/LibraryCanvasSupportTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/LibraryScreenViewTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/LibraryScreenViewTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/LibraryScreenViewTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/LibraryScreenViewTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/LoginFlowControllerTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/LoginFlowControllerTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/LoginFlowControllerTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/LoginFlowControllerTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapActionDockPresentationStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapActionDockPresentationStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapActionDockPresentationStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapActionDockPresentationStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapBearingBoxContentProviderTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapBearingBoxContentProviderTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapBearingBoxContentProviderTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapBearingBoxContentProviderTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapBearingBoxPresentationStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapBearingBoxPresentationStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapBearingBoxPresentationStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapBearingBoxPresentationStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapChromeLayoutTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapChromeLayoutTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapChromeLayoutTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapChromeLayoutTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapFollowModeCyclePolicyTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapFollowModeCyclePolicyTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapFollowModeCyclePolicyTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapFollowModeCyclePolicyTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapLayerOverridesTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLayerOverridesTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLayerOverridesTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLayerOverridesTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapLibreNativeOfflinePackManagerTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLibreNativeOfflinePackManagerTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLibreNativeOfflinePackManagerTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLibreNativeOfflinePackManagerTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapLibreResourceNetworkingTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLibreResourceNetworkingTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLibreResourceNetworkingTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLibreResourceNetworkingTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapLiveLayerApplyTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLiveLayerApplyTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLiveLayerApplyTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLiveLayerApplyTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapLocationButtonPolicyTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLocationButtonPolicyTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLocationButtonPolicyTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLocationButtonPolicyTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapLocationInteractionPolicyTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLocationInteractionPolicyTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLocationInteractionPolicyTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapLocationInteractionPolicyTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapOpenKeyTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapOpenKeyTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapOpenKeyTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapOpenKeyTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapPassiveLocationFeedServiceTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapPassiveLocationFeedServiceTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapPassiveLocationFeedServiceTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapPassiveLocationFeedServiceTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneCameraListenerBridgeTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneCameraListenerBridgeTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneCameraListenerBridgeTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneCameraListenerBridgeTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneCameraRestorePolicyTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneCameraRestorePolicyTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneCameraRestorePolicyTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneCameraRestorePolicyTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneChromePlacementStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneChromePlacementStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneChromePlacementStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneChromePlacementStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneChromeStatusStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneChromeStatusStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneChromeStatusStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneChromeStatusStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneContainerStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneContainerStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneContainerStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneContainerStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneLayerSheetStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneLayerSheetStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneLayerSheetStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneLayerSheetStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneOfflineOpenEffectTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneOfflineOpenEffectTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneOfflineOpenEffectTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneOfflineOpenEffectTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneOnlineOpenEffectTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneOnlineOpenEffectTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneOnlineOpenEffectTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneOnlineOpenEffectTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneOpenRequestsTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneOpenRequestsTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneOpenRequestsTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneOpenRequestsTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneOverlayStackTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneOverlayStackTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneOverlayStackTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneOverlayStackTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneRenderSurfaceTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneRenderSurfaceTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneRenderSurfaceTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneRenderSurfaceTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneRouteDisplayTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneRouteDisplayTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneRouteDisplayTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneRouteDisplayTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneRuntimeChildrenTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneRuntimeChildrenTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneRuntimeChildrenTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneRuntimeChildrenTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneRuntimeStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneRuntimeStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneRuntimeStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneRuntimeStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneUIStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneUIStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneUIStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneUIStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSceneVisibleSourcePolicyTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneVisibleSourcePolicyTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneVisibleSourcePolicyTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSceneVisibleSourcePolicyTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapSessionStoreTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSessionStoreTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSessionStoreTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapSessionStoreTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapShellControllerCanvasSessionTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapShellControllerCanvasSessionTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapShellControllerCanvasSessionTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapShellControllerCanvasSessionTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapShellControllerLibraryOpenTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapShellControllerLibraryOpenTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapShellControllerLibraryOpenTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapShellControllerLibraryOpenTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapShellControllerTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapShellControllerTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapShellControllerTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapShellControllerTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapStyleLayerGroupsParserTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapStyleLayerGroupsParserTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapStyleLayerGroupsParserTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapStyleLayerGroupsParserTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapStyleLoadCallbackTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapStyleLoadCallbackTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapStyleLoadCallbackTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapStyleLoadCallbackTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapStylePolicyTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapStylePolicyTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapStylePolicyTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapStylePolicyTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapStyleRuntimeParserTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapStyleRuntimeParserTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapStyleRuntimeParserTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapStyleRuntimeParserTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapTrackingResetPolicyTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapTrackingResetPolicyTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapTrackingResetPolicyTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapTrackingResetPolicyTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/MapUIPreferencesStoreTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapUIPreferencesStoreTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapUIPreferencesStoreTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/MapUIPreferencesStoreTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/NetworkingParityTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/NetworkingParityTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/NetworkingParityTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/NetworkingParityTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/OfflineRegionBootstrapRepositoryTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionBootstrapRepositoryTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionBootstrapRepositoryTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionBootstrapRepositoryTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/OfflineRegionGestureArbitrationTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionGestureArbitrationTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionGestureArbitrationTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionGestureArbitrationTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/OfflineRegionListItemTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionListItemTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionListItemTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionListItemTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/OfflineRegionPersistenceTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionPersistenceTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionPersistenceTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionPersistenceTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/OfflineRegionSaveDialogStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionSaveDialogStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionSaveDialogStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionSaveDialogStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/OfflineRegionSelectionTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionSelectionTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionSelectionTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionSelectionTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/OfflineRegionsListStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionsListStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionsListStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionsListStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/OfflineRegionsRepositoryTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionsRepositoryTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionsRepositoryTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionsRepositoryTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/OfflineRegionsShellControllerTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionsShellControllerTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionsShellControllerTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineRegionsShellControllerTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/OfflineTileCountEstimatorTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineTileCountEstimatorTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineTileCountEstimatorTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/OfflineTileCountEstimatorTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingBackgroundShellTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingBackgroundShellTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingBackgroundShellTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingBackgroundShellTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingCaptureControllerTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingCaptureControllerTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingCaptureControllerTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingCaptureControllerTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingCapturePolicyTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingCapturePolicyTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingCapturePolicyTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingCapturePolicyTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingEntryServiceTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingEntryServiceTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingEntryServiceTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingEntryServiceTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingExportFlowTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingExportFlowTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingExportFlowTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingExportFlowTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingFlowSupportTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingFlowSupportTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingFlowSupportTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingFlowSupportTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingGPXRepositoryTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingGPXRepositoryTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingGPXRepositoryTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingGPXRepositoryTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingImportFlowTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingImportFlowTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingImportFlowTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingImportFlowTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingInfoEditorStateTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingInfoEditorStateTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingInfoEditorStateTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingInfoEditorStateTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingLocationProviderTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingLocationProviderTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingLocationProviderTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingLocationProviderTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingMapSupportTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingMapSupportTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingMapSupportTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingMapSupportTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingModelsTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingModelsTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingModelsTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingModelsTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingNotificationCoordinatorTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingNotificationCoordinatorTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingNotificationCoordinatorTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingNotificationCoordinatorTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingPermissionPipelineTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingPermissionPipelineTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingPermissionPipelineTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingPermissionPipelineTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingRegionResolverTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingRegionResolverTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingRegionResolverTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingRegionResolverTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingRouteDerivedDataTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingRouteDerivedDataTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingRouteDerivedDataTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingRouteDerivedDataTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingRuntimeLifecycleHostTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingRuntimeLifecycleHostTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingRuntimeLifecycleHostTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingRuntimeLifecycleHostTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingRuntimeTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingRuntimeTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingRuntimeTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingRuntimeTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingSavedRouteDisplayPolicyTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingSavedRouteDisplayPolicyTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingSavedRouteDisplayPolicyTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingSavedRouteDisplayPolicyTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingSavedRoutePaletteTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingSavedRoutePaletteTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingSavedRoutePaletteTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingSavedRoutePaletteTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingSessionSnapshotStoreTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingSessionSnapshotStoreTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingSessionSnapshotStoreTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingSessionSnapshotStoreTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/RecordingSessionStoreTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingSessionStoreTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingSessionStoreTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/RecordingSessionStoreTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/SavedMapCameraTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SavedMapCameraTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SavedMapCameraTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SavedMapCameraTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/SelectedMapTargetTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SelectedMapTargetTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SelectedMapTargetTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SelectedMapTargetTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/ServerConnectionMonitorTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/ServerConnectionMonitorTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/ServerConnectionMonitorTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/ServerConnectionMonitorTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/SettingsUIHelpersTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SettingsUIHelpersTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SettingsUIHelpersTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SettingsUIHelpersTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/SharedAuthenticatedHTTPClientTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SharedAuthenticatedHTTPClientTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SharedAuthenticatedHTTPClientTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SharedAuthenticatedHTTPClientTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/SupabaseAuthRepositoryTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SupabaseAuthRepositoryTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SupabaseAuthRepositoryTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SupabaseAuthRepositoryTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/SupabaseClientProviderTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SupabaseClientProviderTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SupabaseClientProviderTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SupabaseClientProviderTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/SupabaseSessionStoreTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SupabaseSessionStoreTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SupabaseSessionStoreTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/SupabaseSessionStoreTests.o"
+  },
+  "/Users/dan/Documents/MapApp-iOS/yamaTests/yamaTests.swift" : {
+    "index-unit-output-path" : "/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/yamaTests.o",
+    "llvm-bc" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/yamaTests.bc",
+    "object" : "/Users/dan/Documents/MapApp-iOS/build/yama.build/Release-iphoneos/yamaTests.build/Objects-normal/arm64/yamaTests.o"
+  }
+}

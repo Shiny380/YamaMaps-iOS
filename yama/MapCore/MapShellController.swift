@@ -250,6 +250,7 @@ final class MapShellController {
             ),
             tileSources: currentTileSources,
             layerGroups: currentLayerGroups,
+            orderedLayerGroups: activeStyleBucket.orderedLayerGroups,
             uiState: sceneUIState,
             locationState: MapLocationState(),
             bearingBoxState: MapBearingBoxState(),
@@ -429,11 +430,13 @@ final class MapShellController {
             ?? onlineStyleBucket.requestedStyleURI
     }
 
-    func renameOfflineRegionFromRegions(_ region: OfflineRegionListItem, requestedName: String) async {
+    func renameOfflineRegionFromRegions(_ region: OfflineRegionListItem, requestedName: String) async -> Bool {
         do {
             offlineRegions = try await renameOfflineRegion(region, requestedName)
+            return true
         } catch {
             errorMessage = "Failed to rename offline region"
+            return false
         }
     }
 
@@ -689,7 +692,10 @@ final class MapShellController {
             return
         }
 
-        let normalized = normalizeExclusiveLayerGroups(currentGroups: activeStyleBucket.layerGroups)
+        let normalized = normalizeExclusiveLayerGroups(
+            currentGroups: activeStyleBucket.layerGroups,
+            orderedGroupIDs: activeStyleBucket.layerGroupOrder
+        )
         replaceActiveLayerGroups(normalized.groups)
         persistOverrides(for: layerOverrideKey, groups: normalized.groups, groupIDs: normalized.changedGroupIDs)
     }

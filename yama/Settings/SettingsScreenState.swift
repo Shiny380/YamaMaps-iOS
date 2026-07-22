@@ -1,8 +1,8 @@
 import SwiftUI
 
 enum ActiveColorPreset: String, CaseIterable, Equatable, Sendable, Codable {
-    case skyBlue
     case teal
+    case skyBlue
     case forestGreen
     case lightGreen
     case darkOrange
@@ -10,10 +10,10 @@ enum ActiveColorPreset: String, CaseIterable, Equatable, Sendable, Codable {
 
     var title: String {
         switch self {
+        case .teal:
+            "Default"
         case .skyBlue:
             "Sky blue"
-        case .teal:
-            "Teal"
         case .forestGreen:
             "Forest green"
         case .lightGreen:

@@ -97,6 +97,20 @@ struct AvailableRegionsRepositoryTests {
         #expect(providerB.name == "provider-b")
     }
 
+    @Test func parseProvidersPreservesTopLevelJSONOrder() throws {
+        let payload = """
+        {
+          "provider-c": { "name": "Provider C", "nav_regions": [] },
+          "provider-a": { "name": "Provider A", "nav_regions": [] },
+          "provider-b": { "name": "Provider B", "nav_regions": [] }
+        }
+        """
+
+        let providers = try #require(AvailableRegionsRepository.parseProviders(from: Data(payload.utf8)))
+
+        #expect(providers.map(\.id) == ["provider-c", "provider-a", "provider-b"])
+    }
+
     @Test func refreshRegionsSkipsWriteWhenPayloadHashIsUnchanged() async throws {
         let payload = """
         {
