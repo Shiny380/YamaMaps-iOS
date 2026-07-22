@@ -1,12 +1,20 @@
 import Foundation
+import CoreGraphics
 
 let buyMeACoffeeURLString = "https://buymeacoffee.com/dmcdev"
 let websiteRoadmapURLString = "yamamaps.com/#roadmap"
+let settingsBottomActionButtonHeight: CGFloat = 40
+let settingsDockOptionMinWidth: CGFloat = 84
+let feedbackMinimumCharacterCount = 20
+let feedbackUserUnavailableMessage = "Unable to submit feedback: user not available."
+let feedbackInvalidEmailMessage = "Enter valid email or leave blank."
+let feedbackTooShortMessage = "Feedback must be more than 20 characters."
 
 struct IntroductionPageContent: Equatable, Sendable {
     let title: String
     let description: String
     let bullets: [String]
+    let footerLinkPrefixText: String?
     let footerLinkText: String?
     let footerLinkURLString: String?
 
@@ -14,12 +22,14 @@ struct IntroductionPageContent: Equatable, Sendable {
         title: String,
         description: String,
         bullets: [String],
+        footerLinkPrefixText: String? = nil,
         footerLinkText: String? = nil,
         footerLinkURLString: String? = nil
     ) {
         self.title = title
         self.description = description
         self.bullets = bullets
+        self.footerLinkPrefixText = footerLinkPrefixText
         self.footerLinkText = footerLinkText
         self.footerLinkURLString = footerLinkURLString
     }
@@ -105,7 +115,8 @@ let introductionPages: [IntroductionPageContent] = [
         bullets: [
             "Criticism, feature requests, new region request, new idea, bugs, all of it"
         ],
-        footerLinkText: "Check out the roadmap if you like where this is going: \(websiteRoadmapURLString)",
+        footerLinkPrefixText: "Check out the roadmap if you like where this is going: ",
+        footerLinkText: websiteRoadmapURLString,
         footerLinkURLString: websiteRoadmapURLString
     )
 ]
@@ -135,21 +146,21 @@ func resolveExternalURLString(_ value: String) -> String {
 }
 
 func feedbackValidationMessage(
-    userID: String?,
+    isUserAvailable: Bool,
     email: String,
     feedback: String
 ) -> String? {
     let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
     let trimmedFeedback = feedback.trimmingCharacters(in: .whitespacesAndNewlines)
 
-    if userID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
-        return "Unable to submit feedback: user not available."
+    if !isUserAvailable {
+        return feedbackUserUnavailableMessage
     }
     if !trimmedEmail.isEmpty && !LoginFlowController.isValidEmail(trimmedEmail) {
-        return "Enter a valid email or leave it blank."
+        return feedbackInvalidEmailMessage
     }
-    if trimmedFeedback.count <= 50 {
-        return "Feedback must be more than 50 characters."
+    if trimmedFeedback.count <= feedbackMinimumCharacterCount {
+        return feedbackTooShortMessage
     }
     return nil
 }

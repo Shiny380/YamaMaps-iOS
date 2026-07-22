@@ -45,13 +45,11 @@ struct AppAuthGateView: View {
     }
 
     private func submitFeedback(
-        userID: String,
         name: String?,
         email: String?,
         feedback: String
     ) async throws {
-        try await FeedbackAPI(client: makeFeedbackClient()).submitFeedback(
-            userID: userID,
+        try await FeedbackAPI().submitFeedback(
             name: name,
             email: email,
             feedback: feedback
@@ -60,18 +58,6 @@ struct AppAuthGateView: View {
 
     private func signOut() async {
         await sessionController.signOut()
-    }
-
-    private func makeFeedbackClient() -> SharedAuthenticatedHTTPClient {
-        let runtimeServerEnvironment = RuntimeServerEnvironment.shared
-        let serverBaseURL = (try? runtimeServerEnvironment.currentServerBaseURLString()) ?? ""
-        let connectionMonitor = ServerConnectionMonitor(serverBaseURL: serverBaseURL)
-        return SharedAuthenticatedHTTPClient(
-            authRepository: SupabaseAuthRepository(
-                unauthorizedNotifier: sessionController.unauthorizedNotifier
-            ),
-            connectionMonitor: connectionMonitor
-        )
     }
 
     private var isRunningPreview: Bool {

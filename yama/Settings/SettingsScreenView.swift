@@ -13,7 +13,7 @@ fileprivate enum SettingsScreenLayout {
 @MainActor
 struct SettingsScreenView: View {
     let state: SettingsScreenState
-    let onSubmitFeedback: (String, String?, String?, String) async throws -> Void
+    let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onActionDockSideChange: (MapActionDockSide) -> Void
     let onActiveColorPresetChange: (ActiveColorPreset) -> Void
     let onApplyServerBaseURL: (String) throws -> Void
@@ -32,7 +32,7 @@ struct SettingsScreenView: View {
 
     init(
         state: SettingsScreenState,
-        onSubmitFeedback: @escaping (String, String?, String?, String) async throws -> Void,
+        onSubmitFeedback: @escaping (String?, String?, String) async throws -> Void,
         onActionDockSideChange: @escaping (MapActionDockSide) -> Void,
         onActiveColorPresetChange: @escaping (ActiveColorPreset) -> Void,
         onApplyServerBaseURL: @escaping (String) throws -> Void,
@@ -91,17 +91,19 @@ struct SettingsScreenView: View {
                     .transition(.opacity)
             }
 
-            if isFeedbackDialogPresented {
-                FeedbackDialogView(
-                    userID: state.userID,
-                    userEmail: state.userEmail,
-                    onSubmitFeedback: onSubmitFeedback,
-                    onDismiss: { isFeedbackDialogPresented = false },
-                    onFeedbackSubmitted: {
-                        showToast("Feedback sent. Thank you!")
-                    }
-                )
-            }
+        }
+        .sheet(isPresented: $isFeedbackDialogPresented) {
+            FeedbackDialogView(
+                isUserAvailable: state.userID != nil,
+                userEmail: state.userEmail,
+                onSubmitFeedback: onSubmitFeedback,
+                onDismiss: { isFeedbackDialogPresented = false },
+                onFeedbackSubmitted: {
+                    showToast("Feedback sent. Thank you!")
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .onChange(of: state.currentServerBaseURL) { _, newValue in
             serverBaseURLInput = newValue
@@ -133,11 +135,13 @@ struct SettingsScreenView: View {
                     DockSideOptionButton(
                         label: "Left",
                         selected: state.actionDockSide == .bottomLeft,
+                        activeColor: state.activeColorPreset.color,
                         action: { onActionDockSideChange(.bottomLeft) }
                     )
                     DockSideOptionButton(
                         label: "Right",
                         selected: state.actionDockSide == .bottomRight,
+                        activeColor: state.activeColorPreset.color,
                         action: { onActionDockSideChange(.bottomRight) }
                     )
                 }
@@ -146,7 +150,7 @@ struct SettingsScreenView: View {
     }
 
     private var activeColorSection: some View {
-        SettingsListRow(title: "Active Colour") {
+        SettingsListRow(title: "Active Colour", trailing: {
             VStack(alignment: .leading, spacing: SettingsScreenLayout.sectionSpacing) {
                 Text("Also used as the app primary colour")
                     .font(.body)
@@ -187,7 +191,7 @@ struct SettingsScreenView: View {
                     }
                 }
             }
-        }
+        })
     }
 
     private var introductionSection: some View {
@@ -208,7 +212,7 @@ struct SettingsScreenView: View {
     }
 
     private var debugSection: some View {
-        SettingsListRow(title: "Debug") {
+        SettingsListRow(title: "Debug", trailing: {
             VStack(alignment: .leading, spacing: SettingsScreenLayout.sectionSpacing) {
                 LabeledSelectableTextField(
                     title: "Server URL",
@@ -233,33 +237,42 @@ struct SettingsScreenView: View {
                     }
                 }
             }
-        }
+        })
     }
 
     private var bottomActions: some View {
         VStack(spacing: SettingsScreenLayout.buttonSpacing) {
             Button(action: openBuyMeACoffee) {
-                Label("Buy Me A Coffee", systemImage: "cup.and.saucer.fill")
-                    .frame(maxWidth: .infinity)
+                Image("bmc-full-logo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.horizontal, 12)
+                    .accessibilityLabel("Buy Me A Coffee")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(state.activeColorPreset.color)
+            .frame(maxWidth: .infinity)
+            .frame(height: settingsBottomActionButtonHeight)
+            .buttonStyle(SettingsBottomActionButtonStyle(backgroundColor: state.activeColorPreset.color))
 
             Button("Send feedback") {
                 isFeedbackDialogPresented = true
             }
-            .buttonStyle(.borderedProminent)
+            .frame(maxWidth: .infinity)
+            .frame(height: settingsBottomActionButtonHeight)
+            .buttonStyle(SettingsBottomActionButtonStyle())
 
             Button("Logout") {
                 beginSignOut()
             }
-            .buttonStyle(.borderedProminent)
+            .frame(maxWidth: .infinity)
+            .frame(height: settingsBottomActionButtonHeight)
+            .buttonStyle(SettingsBottomActionButtonStyle())
             .disabled(isSigningOut)
         }
         .padding(.horizontal, SettingsScreenLayout.horizontalPadding)
         .padding(.top, SettingsScreenLayout.verticalPadding)
         .padding(.bottom, SettingsScreenLayout.verticalPadding)
-        .background(.regularMaterial)
+        .background(Color(uiColor: .systemBackground))
     }
 
     private func openBuyMeACoffee() {
@@ -370,23 +383,62 @@ private struct SettingsListRow<Supporting: View, Trailing: View>: View {
     }
 }
 
+private struct SettingsBottomActionButtonStyle: ButtonStyle {
+    let backgroundColor: Color
+
+    init(backgroundColor: Color = .accentColor) {
+        self.backgroundColor = backgroundColor
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        SettingsBottomActionButtonBody(
+            configuration: configuration,
+            backgroundColor: backgroundColor
+        )
+    }
+}
+
+private struct SettingsBottomActionButtonBody: View {
+    let configuration: SettingsBottomActionButtonStyle.Configuration
+    let backgroundColor: Color
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        configuration.label
+            .font(.body)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: settingsBottomActionButtonHeight / 2, style: .continuous)
+                    .fill(backgroundColor.opacity(isEnabled ? 1 : 0.45))
+            )
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .contentShape(RoundedRectangle(cornerRadius: settingsBottomActionButtonHeight / 2, style: .continuous))
+    }
+}
+
 private struct DockSideOptionButton: View {
     let label: String
     let selected: Bool
+    let activeColor: Color
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
+            HStack(spacing: 2) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                     .font(.body)
+                    .foregroundStyle(selected ? activeColor : .secondary)
                 Text(label)
                     .font(.body)
+                    .foregroundStyle(.primary)
             }
-            .frame(minWidth: 84, minHeight: 40, alignment: .leading)
+            .frame(minWidth: settingsDockOptionMinWidth, minHeight: settingsBottomActionButtonHeight, alignment: .leading)
+            .padding(.horizontal, 4)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.primary)
     }
 }
 

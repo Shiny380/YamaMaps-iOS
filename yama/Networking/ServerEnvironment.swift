@@ -4,6 +4,10 @@ protocol ServerBaseURLProviding {
     var serverURL: String? { get }
 }
 
+protocol DebugBuildFlagProviding {
+    var isDebugBuild: Bool { get }
+}
+
 struct BundleServerBaseURLProvider: ServerBaseURLProviding {
     private let bundle: Bundle
 
@@ -13,6 +17,27 @@ struct BundleServerBaseURLProvider: ServerBaseURLProviding {
 
     var serverURL: String? {
         bundle.object(forInfoDictionaryKey: "SERVER_URL") as? String
+    }
+}
+
+struct BundleDebugBuildFlagProvider: DebugBuildFlagProviding {
+    private let bundle: Bundle
+
+    init(bundle: Bundle = .main) {
+        self.bundle = bundle
+    }
+
+    var isDebugBuild: Bool {
+        let rawValue = (bundle.object(forInfoDictionaryKey: "DEBUG_BUILD") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+
+        switch rawValue {
+        case "1", "yes", "true":
+            return true
+        default:
+            return false
+        }
     }
 }
 
@@ -78,10 +103,11 @@ final class RuntimeServerEnvironment: ServerEnvironmentProviding {
 
     init(
         configProvider: any ServerBaseURLProviding = BundleServerBaseURLProvider(),
-        allowsRuntimeOverride: Bool = RuntimeServerEnvironment.defaultAllowsRuntimeOverride
+        allowsRuntimeOverride: Bool? = nil,
+        debugBuildFlagProvider: any DebugBuildFlagProviding = BundleDebugBuildFlagProvider()
     ) {
         self.configProvider = configProvider
-        self.allowsRuntimeOverride = allowsRuntimeOverride
+        self.allowsRuntimeOverride = allowsRuntimeOverride ?? debugBuildFlagProvider.isDebugBuild
     }
 
     func currentServerEnvironment() throws -> ServerEnvironment {
@@ -119,11 +145,4 @@ final class RuntimeServerEnvironment: ServerEnvironmentProviding {
         (try? ServerEnvironment(serverURL: serverURL)) != nil
     }
 
-    private static var defaultAllowsRuntimeOverride: Bool {
-        #if DEBUG
-        true
-        #else
-        false
-        #endif
-    }
 }

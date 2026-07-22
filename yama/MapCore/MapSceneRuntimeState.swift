@@ -176,24 +176,24 @@ struct StyleStateBucket: Equatable, Sendable, Codable {
     let selectedStyleID: String?
     let requestedStyleURI: String?
     let loadedStyleURI: String?
-    let loadedStyleJSON: String?
     let tileSettings: [String: TileSource]
     let layerGroups: [String: LayerGroup]
+    let layerGroupOrder: [String]
 
     init(
         selectedStyleID: String? = nil,
         requestedStyleURI: String? = nil,
         loadedStyleURI: String? = nil,
-        loadedStyleJSON: String? = nil,
         tileSettings: [String: TileSource] = [:],
-        layerGroups: [String: LayerGroup] = [:]
+        layerGroups: [String: LayerGroup] = [:],
+        layerGroupOrder: [String] = []
     ) {
         self.selectedStyleID = selectedStyleID?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.requestedStyleURI = requestedStyleURI?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.loadedStyleURI = loadedStyleURI?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-        self.loadedStyleJSON = loadedStyleJSON?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.tileSettings = tileSettings
         self.layerGroups = layerGroups
+        self.layerGroupOrder = layerGroupOrder
     }
 
     func withRequestedStyle(_ selection: ResolvedStyleSelection) -> StyleStateBucket {
@@ -202,9 +202,9 @@ struct StyleStateBucket: Equatable, Sendable, Codable {
                 selectedStyleID: selection.styleID,
                 requestedStyleURI: requestedStyleURI,
                 loadedStyleURI: loadedStyleURI,
-                loadedStyleJSON: loadedStyleJSON,
                 tileSettings: tileSettings,
-                layerGroups: layerGroups
+                layerGroups: layerGroups,
+                layerGroupOrder: layerGroupOrder
             )
         }
 
@@ -220,31 +220,59 @@ struct StyleStateBucket: Equatable, Sendable, Codable {
 
     func withLoadedStyle(
         styleURI: String,
-        styleJSON: String?,
         styleID: String?,
         parsedTileSettings: [String: TileSource],
-        parsedLayerGroups: [String: LayerGroup]
+        parsedLayerGroups: [String: LayerGroup],
+        parsedLayerGroupOrder: [String]
     ) -> StyleStateBucket {
-        StyleStateBucket(
+        return StyleStateBucket(
             selectedStyleID: styleID,
             requestedStyleURI: requestedStyleURI,
             loadedStyleURI: styleURI,
-            loadedStyleJSON: styleJSON,
             tileSettings: parsedTileSettings,
-            layerGroups: parsedLayerGroups
+            layerGroups: parsedLayerGroups,
+            layerGroupOrder: parsedLayerGroupOrder
         )
     }
 
     func withLayerGroups(_ layerGroups: [String: LayerGroup]) -> StyleStateBucket {
-        StyleStateBucket(
+        return StyleStateBucket(
             selectedStyleID: selectedStyleID,
             requestedStyleURI: requestedStyleURI,
             loadedStyleURI: loadedStyleURI,
-            loadedStyleJSON: loadedStyleJSON,
             tileSettings: tileSettings,
-            layerGroups: layerGroups
+            layerGroups: layerGroups,
+            layerGroupOrder: layerGroupOrder
         )
     }
+
+    var orderedLayerGroups: [LayerGroup] {
+        resolveOrderedLayerGroups(
+            layerGroups: layerGroups,
+            layerGroupOrder: layerGroupOrder
+        )
+    }
+}
+
+func resolveOrderedLayerGroups(
+    layerGroups: [String: LayerGroup],
+    layerGroupOrder: [String]
+) -> [LayerGroup] {
+    var seenIDs = Set<String>()
+    var orderedGroups: [LayerGroup] = []
+
+    for groupID in layerGroupOrder {
+        guard let group = layerGroups[groupID], seenIDs.insert(groupID).inserted else {
+            continue
+        }
+        orderedGroups.append(group)
+    }
+
+    for (groupID, group) in layerGroups where seenIDs.insert(groupID).inserted {
+        orderedGroups.append(group)
+    }
+
+    return orderedGroups
 }
 
 final class MapSceneNativeMapReferences {

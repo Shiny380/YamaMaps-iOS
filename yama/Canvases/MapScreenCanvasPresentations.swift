@@ -60,6 +60,8 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                     onDismiss: coordinator.dismissCanvasSaveDialog,
                     onConfirm: coordinator.confirmCanvasSave
                 )
+                .presentationDetents([.height(220)])
+                .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $coordinator.presentationState.infoEditor.isPresenting) {
                 CanvasInfoEditorView(

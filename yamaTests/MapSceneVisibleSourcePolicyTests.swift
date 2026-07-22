@@ -57,6 +57,32 @@ struct MapSceneVisibleSourcePolicyTests {
         #expect(visibleLegends.first?.id == "slope")
     }
 
+    @Test func visibleSourceLegendsSortByLabelBeforeSelection() {
+        let aspectLegend = SourceLegend.colorWheel(
+            ColorWheelLegend(
+                title: "Aspect",
+                unit: nil,
+                items: [LegendItem(label: "N", color: "#00FF00"), LegendItem(label: "S", color: "#FF0000")]
+            )
+        )
+        let slopeLegend = SourceLegend.colorScale(
+            ColorScaleLegend(title: "Slope Angle", unit: nil, items: [LegendItem(label: "20-29", color: "#00FF00")])
+        )
+        let tileSources = [
+            "z-slope": TileSource(id: "z-slope", label: "Slope", layers: [StyleLayer(id: "slope-layer")], legend: slopeLegend, provider: nil),
+            "a-aspect": TileSource(id: "a-aspect", label: "Aspect", layers: [StyleLayer(id: "aspect-layer")], legend: aspectLegend, provider: nil)
+        ]
+        let layerGroups = [
+            "slope": LayerGroup(id: "slope", label: "Slope", layers: [StyleLayer(id: "slope-layer")], visible: true),
+            "aspect": LayerGroup(id: "aspect", label: "Aspect", layers: [StyleLayer(id: "aspect-layer")], visible: true)
+        ]
+
+        let visibleLegends = resolveVisibleSourceLegends(tileSources: tileSources, layerGroups: layerGroups)
+
+        #expect(visibleLegends.map(\.label) == ["Aspect", "Slope"])
+        #expect(selectFirstVisibleLegend(visibleLegends) == aspectLegend)
+    }
+
     @Test func selectFirstVisibleLegendReturnsFirstLegendOnly() {
         let firstLegend = SourceLegend.colorScale(
             ColorScaleLegend(title: "First", unit: nil, items: [LegendItem(label: "20-29", color: "#00FF00")])

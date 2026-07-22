@@ -95,6 +95,65 @@ struct LoginFlowControllerTests {
         #expect(controller.errorMessage == nil)
     }
 
+    @Test func googleFlowSanitizesFailureMessage() async {
+        let sessionController = AuthSessionController(cachedUserStore: CachedUserStore(storage: SharedInMemoryKeyValueStore()))
+        let controller = LoginFlowController(
+            sessionController: sessionController,
+            authRepository: StubSupabaseAuthRepository(),
+            googleSignInService: StubGoogleIDTokenFetcher(
+                result: .failure(StubFailure(message: "Missing presentation context"))
+            ),
+            debugSkipLoginEnabled: false
+        )
+
+        await controller.signInWithGoogle()
+
+        #expect(controller.errorMessage == "Could not sign in with Google. Try again.")
+        #expect(sessionController.authState.errorMessage == "Could not sign in with Google. Try again.")
+    }
+
+    @Test func emailOtpRequestSanitizesFailureMessage() async {
+        let sessionController = AuthSessionController(cachedUserStore: CachedUserStore(storage: SharedInMemoryKeyValueStore()))
+        let controller = LoginFlowController(
+            sessionController: sessionController,
+            authRepository: StubSupabaseAuthRepository(
+                requestEmailOtpResult: .failure(StubFailure(message: "Email code verified but no session was returned"))
+            ),
+            googleSignInService: StubGoogleIDTokenFetcher(
+                result: .success(GoogleIDTokenResult(idToken: "unused", nonce: "unused"))
+            ),
+            debugSkipLoginEnabled: false
+        )
+        controller.email = "user@example.com"
+
+        await controller.requestOtp()
+
+        #expect(controller.errorMessage == "Could not send one-time code. Try again.")
+        #expect(sessionController.authState.errorMessage == "Could not send one-time code. Try again.")
+    }
+
+    @Test func emailOtpVerifySanitizesFailureMessage() async {
+        let sessionController = AuthSessionController(cachedUserStore: CachedUserStore(storage: SharedInMemoryKeyValueStore()))
+        let controller = LoginFlowController(
+            sessionController: sessionController,
+            authRepository: StubSupabaseAuthRepository(
+                verifyEmailOtpResult: .failure(StubFailure(message: "Missing authenticated user"))
+            ),
+            googleSignInService: StubGoogleIDTokenFetcher(
+                result: .success(GoogleIDTokenResult(idToken: "unused", nonce: "unused"))
+            ),
+            debugSkipLoginEnabled: false
+        )
+        controller.email = "user@example.com"
+        await controller.requestOtp()
+        controller.updateOtpCode("123456")
+
+        await controller.verifyOtp()
+
+        #expect(controller.errorMessage == "Could not verify one-time code. Check code and try again.")
+        #expect(sessionController.authState.errorMessage == "Could not verify one-time code. Check code and try again.")
+    }
+
     @Test func debugSkipLoginCreatesFakeLocalUser() {
         let controller = makeController(debugSkipLoginEnabled: true)
         controller.email = ""

@@ -81,11 +81,8 @@ final class LoginFlowController {
             try sessionController.completeSignIn(user: user)
             otpChallenge = nil
             otpCode = ""
-        } catch let error as GoogleLocalSignInError where error == .canceled {
-            sessionController.failSignIn(message: "Google sign-in canceled")
-            errorMessage = "Google sign-in canceled"
         } catch {
-            let message = error.localizedDescription
+            let message = userFacingGoogleErrorMessage(for: error)
             sessionController.failSignIn(message: message)
             errorMessage = message
         }
@@ -106,7 +103,7 @@ final class LoginFlowController {
             otpChallenge = OtpChallenge(email: trimmedEmail)
             sessionController.awaitOtpVerification()
         } catch {
-            let message = error.localizedDescription
+            let message = "Could not send one-time code. Try again."
             sessionController.failSignIn(message: message)
             errorMessage = message
         }
@@ -131,7 +128,7 @@ final class LoginFlowController {
             self.otpChallenge = nil
             otpCode = ""
         } catch {
-            let message = error.localizedDescription
+            let message = "Could not verify one-time code. Check code and try again."
             sessionController.failSignIn(message: message)
             errorMessage = message
         }
@@ -158,10 +155,19 @@ final class LoginFlowController {
             otpChallenge = nil
             otpCode = ""
         } catch {
-            let message = error.localizedDescription
+            let message = "Could not sign in right now. Try again."
             sessionController.failSignIn(message: message)
             errorMessage = message
         }
+    }
+
+    private func userFacingGoogleErrorMessage(for error: Error) -> String {
+        if let googleError = error as? GoogleLocalSignInError,
+           googleError == .canceled {
+            return "Google sign-in canceled"
+        }
+
+        return "Could not sign in with Google. Try again."
     }
 
     static func isValidEmail(_ value: String) -> Bool {

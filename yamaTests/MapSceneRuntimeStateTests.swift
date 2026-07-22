@@ -49,7 +49,6 @@ struct MapSceneRuntimeStateTests {
             selectedStyleID: "terrain",
             requestedStyleURI: "https://example.com/terrain.json",
             loadedStyleURI: "https://example.com/terrain.json",
-            loadedStyleJSON: "{\"version\":8}",
             tileSettings: [
                 "roads": TileSource(
                     id: "roads",
@@ -76,7 +75,6 @@ struct MapSceneRuntimeStateTests {
         #expect(updated.selectedStyleID == "satellite")
         #expect(updated.requestedStyleURI == "https://example.com/satellite.json")
         #expect(updated.loadedStyleURI == nil)
-        #expect(updated.loadedStyleJSON == nil)
         #expect(updated.tileSettings.isEmpty)
         #expect(updated.layerGroups.isEmpty)
     }
@@ -104,18 +102,34 @@ struct MapSceneRuntimeStateTests {
 
         let updated = bucket.withLoadedStyle(
             styleURI: "https://example.com/terrain.json",
-            styleJSON: "{\"version\":8}",
             styleID: "terrain",
             parsedTileSettings: tileSettings,
-            parsedLayerGroups: layerGroups
+            parsedLayerGroups: layerGroups,
+            parsedLayerGroupOrder: ["roads"]
         )
 
         #expect(updated.selectedStyleID == "terrain")
         #expect(updated.requestedStyleURI == "https://example.com/terrain.json")
         #expect(updated.loadedStyleURI == "https://example.com/terrain.json")
-        #expect(updated.loadedStyleJSON == "{\"version\":8}")
         #expect(updated.tileSettings == tileSettings)
         #expect(updated.layerGroups == layerGroups)
+        #expect(updated.layerGroupOrder == ["roads"])
+    }
+
+    @Test func orderedLayerGroupsFollowStoredLayerGroupOrder() {
+        let bucket = StyleStateBucket(
+            selectedStyleID: "terrain",
+            requestedStyleURI: "https://example.com/terrain.json",
+            loadedStyleURI: "https://example.com/terrain.json",
+            layerGroups: [
+                "hillshade": LayerGroup(id: "hillshade", label: "Hillshade", layers: [StyleLayer(id: "hillshade-layer")], avoidOverlap: true),
+                "slope-angle": LayerGroup(id: "slope-angle", label: "Slope Angle", layers: [StyleLayer(id: "slope-layer")], avoidOverlap: true),
+                "aspect": LayerGroup(id: "aspect", label: "Aspect", layers: [StyleLayer(id: "aspect-layer")], avoidOverlap: true)
+            ],
+            layerGroupOrder: ["aspect", "hillshade", "slope-angle"]
+        )
+
+        #expect(bucket.orderedLayerGroups.map(\.id) == ["aspect", "hillshade", "slope-angle"])
     }
 
     @Test func withRequestedStyleKeepsLoadedRuntimeWhenURIIsUnchanged() {
@@ -123,7 +137,6 @@ struct MapSceneRuntimeStateTests {
             selectedStyleID: "terrain",
             requestedStyleURI: "https://example.com/terrain.json",
             loadedStyleURI: "https://example.com/terrain.json",
-            loadedStyleJSON: "{\"version\":8}",
             tileSettings: [
                 "roads": TileSource(
                     id: "roads",
@@ -150,7 +163,6 @@ struct MapSceneRuntimeStateTests {
         #expect(updated.selectedStyleID == "satellite")
         #expect(updated.requestedStyleURI == "https://example.com/terrain.json")
         #expect(updated.loadedStyleURI == "https://example.com/terrain.json")
-        #expect(updated.loadedStyleJSON == "{\"version\":8}")
         #expect(!updated.tileSettings.isEmpty)
         #expect(!updated.layerGroups.isEmpty)
     }
@@ -160,7 +172,6 @@ struct MapSceneRuntimeStateTests {
             selectedStyleID: "terrain",
             requestedStyleURI: "https://example.com/terrain.json",
             loadedStyleURI: "https://example.com/terrain.json",
-            loadedStyleJSON: "{\"version\":8}",
             tileSettings: [
                 "roads": TileSource(
                     id: "roads",
@@ -182,7 +193,6 @@ struct MapSceneRuntimeStateTests {
         #expect(cleared.selectedStyleID == "terrain")
         #expect(cleared.requestedStyleURI == nil)
         #expect(cleared.loadedStyleURI == nil)
-        #expect(cleared.loadedStyleJSON == nil)
         #expect(cleared.tileSettings.isEmpty)
         #expect(cleared.layerGroups.isEmpty)
     }

@@ -4,15 +4,18 @@ struct OfflineRegionsListState: Equatable, Sendable {
     let regions: [OfflineRegionListItem]
     var pendingRenameRegionID: String?
     var renameText: String
+    var isRenaming: Bool
 
     init(
         regions: [OfflineRegionListItem],
         pendingRenameRegionID: String? = nil,
-        renameText: String = ""
+        renameText: String = "",
+        isRenaming: Bool = false
     ) {
         self.regions = regions
         self.pendingRenameRegionID = pendingRenameRegionID
         self.renameText = renameText
+        self.isRenaming = isRenaming
     }
 
     var pendingRenameRegion: OfflineRegionListItem? {
@@ -38,7 +41,17 @@ struct OfflineRegionsListState: Equatable, Sendable {
         OfflineRegionsListState(
             regions: regions,
             pendingRenameRegionID: pendingRenameRegionID,
-            renameText: renameText
+            renameText: renameText,
+            isRenaming: isRenaming
+        )
+    }
+
+    func submittingRename() -> OfflineRegionsListState {
+        OfflineRegionsListState(
+            regions: regions,
+            pendingRenameRegionID: pendingRenameRegionID,
+            renameText: renameText,
+            isRenaming: true
         )
     }
 
@@ -52,7 +65,7 @@ struct OfflineRegionsListView: View {
     let regions: [OfflineRegionListItem]
     let onRefresh: () async -> Void
     let onOpenRegion: (OfflineRegionListItem) -> Void
-    let onRenameRegion: (OfflineRegionListItem, String) async -> Void
+    let onRenameRegion: (OfflineRegionListItem, String) async -> Bool
     let onDeleteRegion: (OfflineRegionListItem) async -> Void
 
     @State private var viewState: OfflineRegionsListState
@@ -61,7 +74,7 @@ struct OfflineRegionsListView: View {
         regions: [OfflineRegionListItem],
         onRefresh: @escaping () async -> Void,
         onOpenRegion: @escaping (OfflineRegionListItem) -> Void,
-        onRenameRegion: @escaping (OfflineRegionListItem, String) async -> Void,
+        onRenameRegion: @escaping (OfflineRegionListItem, String) async -> Bool,
         onDeleteRegion: @escaping (OfflineRegionListItem) async -> Void
     ) {
         self.regions = regions
@@ -75,11 +88,12 @@ struct OfflineRegionsListView: View {
     var body: some View {
         Group {
             if regions.isEmpty {
-                ContentUnavailableView(
-                    "Offline Regions",
-                    systemImage: "arrow.down.circle",
-                    description: Text("No offline regions found")
-                )
+                VStack {
+                    Spacer()
+                    Text("No offline regions found")
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 4) {
@@ -107,44 +121,52 @@ struct OfflineRegionsListView: View {
                 }
             }
         }
-        .alert(
-            "Rename saved region",
-            isPresented: renameAlertBinding
-        ) {
-            TextField(
-                "Region name",
-                text: Binding(
-                    get: { viewState.renameText },
-                    set: { viewState = viewState.updateRenameText($0) }
+        .sheet(isPresented: renameSheetBinding) {
+            if let pendingRenameRegion = viewState.pendingRenameRegion {
+                OfflineRegionRenameSheet(
+                    regionName: Binding(
+                        get: { viewState.renameText },
+                        set: { viewState = viewState.updateRenameText($0) }
+                    ),
+                    isSaving: viewState.isRenaming,
+                    canSave: viewState.canConfirmRename,
+                    onDismiss: {
+                        guard !viewState.isRenaming else {
+                            return
+                        }
+                        viewState = viewState.dismissingRename()
+                    },
+                    onConfirm: {
+                        let requestedName = viewState.renameText
+                        viewState = viewState.submittingRename()
+                        Task {
+                            let didRename = await onRenameRegion(pendingRenameRegion, requestedName)
+                            if didRename {
+                                viewState = viewState.dismissingRename()
+                            } else {
+                                viewState = OfflineRegionsListState(
+                                    regions: regions,
+                                    pendingRenameRegionID: pendingRenameRegion.id,
+                                    renameText: requestedName
+                                )
+                            }
+                        }
+                    }
                 )
-            )
-            Button("Cancel", role: .cancel) {
-                viewState = viewState.dismissingRename()
+                .presentationDetents([.height(220)])
+                .presentationDragIndicator(.visible)
             }
-            Button("Save") {
-                guard let region = viewState.pendingRenameRegion else {
-                    return
-                }
-                let requestedName = viewState.renameText
-                viewState = viewState.dismissingRename()
-                Task {
-                    await onRenameRegion(region, requestedName)
-                }
-            }
-            .disabled(!viewState.canConfirmRename)
-        } message: {
-            Text("Enter a new name for this offline region.")
         }
         .onChange(of: regions) { _, newRegions in
             syncViewState(with: newRegions)
         }
     }
 
-    private var renameAlertBinding: Binding<Bool> {
+    private var renameSheetBinding: Binding<Bool> {
         Binding(
             get: { viewState.pendingRenameRegion != nil },
             set: { isPresented in
-                if !isPresented {
+                if !isPresented && !viewState.isRenaming {
                     viewState = viewState.dismissingRename()
                 }
             }
@@ -152,7 +174,17 @@ struct OfflineRegionsListView: View {
     }
 
     private func syncViewState(with regions: [OfflineRegionListItem]) {
-        viewState = OfflineRegionsListState(regions: regions)
+        let pendingRenameRegionID = viewState.pendingRenameRegionID
+        let shouldKeepPendingRename = pendingRenameRegionID.flatMap { regionID in
+            regions.first { $0.id == regionID }
+        } != nil
+
+        viewState = OfflineRegionsListState(
+            regions: regions,
+            pendingRenameRegionID: shouldKeepPendingRename ? pendingRenameRegionID : nil,
+            renameText: shouldKeepPendingRename ? viewState.renameText : "",
+            isRenaming: shouldKeepPendingRename ? viewState.isRenaming : false
+        )
     }
 }
 
@@ -163,26 +195,32 @@ private struct OfflineRegionCard: View {
     let onDeleteRegion: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             Button(action: onOpenRegion) {
-                HStack(spacing: 12) {
+                HStack(spacing: 0) {
                     Text(region.userLabel)
                         .font(.headline)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Spacer(minLength: 12)
-
-                    if let downloadPercent = region.downloadPercent {
-                        Text("\(downloadPercent)%")
-                            .font(.body.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                    Group {
+                        if let downloadPercent = region.downloadPercent {
+                            Text("\(downloadPercent)%")
+                                .font(.body.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                    .frame(width: 64, alignment: .trailing)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+
+            Spacer()
+                .frame(width: 8)
 
             Menu {
                 Button(action: onRenameRegion) {
@@ -196,7 +234,7 @@ private struct OfflineRegionCard: View {
                 Image(systemName: "ellipsis")
                     .font(.title3)
                     .foregroundStyle(.secondary)
-                    .frame(width: 32, height: 32)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("More options")
@@ -211,6 +249,69 @@ private struct OfflineRegionCard: View {
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(Color(uiColor: .separator).opacity(0.18), lineWidth: 1)
+        }
+    }
+}
+
+private struct OfflineRegionRenameSheet: View {
+    @Binding var regionName: String
+    let isSaving: Bool
+    let canSave: Bool
+    let onDismiss: () -> Void
+    let onConfirm: () -> Void
+    @FocusState private var isNameFieldFocused: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Region") {
+                    TextField("Region name", text: $regionName)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                        .focused($isNameFieldFocused)
+                        .submitLabel(.done)
+                        .disabled(isSaving)
+                        .onSubmit {
+                            guard canSave, !isSaving else {
+                                return
+                            }
+                            onConfirm()
+                        }
+                }
+            }
+            .navigationTitle("Rename region")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: onDismiss)
+                        .disabled(isSaving)
+                }
+
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(action: onConfirm) {
+                        if isSaving {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text("Save")
+                            }
+                        } else {
+                            Text("Save")
+                        }
+                    }
+                    .disabled(!canSave || isSaving)
+                }
+            }
+        }
+        .interactiveDismissDisabled(isSaving)
+        .task {
+            if !isSaving {
+                isNameFieldFocused = true
+            }
+        }
+        .onChange(of: isSaving) { _, newValue in
+            if !newValue {
+                isNameFieldFocused = true
+            }
         }
     }
 }

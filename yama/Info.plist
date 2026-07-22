@@ -4,6 +4,8 @@
 <dict>
 	<key>SERVER_URL</key>
 	<string>$(SERVER_URL)</string>
+	<key>DEBUG_BUILD</key>
+	<string>$(DEBUG_BUILD)</string>
 	<key>SUPABASE_PUBLISHABLE_KEY</key>
 	<string>$(SUPABASE_PUBLISHABLE_KEY)</string>
 	<key>GIDClientID</key>

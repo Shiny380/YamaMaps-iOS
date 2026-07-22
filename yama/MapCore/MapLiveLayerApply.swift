@@ -71,18 +71,15 @@ func selectExclusiveLayerGroup(
 /// When turning layering off, ensure only the first visible
 /// `avoidOverlap` group stays visible; hide the rest.
 func normalizeExclusiveLayerGroups(
-    currentGroups: [String: LayerGroup]
+    currentGroups: [String: LayerGroup],
+    orderedGroupIDs: [String]
 ) -> LayerGroupVisibilityUpdate {
-    let firstVisibleGroupID = currentGroups.values
-        .filter { $0.avoidOverlap && $0.visible }
-        .sorted {
-            if $0.label != $1.label {
-                return $0.label.localizedCaseInsensitiveCompare($1.label) == .orderedAscending
-            }
-            return $0.id.localizedCaseInsensitiveCompare($1.id) == .orderedAscending
-        }
-        .first?
-        .id
+    let firstVisibleGroupID = resolveOrderedLayerGroups(
+        layerGroups: currentGroups,
+        layerGroupOrder: orderedGroupIDs
+    )
+    .first { $0.avoidOverlap && $0.visible }?
+    .id
 
     guard let firstVisibleGroupID else {
         return LayerGroupVisibilityUpdate(

@@ -41,10 +41,6 @@ struct ServerEndpointBuilder {
         return url
     }
 
-    func feedbackSubmitURL() throws -> URL {
-        try url(appending: "/be/feedback/submit")
-    }
-
     func styleID(from styleURL: URL?) -> String? {
         guard let styleURL, !styleURL.absoluteString.isEmpty else { return nil }
         let absoluteString = styleURL.absoluteString

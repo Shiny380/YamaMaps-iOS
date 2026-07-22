@@ -1,4 +1,6 @@
 SERVER_URL = https:/$()/example.com
+DEBUG_BUILD = NO
+DEBUG_BUILD[config=Debug] = YES
 SUPABASE_PUBLISHABLE_KEY =
 GOOGLE_IOS_CLIENT_ID = example-ios-client-id.apps.googleusercontent.com
 GOOGLE_SERVER_CLIENT_ID = example-web-client-id.apps.googleusercontent.com

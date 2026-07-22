@@ -1,93 +1,167 @@
 import SwiftUI
 
+private enum LoginButtonStyle {
+    static let cornerRadius: CGFloat = 20
+    static let googleHeight: CGFloat = 56
+    static let actionHeight: CGFloat = 44
+    static let textFieldHeight: CGFloat = 44
+    static let textFieldCornerRadius: CGFloat = 10
+    static let googleBackground = Color(red: 242 / 255, green: 242 / 255, blue: 242 / 255)
+}
+
+private struct LoginTextFieldModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity)
+            .frame(height: LoginButtonStyle.textFieldHeight)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: LoginButtonStyle.textFieldCornerRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: LoginButtonStyle.textFieldCornerRadius, style: .continuous)
+                    .stroke(Color(.systemGray4), lineWidth: 1)
+            }
+    }
+}
+
+private extension View {
+    func loginTextFieldStyle() -> some View {
+        modifier(LoginTextFieldModifier())
+    }
+}
+
 @MainActor
 struct LoginView: View {
     @Bindable var controller: LoginFlowController
 
     var body: some View {
-        VStack {
+        VStack(spacing: 0) {
             Spacer()
 
-            VStack(spacing: 16) {
+            VStack(spacing: 0) {
                 Text("Sign in")
                     .font(.title2)
                     .fontWeight(.semibold)
 
-                Button("Continue with Google") {
+                Spacer().frame(height: 20)
+
+                Button {
                     Task {
                         await controller.signInWithGoogle()
                     }
+                } label: {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: LoginButtonStyle.cornerRadius, style: .continuous)
+                            .fill(LoginButtonStyle.googleBackground)
+
+                        Image("google_neutral_sq_ctn")
+                            .renderingMode(.original)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: LoginButtonStyle.googleHeight)
+                    .contentShape(RoundedRectangle(cornerRadius: LoginButtonStyle.cornerRadius, style: .continuous))
                 }
-                .buttonStyle(.borderedProminent)
                 .frame(maxWidth: .infinity)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Sign in with Google")
                 .disabled(controller.isLoading)
 
+                Spacer().frame(height: 16)
+
                 Divider()
+
+                Spacer().frame(height: 16)
 
                 TextField("Email", text: $controller.email)
                     .textInputAutocapitalization(.never)
                     .textContentType(.emailAddress)
                     .keyboardType(.emailAddress)
+                    .submitLabel(.done)
                     .autocorrectionDisabled()
-                    .textFieldStyle(.roundedBorder)
+                    .loginTextFieldStyle()
                     .disabled(controller.awaitingOtp || controller.isLoading)
+
+                Spacer().frame(height: 12)
 
                 if controller.awaitingOtp {
                     TextField("One-time code", text: $controller.otpCode)
                         .keyboardType(.numberPad)
-                        .textFieldStyle(.roundedBorder)
+                        .submitLabel(.done)
+                        .loginTextFieldStyle()
                         .disabled(controller.isLoading)
                         .onChange(of: controller.otpCode) { _, newValue in
                             controller.updateOtpCode(newValue)
                         }
 
-                    Button("Verify code") {
+                    Spacer().frame(height: 12)
+
+                    Button {
                         Task {
                             await controller.verifyOtp()
                         }
+                    } label: {
+                        Text("Verify code")
+                            .frame(maxWidth: .infinity, minHeight: LoginButtonStyle.actionHeight)
                     }
                     .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.roundedRectangle(radius: LoginButtonStyle.cornerRadius))
                     .frame(maxWidth: .infinity)
                     .disabled(controller.isLoading || controller.otpCode.isEmpty)
 
-                    Button("Use a different email") {
+                    Spacer().frame(height: 8)
+
+                    Button {
                         controller.resetOtpFlow()
+                    } label: {
+                        Text("Use a different email")
+                            .frame(maxWidth: .infinity, minHeight: LoginButtonStyle.actionHeight)
                     }
                     .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: LoginButtonStyle.cornerRadius))
                     .frame(maxWidth: .infinity)
                     .disabled(controller.isLoading)
                 } else {
-                    Button("Continue with email") {
+                    Button {
                         Task {
                             await controller.requestOtp()
                         }
+                    } label: {
+                        Text("Continue with email")
+                            .frame(maxWidth: .infinity, minHeight: LoginButtonStyle.actionHeight)
                     }
                     .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.roundedRectangle(radius: LoginButtonStyle.cornerRadius))
                     .frame(maxWidth: .infinity)
                     .disabled(controller.isLoading || !controller.isEmailValid)
                 }
 
                 if controller.isLoading {
+                    Spacer().frame(height: 16)
                     ProgressView()
                 }
 
                 if let errorMessage = controller.errorMessage, !errorMessage.isEmpty {
+                    Spacer().frame(height: 16)
                     Text(errorMessage)
                         .foregroundStyle(.red)
-                        .font(.footnote)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .font(.body)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
                 }
             }
-            .frame(maxWidth: 360)
-            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity)
 
             Spacer()
 
             if controller.showTemporarySkipLogin {
-                Button("Skip login (temporary)") {
+                Button {
                     controller.skipLoginTemporarily()
+                } label: {
+                    Text("Skip login (temporary)")
+                        .frame(maxWidth: .infinity, minHeight: LoginButtonStyle.actionHeight)
                 }
                 .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: LoginButtonStyle.cornerRadius))
+                .frame(maxWidth: .infinity)
                 .padding(.bottom, 24)
                 .disabled(controller.isLoading)
             } else {
@@ -95,6 +169,8 @@ struct LoginView: View {
                     .frame(height: 24)
             }
         }
-        .padding(.vertical)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 24)
+        .tint(AppTheme.defaultActiveColor)
     }
 }

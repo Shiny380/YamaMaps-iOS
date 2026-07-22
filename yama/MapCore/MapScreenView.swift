@@ -295,20 +295,8 @@ struct MapScreenView: View {
     }
 
     private var liveInput: MapSceneInput {
-        MapSceneInput(
-            selectedTarget: input.selectedTarget,
-            regionNavigationNonce: input.regionNavigationNonce,
-            baseMapStyles: input.baseMapStyles,
-            hasServerConnectionIssue: input.hasServerConnectionIssue,
-            onlineRegionOpenEffect: input.onlineRegionOpenEffect,
-            offlineRegionOpenEffect: input.offlineRegionOpenEffect,
-            routeDisplay: input.routeDisplay,
-            pendingLibraryOpenRequest: input.pendingLibraryOpenRequest,
-            pendingExternalOpenRequest: input.pendingExternalOpenRequest,
-            resolvedOpenAction: input.resolvedOpenAction,
+        input.copy(
             initialCamera: requestedCamera ?? input.initialCamera,
-            tileSources: input.tileSources,
-            layerGroups: input.layerGroups,
             uiState: liveUIState,
             locationState: locationInteractionState.locationState,
             bearingBoxState: MapBearingBoxState(
@@ -318,8 +306,8 @@ struct MapScreenView: View {
                 mapElevationMeters: input.bearingBoxState.mapElevationMeters
             ),
             isActionDockExpanded: input.isActionDockExpanded,
-            currentCanvasName: drawingCanvasSession.currentCanvasName,
-            lineTrackingDisplay: canvasCoordinator.lineTrackingDisplay(),
+            currentCanvasName: .some(drawingCanvasSession.currentCanvasName),
+            lineTrackingDisplay: .some(canvasCoordinator.lineTrackingDisplay()),
             isLineTrackingActive: canvasCoordinator.isLineTrackingActive(),
             isRecordingStarted: shouldShowRecordingStatusIndicator(recordingSnapshot),
             isRecordingPaused: recordingSnapshot.status == .paused && recordingSnapshot.hasStartedRecording,
@@ -345,7 +333,7 @@ struct MapScreenView: View {
         MapSceneLayerSheetState(
             input: liveInput,
             selectedOnlineRegion: selectedOnlineRegion,
-            layerGroups: liveInput.layerGroups.values.sorted { $0.label.localizedCaseInsensitiveCompare($1.label) == .orderedAscending },
+            layerGroups: liveInput.orderedLayerGroups,
             allowLayering: currentAllowLayering
         )
     }
@@ -614,6 +602,8 @@ struct MapScreenView: View {
                 onDismiss: dismissCanvasCloseSaveDialog,
                 onConfirm: confirmCanvasCloseSaveDialog
             )
+            .presentationDetents([.height(220)])
+            .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: isShowingRecordingImportPicker) {
             RecordingImportDocumentPicker(
@@ -1708,30 +1698,9 @@ private struct MapScreenChromeView: View {
     @State private var lineTrackingDisplay: String?
 
     private var chromeInput: MapSceneInput {
-        MapSceneInput(
-            selectedTarget: input.selectedTarget,
-            regionNavigationNonce: input.regionNavigationNonce,
-            baseMapStyles: input.baseMapStyles,
-            hasServerConnectionIssue: input.hasServerConnectionIssue,
-            onlineRegionOpenEffect: input.onlineRegionOpenEffect,
-            offlineRegionOpenEffect: input.offlineRegionOpenEffect,
-            routeDisplay: input.routeDisplay,
-            pendingLibraryOpenRequest: input.pendingLibraryOpenRequest,
-            pendingExternalOpenRequest: input.pendingExternalOpenRequest,
-            resolvedOpenAction: input.resolvedOpenAction,
-            initialCamera: input.initialCamera,
-            tileSources: input.tileSources,
-            layerGroups: input.layerGroups,
-            uiState: input.uiState,
-            locationState: input.locationState,
-            bearingBoxState: input.bearingBoxState,
-            isActionDockExpanded: input.isActionDockExpanded,
-            currentCanvasName: input.currentCanvasName,
-            lineTrackingDisplay: lineTrackingDisplay,
-            isLineTrackingActive: isLineTrackingActive,
-            isRecordingStarted: input.isRecordingStarted,
-            isRecordingPaused: input.isRecordingPaused,
-            isFreehandActive: input.isFreehandActive
+        input.copy(
+            lineTrackingDisplay: .some(lineTrackingDisplay),
+            isLineTrackingActive: isLineTrackingActive
         )
     }
 
@@ -1804,8 +1773,8 @@ private struct MapScreenChromeView: View {
                         layerGroups: input.layerGroups
                     )
                 )
-                .padding(.top, 12)
-                .padding(.leading, 12)
+                .padding(.top, 16)
+                .padding(.leading, 16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
 

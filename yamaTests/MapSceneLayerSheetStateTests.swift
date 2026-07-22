@@ -182,6 +182,72 @@ struct MapSceneLayerSheetStateTests {
         #expect(updated.layerGroups.filter(\.visible).count == 1)
     }
 
+    @Test func turningLayeringOffKeepsFirstVisibleOverlapGroupInCurrentOrder() {
+        let state = MapSceneLayerSheetState(
+            input: MapSceneInput(
+                selectedTarget: nil,
+                regionNavigationNonce: 0,
+                baseMapStyles: [],
+                hasServerConnectionIssue: false,
+                onlineRegionOpenEffect: nil,
+                offlineRegionOpenEffect: nil,
+                routeDisplay: MapRouteDisplayState(),
+                pendingLibraryOpenRequest: nil,
+                pendingExternalOpenRequest: nil,
+                resolvedOpenAction: nil,
+                initialCamera: SavedMapCamera(latitude: 0, longitude: 0, zoom: 0, bearing: 0, pitch: 0),
+                uiState: MapSceneUIState(activeSheet: .layers)
+            ),
+            selectedOnlineRegion: nil,
+            layerGroups: [
+                LayerGroup(id: "slope-angle", label: "Slope Angle", layers: [StyleLayer(id: "slope")], visible: true, avoidOverlap: true),
+                LayerGroup(id: "aspect", label: "Aspect", layers: [StyleLayer(id: "aspect")], visible: true, avoidOverlap: true)
+            ],
+            allowLayering: true
+        )
+
+        let updated = state.updatingAllowLayering(false)
+
+        #expect(updated.layerGroups[0].id == "slope-angle")
+        #expect(updated.layerGroups[0].visible == true)
+        #expect(updated.layerGroups[1].id == "aspect")
+        #expect(updated.layerGroups[1].visible == false)
+    }
+
+    @Test func inputOrderedLayerGroupsPreservesSourceOrderAcrossPartitions() {
+        let input = MapSceneInput(
+            selectedTarget: nil,
+            regionNavigationNonce: 0,
+            baseMapStyles: [],
+            hasServerConnectionIssue: false,
+            onlineRegionOpenEffect: nil,
+            offlineRegionOpenEffect: nil,
+            routeDisplay: MapRouteDisplayState(),
+            pendingLibraryOpenRequest: nil,
+            pendingExternalOpenRequest: nil,
+            resolvedOpenAction: nil,
+            initialCamera: SavedMapCamera(latitude: 0, longitude: 0, zoom: 0, bearing: 0, pitch: 0),
+            layerGroups: [
+                "aspect": LayerGroup(id: "aspect", label: "Aspect", layers: [StyleLayer(id: "aspect")], avoidOverlap: true),
+                "roads": LayerGroup(id: "roads", label: "Roads", layers: [StyleLayer(id: "roads")]),
+                "slope-angle": LayerGroup(id: "slope-angle", label: "Slope Angle", layers: [StyleLayer(id: "slope")], avoidOverlap: true),
+                "trails": LayerGroup(id: "trails", label: "Trails", layers: [StyleLayer(id: "trails")])
+            ],
+            layerGroupOrder: ["aspect", "roads", "slope-angle", "trails"],
+            uiState: MapSceneUIState(activeSheet: .layers)
+        )
+
+        let state = MapSceneLayerSheetState(
+            input: input,
+            selectedOnlineRegion: nil,
+            layerGroups: input.orderedLayerGroups,
+            allowLayering: false
+        )
+
+        #expect(state.normalLayerGroups.map(\.id) == ["roads", "trails"])
+        #expect(state.overlapLayerGroups.map(\.id) == ["aspect", "slope-angle"])
+    }
+
     @Test func offlineSheetShowsOnlyCurrentStyleAndDisablesSelection() throws {
         let target = try #require(
             SelectedOfflineMapTarget(

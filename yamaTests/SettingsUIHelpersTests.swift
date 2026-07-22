@@ -38,24 +38,24 @@ struct SettingsUIHelpersTests {
 
     @Test func feedbackValidationMatchesAndroidMessages() {
         #expect(feedbackValidationMessage(
-            userID: nil,
-            email: "",
-            feedback: String(repeating: "a", count: 60)
-        ) == "Unable to submit feedback: user not available.")
+            isUserAvailable: false,
+            email: "user@example.com",
+            feedback: String(repeating: "a", count: 30)
+        ) == feedbackUserUnavailableMessage)
         #expect(feedbackValidationMessage(
-            userID: "user-1",
+            isUserAvailable: true,
             email: "bad-email",
-            feedback: String(repeating: "a", count: 60)
-        ) == "Enter a valid email or leave it blank.")
+            feedback: String(repeating: "a", count: 30)
+        ) == feedbackInvalidEmailMessage)
         #expect(feedbackValidationMessage(
-            userID: "user-1",
+            isUserAvailable: true,
             email: "user@example.com",
-            feedback: String(repeating: "a", count: 50)
-        ) == "Feedback must be more than 50 characters.")
+            feedback: String(repeating: "a", count: feedbackMinimumCharacterCount)
+        ) == feedbackTooShortMessage)
         #expect(feedbackValidationMessage(
-            userID: "user-1",
+            isUserAvailable: true,
             email: "user@example.com",
-            feedback: String(repeating: "a", count: 51)
+            feedback: String(repeating: "a", count: feedbackMinimumCharacterCount + 1)
         ) == nil)
     }
 
@@ -73,5 +73,22 @@ struct SettingsUIHelpersTests {
         #expect(introductionPages.count == 8)
         #expect(introductionPages.first?.title == "Welcome to Yama Maps! 山")
         #expect(introductionPages.last?.title == "Now go explore!")
+    }
+
+    @Test func activeColorPresetsMatchAndroidOrderAndTitles() {
+        #expect(ActiveColorPreset.allCases.map(\.title) == [
+            "Default",
+            "Sky blue",
+            "Forest green",
+            "Light green",
+            "Dark orange",
+            "Red"
+        ])
+    }
+
+    @Test func settingsParityConstantsMatchAndroidLayoutValues() {
+        #expect(settingsBottomActionButtonHeight == 40)
+        #expect(settingsDockOptionMinWidth == 84)
+        #expect(feedbackMinimumCharacterCount == 20)
     }
 }

@@ -14,6 +14,7 @@ struct MapSceneInput: Equatable, Sendable {
     let initialCamera: SavedMapCamera
     let tileSources: [String: TileSource]
     let layerGroups: [String: LayerGroup]
+    let orderedLayerGroups: [LayerGroup]
     let uiState: MapSceneUIState
     let locationState: MapLocationState
     let bearingBoxState: MapBearingBoxState
@@ -39,6 +40,8 @@ struct MapSceneInput: Equatable, Sendable {
         initialCamera: SavedMapCamera,
         tileSources: [String: TileSource] = [:],
         layerGroups: [String: LayerGroup] = [:],
+        layerGroupOrder: [String] = [],
+        orderedLayerGroups: [LayerGroup]? = nil,
         uiState: MapSceneUIState = MapSceneUIState(),
         locationState: MapLocationState = MapLocationState(),
         bearingBoxState: MapBearingBoxState = MapBearingBoxState(),
@@ -63,6 +66,10 @@ struct MapSceneInput: Equatable, Sendable {
         self.initialCamera = initialCamera
         self.tileSources = tileSources
         self.layerGroups = layerGroups
+        self.orderedLayerGroups = orderedLayerGroups ?? resolveOrderedLayerGroups(
+            layerGroups: layerGroups,
+            layerGroupOrder: layerGroupOrder
+        )
         self.uiState = uiState
         self.locationState = locationState
         self.bearingBoxState = bearingBoxState
@@ -78,6 +85,60 @@ struct MapSceneInput: Equatable, Sendable {
 }
 
 extension MapSceneInput {
+    func copy(
+        selectedTarget: SelectedMapTarget? = nil,
+        regionNavigationNonce: Int? = nil,
+        baseMapStyles: [MapStyle]? = nil,
+        hasServerConnectionIssue: Bool? = nil,
+        onlineRegionOpenEffect: OnlineRegionOpenEffectState?? = nil,
+        offlineRegionOpenEffect: OfflineRegionOpenEffectState?? = nil,
+        routeDisplay: MapRouteDisplayState? = nil,
+        pendingLibraryOpenRequest: PendingLibraryMapOpenRequest?? = nil,
+        pendingExternalOpenRequest: PendingExternalMapOpenRequest?? = nil,
+        resolvedOpenAction: ResolvedMapSceneOpenAction?? = nil,
+        initialCamera: SavedMapCamera? = nil,
+        tileSources: [String: TileSource]? = nil,
+        layerGroups: [String: LayerGroup]? = nil,
+        orderedLayerGroups: [LayerGroup]? = nil,
+        uiState: MapSceneUIState? = nil,
+        locationState: MapLocationState? = nil,
+        bearingBoxState: MapBearingBoxState? = nil,
+        isActionDockExpanded: Bool? = nil,
+        currentCanvasName: String?? = nil,
+        lineTrackingDisplay: String?? = nil,
+        isLineTrackingActive: Bool? = nil,
+        isRecordingStarted: Bool? = nil,
+        isRecordingPaused: Bool? = nil,
+        isFreehandActive: Bool? = nil
+    ) -> MapSceneInput {
+        MapSceneInput(
+            selectedTarget: selectedTarget ?? self.selectedTarget,
+            regionNavigationNonce: regionNavigationNonce ?? self.regionNavigationNonce,
+            baseMapStyles: baseMapStyles ?? self.baseMapStyles,
+            hasServerConnectionIssue: hasServerConnectionIssue ?? self.hasServerConnectionIssue,
+            onlineRegionOpenEffect: onlineRegionOpenEffect ?? self.onlineRegionOpenEffect,
+            offlineRegionOpenEffect: offlineRegionOpenEffect ?? self.offlineRegionOpenEffect,
+            routeDisplay: routeDisplay ?? self.routeDisplay,
+            pendingLibraryOpenRequest: pendingLibraryOpenRequest ?? self.pendingLibraryOpenRequest,
+            pendingExternalOpenRequest: pendingExternalOpenRequest ?? self.pendingExternalOpenRequest,
+            resolvedOpenAction: resolvedOpenAction ?? self.resolvedOpenAction,
+            initialCamera: initialCamera ?? self.initialCamera,
+            tileSources: tileSources ?? self.tileSources,
+            layerGroups: layerGroups ?? self.layerGroups,
+            orderedLayerGroups: orderedLayerGroups ?? self.orderedLayerGroups,
+            uiState: uiState ?? self.uiState,
+            locationState: locationState ?? self.locationState,
+            bearingBoxState: bearingBoxState ?? self.bearingBoxState,
+            isActionDockExpanded: isActionDockExpanded ?? self.isActionDockExpanded,
+            currentCanvasName: currentCanvasName ?? self.currentCanvasName,
+            lineTrackingDisplay: lineTrackingDisplay ?? self.lineTrackingDisplay,
+            isLineTrackingActive: isLineTrackingActive ?? self.isLineTrackingActive,
+            isRecordingStarted: isRecordingStarted ?? self.isRecordingStarted,
+            isRecordingPaused: isRecordingPaused ?? self.isRecordingPaused,
+            isFreehandActive: isFreehandActive ?? self.isFreehandActive
+        )
+    }
+
     var mode: MapSceneMode {
         switch selectedTarget {
         case .offline:
@@ -101,6 +162,7 @@ extension MapSceneInput {
             nil
         }
     }
+
 
     var activeStyleURLString: String? {
         activeStyleSelection?.styleURI

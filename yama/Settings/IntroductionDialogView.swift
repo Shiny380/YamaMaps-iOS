@@ -5,13 +5,6 @@ struct IntroductionDialogView: View {
     let isCompleting: Bool
     let onDone: () -> Void
 
-    private enum Layout {
-        static let maxWidth: CGFloat = 560
-        static let maxHeight: CGFloat = 550
-        static let pageHorizontalPadding: CGFloat = 24
-        static let outerPadding: CGFloat = 24
-    }
-
     @State private var currentPage = 0
 
     private var primaryButtonTitle: String {
@@ -19,80 +12,64 @@ struct IntroductionDialogView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                Color.black.opacity(0.35)
-                    .ignoresSafeArea()
-
-                VStack(spacing: 0) {
-                    Spacer(minLength: 0)
-
-                    VStack(spacing: 0) {
-                        Spacer()
-                            .frame(height: 16)
-
-                        TabView(selection: $currentPage) {
-                            ForEach(Array(introductionPages.enumerated()), id: \.offset) { index, page in
-                                IntroductionPageView(page: page)
-                                    .padding(.horizontal, Layout.pageHorizontalPadding)
-                                    .tag(index)
-                            }
-                        }
-                        .tabViewStyle(.page(indexDisplayMode: .never))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .allowsHitTesting(!isCompleting)
-
-                        Spacer()
-                            .frame(height: 16)
-
-                        Divider()
-
-                        HStack(alignment: .center) {
-                            Button("Back") {
-                                goBack()
-                            }
-                            .disabled(currentPage == 0 || isCompleting)
-
-                            Spacer(minLength: 16)
-
-                            IntroductionPageIndicatorsView(
-                                currentPage: currentPage,
-                                pageCount: introductionPages.count
-                            )
-
-                            Spacer(minLength: 16)
-
-                            Button(primaryButtonTitle) {
-                                advanceOrComplete()
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(isCompleting)
-                        }
-                        .padding(.horizontal, Layout.pageHorizontalPadding)
-                        .padding(.top, 12)
-                        .padding(.bottom, 8)
-                    }
-                    .frame(maxWidth: Layout.maxWidth)
-                    .frame(height: dialogHeight(for: geometry))
-                    .background(
-                        RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .fill(Color(uiColor: .secondarySystemBackground))
-                            .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
+        NavigationStack {
+            TabView(selection: $currentPage) {
+                ForEach(Array(introductionPages.enumerated()), id: \.offset) { index, page in
+                    IntroductionPageView(page: page)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 20)
+                        .padding(.bottom, 12)
+                        .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .allowsHitTesting(!isCompleting)
+            .background(Color(uiColor: .systemGroupedBackground))
+            .navigationTitle("Welcome")
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 12) {
+                    IntroductionPageIndicatorsView(
+                        currentPage: currentPage,
+                        pageCount: introductionPages.count
                     )
 
-                    Spacer(minLength: 0)
+                    HStack(spacing: 12) {
+                        Button("Back") {
+                            goBack()
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(currentPage == 0 || isCompleting)
+
+                        Spacer(minLength: 0)
+
+                        Button(action: advanceOrComplete) {
+                            if isCompleting {
+                                HStack(spacing: 8) {
+                                    ProgressView()
+                                    Text(primaryButtonTitle)
+                                }
+                            } else {
+                                Text(primaryButtonTitle)
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(isCompleting)
+                    }
                 }
-                .padding(Layout.outerPadding)
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+                .padding(.bottom, 12)
+                .background(.bar)
             }
         }
         .interactiveDismissDisabled(true)
     }
 
-    private func dialogHeight(for geometry: GeometryProxy) -> CGFloat {
-        min(Layout.maxHeight, geometry.size.height * 0.9)
-    }
-
     private func goBack() {
+        guard currentPage > 0 else {
+            return
+        }
         withAnimation(.easeInOut) {
             currentPage -= 1
         }
@@ -116,16 +93,16 @@ private struct IntroductionPageView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 32) {
-            Text(page.title)
-                .font(.title3.weight(.semibold))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                Text(page.title)
+                    .font(.title2.weight(.semibold))
 
-            Text(page.description)
-                .font(.body)
-                .foregroundStyle(.secondary)
+                Text(page.description)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
                     ForEach(page.bullets, id: \.self) { bullet in
                         Text("• \(bullet)")
                             .font(.body)
@@ -133,27 +110,30 @@ private struct IntroductionPageView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 12)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-            if let footerLinkText = page.footerLinkText,
-               let footerLinkURLString = page.footerLinkURLString,
-               let url = URL(string: resolveExternalURLString(footerLinkURLString)) {
-                Button {
-                    openURL(url)
-                } label: {
-                    Text(footerLinkText)
+                if let footerLinkPrefixText = page.footerLinkPrefixText,
+                   let footerLinkText = page.footerLinkText,
+                   let footerLinkURLString = page.footerLinkURLString,
+                   let url = URL(string: resolveExternalURLString(footerLinkURLString)) {
+                    Text(introductionFooterLinkText(prefix: footerLinkPrefixText, linkText: footerLinkText, url: url))
                         .font(.body)
-                        .foregroundStyle(Color.accentColor)
-                        .multilineTextAlignment(.leading)
+                        .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.plain)
             }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
+}
+
+private func introductionFooterLinkText(prefix: String, linkText: String, url: URL) -> AttributedString {
+    var text = AttributedString(prefix)
+    var link = AttributedString(linkText)
+    link.link = url
+    link.foregroundColor = .accentColor
+    link.underlineStyle = .single
+    text += link
+    return text
 }
 
 private struct IntroductionPageIndicatorsView: View {
