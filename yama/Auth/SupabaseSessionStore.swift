@@ -1,7 +1,11 @@
 import Foundation
 import Supabase
 
-struct SupabaseSessionStore: AuthLocalStorage {
+protocol AuthSessionStorageInspecting: Sendable {
+    func contains(key: String) throws -> Bool
+}
+
+struct SupabaseSessionStore: AuthLocalStorage, AuthSessionStorageInspecting {
     private let keychain: any KeychainStoring
 
     init(keychain: any KeychainStoring = KeychainStore(service: "com.dmcdev.yama.supabase.auth")) {
@@ -18,5 +22,9 @@ struct SupabaseSessionStore: AuthLocalStorage {
 
     func remove(key: String) throws {
         try keychain.removeValue(for: key)
+    }
+
+    func contains(key: String) throws -> Bool {
+        try keychain.get(for: key) != nil
     }
 }

@@ -128,7 +128,7 @@ struct MapSceneLayerSheetView: View {
         }
         .presentationDetents([.medium, .large])
         .onChange(of: state) { _, newState in
-            viewState = newState
+            viewState = newState.mergingPresentationState(from: viewState)
         }
     }
 }

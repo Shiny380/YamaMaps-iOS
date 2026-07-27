@@ -195,10 +195,63 @@ enum DrawingGeoJSONExporter {
     }
 }
 
+enum DrawingGeoJSONBridge {
+    static func buildPrivateCloudGeoJSON(
+        from canvas: SavedCanvas,
+        exportedAt: String
+    ) throws -> String {
+        try DrawingGeoJSONExporter.buildGeoJSON(
+            drawings: canvas.drawings,
+            metadata: ExportableCanvasMetadata(
+                regionID: canvas.regionID,
+                canvasName: canvas.name,
+                canvasNotes: canvas.notes,
+                canvasID: nil,
+                exportedAt: exportedAt
+            ),
+            scope: .entireCanvas
+        )
+    }
+
+    static func importRemotePrivateGeoJSON(
+        _ geoJSON: String,
+        fallbackRegionID: String?
+    ) throws -> ImportedCanvasPayload {
+        try DrawingGeoJSONImporter.parseGeoJSON(
+            geoJSON,
+            fileDisplayName: nil,
+            fallbackRegionID: fallbackRegionID
+        )
+    }
+
+    static func importPublishedGeoJSON(
+        _ geoJSON: String,
+        fallbackRegionID: String?
+    ) throws -> ImportedCanvasPayload {
+        try DrawingGeoJSONImporter.parseGeoJSON(
+            geoJSON,
+            fileDisplayName: nil,
+            fallbackRegionID: fallbackRegionID
+        )
+    }
+}
+
 enum DrawingGeoJSONImporter {
     static func parseGeoJSON(
         _ geoJSON: String,
         fileDisplayName: String?
+    ) throws -> ImportedCanvasPayload {
+        try parseGeoJSON(
+            geoJSON,
+            fileDisplayName: fileDisplayName,
+            fallbackRegionID: nil
+        )
+    }
+
+    static func parseGeoJSON(
+        _ geoJSON: String,
+        fileDisplayName: String?,
+        fallbackRegionID: String?
     ) throws -> ImportedCanvasPayload {
         let rawObject: Any
         do {
@@ -218,7 +271,8 @@ enum DrawingGeoJSONImporter {
         }
 
         let metadata = featureCollection["metadata"] as? [String: Any]
-        guard let regionID = stringValue(metadata?["regionId"])?.trimmedNonEmpty else {
+        guard let regionID = stringValue(metadata?["regionId"])?.trimmedNonEmpty
+            ?? fallbackRegionID?.trimmedNonEmpty else {
             throw GeoJSONImportError.missingRegionID
         }
 

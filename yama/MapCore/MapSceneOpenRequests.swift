@@ -60,6 +60,7 @@ enum ResolvedMapSceneOpenAction: Equatable, Sendable, Codable {
     case openRecording(LibraryRecordingOpenPayload)
     case openImportedGeoJSON(ImportedGeoJSONOpenPayload)
     case openImportedGPX(RouteDisplayPayload)
+    case openCommunityCanvas(CommunityCanvasOpenPayload)
 }
 
 func resolvePendingLibraryMapOpenAction(

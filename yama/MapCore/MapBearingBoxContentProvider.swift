@@ -13,21 +13,6 @@ struct MapBearingBoxContent: Equatable, Sendable {
     let locationElevationLine: String
 }
 
-struct MapBearingBoxDEMQueryRequest: Equatable, Sendable {
-    let sourceID: String
-    let latitude: Double
-    let longitude: Double
-}
-
-protocol MapBearingBoxDEMQuerying: Sendable {
-    func elevationMeters(for request: MapBearingBoxDEMQueryRequest) async -> Double?
-}
-
-struct PlaceholderMapBearingBoxDEMQueryService: MapBearingBoxDEMQuerying {
-    func elevationMeters(for request: MapBearingBoxDEMQueryRequest) async -> Double? {
-        nil
-    }
-}
 
 enum MapBearingBoxContentProvider {
     static func content(
@@ -46,7 +31,7 @@ enum MapBearingBoxContentProvider {
     static func pendingDEMQueryRequest(
         bearingBoxState: MapBearingBoxState,
         rasterDEMSourceID: String?
-    ) -> MapBearingBoxDEMQueryRequest? {
+    ) -> MapDEMQueryRequest? {
         guard bearingBoxState.isExpanded,
               let camera = bearingBoxState.camera else {
             return nil
@@ -55,7 +40,7 @@ enum MapBearingBoxContentProvider {
         guard let sourceID, !sourceID.isEmpty else {
             return nil
         }
-        return MapBearingBoxDEMQueryRequest(
+        return MapDEMQueryRequest(
             sourceID: sourceID,
             latitude: camera.latitude,
             longitude: camera.longitude

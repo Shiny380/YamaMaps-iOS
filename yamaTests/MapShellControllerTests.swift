@@ -983,6 +983,42 @@ struct MapShellControllerTests {
         #expect(controller.sceneInput.resolvedOpenAction == .openImportedGPX(payload))
     }
 
+    @Test func importedGeoJSONResolvedActionConsumesPendingExternalRequest() async throws {
+        let region = NavRegion(
+            id: "region-1",
+            name: "Region One",
+            bounds: RegionBounds(north: 2, east: 2, south: 1, west: 1),
+            available: true,
+            subRegions: [],
+            availableStyleIDs: [],
+            defaultStyleID: nil,
+            info: nil
+        )
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [MapRegionProvider(id: "provider-1", name: "Provider", navRegions: [region])], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+        let payload = ImportedGeoJSONOpenPayload(
+            regionID: "region-1",
+            canvasID: "canvas-1",
+            canvasName: "Imported Canvas"
+        )
+        let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
+
+        await controller.loadServerDataIfNeeded()
+        controller.queueExternalMapOpenRequest(.geoJSON(payload))
+        controller.selectTarget(.online(target))
+
+        #expect(controller.sceneInput.resolvedOpenAction == .openImportedGeoJSON(payload))
+        controller.consumeResolvedOpenAction()
+        #expect(controller.sceneInput.pendingExternalOpenRequest == nil)
+        #expect(controller.sceneInput.resolvedOpenAction == nil)
+    }
+
     @Test func externalFileOpenDedupesWithinOneSecondAndAppendsUniqueRequestSuffix() {
         let controller = MapShellController(
             user: User(id: "user-1", displayName: nil, email: nil),

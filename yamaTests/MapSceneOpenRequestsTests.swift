@@ -123,4 +123,33 @@ struct MapSceneOpenRequestsTests {
 
         #expect(resolved == .openImportedGPX(payload))
     }
+
+    @Test func resolvesImportedGeoJSONWhenRegionMatches() throws {
+        let payload = ImportedGeoJSONOpenPayload(
+            regionID: "region-1",
+            canvasID: "canvas-1",
+            canvasName: "Imported Canvas"
+        )
+        let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
+
+        let resolved = resolveMapSceneOpenAction(
+            libraryRequest: nil,
+            externalRequest: .geoJSON(payload),
+            selectedTarget: .online(target)
+        )
+
+        #expect(resolved == .openImportedGeoJSON(payload))
+    }
+
+    @Test func resolveCommunityCanvasResolvedMapOpenActionMatchesCommunityCase() {
+        let payload = CommunityCanvasOpenPayload(
+            requestToken: 3,
+            regionID: "region-9",
+            title: "Published",
+            notes: "Notes",
+            drawings: []
+        )
+
+        #expect(resolveCommunityCanvasResolvedMapOpenAction(.openCommunityCanvas(payload)) == payload)
+    }
 }

@@ -25,7 +25,7 @@ struct AuthParityTests {
             displayName: "Temporary User",
             email: "temporary.user@local.test"
         ))
-        #expect(sessionController.authState == .signedIn)
+        #expect(sessionController.authState == .signedIn(sessionHealth: .healthy))
         #expect(controller.awaitingOtp == false)
         #expect(controller.errorMessage == nil)
     }

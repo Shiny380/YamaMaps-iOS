@@ -70,6 +70,7 @@ struct SharedAuthenticatedHTTPClientTests {
         #expect(requests[0].headers["Authorization"] == "Bearer old-access")
         #expect(requests[1].headers["Authorization"] == "Bearer new-access")
         #expect(repository.refreshCalls == 1)
+        #expect(repository.emittedSignals == [.sessionRecovered])
     }
 
     @Test func sendReusesLatestAccessTokenWithoutRefreshingWhenAnotherRequestAlreadyRotatedIt() async throws {
@@ -97,11 +98,7 @@ struct SharedAuthenticatedHTTPClientTests {
         #expect(repository.refreshCalls == 0)
     }
 
-    @Test func sendTerminalRefreshFailureClearsLocalStateAndReturnsOriginalResponse() async throws {
-        let notifier = UnauthorizedNotifier()
-        var unauthorizedCount = 0
-        notifier.addListener { unauthorizedCount += 1 }
-
+    @Test func sendTerminalRefreshFailureKeepsLocalStateAndReturnsOriginalResponse() async throws {
         let transport = StubHTTPTransport(response: HTTPResponse(statusCode: 401, headers: [:], body: Data()))
         let repository = StubSupabaseSessionAuthRepository(
             currentAccessTokenValue: "old-access",
@@ -116,8 +113,8 @@ struct SharedAuthenticatedHTTPClientTests {
         let response = try await client.send(HTTPRequest(url: URL(string: "https://example.com/v1/available_regions")!))
 
         #expect(response.statusCode == 401)
-        #expect(repository.clearLocalSessionCalls == [true])
-        #expect(unauthorizedCount == 0)
+        #expect(repository.clearLocalSessionCalls.isEmpty)
+        #expect(repository.emittedSignals == [.reauthenticationRequired])
     }
 
     @Test func sendTransientRefreshFailureKeepsLocalStateAndReturnsOriginalResponse() async throws {
@@ -137,6 +134,7 @@ struct SharedAuthenticatedHTTPClientTests {
         #expect(response.statusCode == 401)
         #expect(repository.clearLocalSessionCalls.isEmpty)
         #expect(repository.refreshCalls == 1)
+        #expect(repository.emittedSignals == [.transientFailure])
     }
 
     @Test func sendForbiddenResponseDoesNotRefreshOrClearSession() async throws {

@@ -1,6 +1,6 @@
 import Foundation
 
-enum MainMenuTab: String, Equatable, Sendable, Codable {
+enum MainMenuTab: String, Equatable, Hashable, Sendable, Codable {
     case regions
     case library
     case community

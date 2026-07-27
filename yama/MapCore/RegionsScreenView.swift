@@ -271,7 +271,7 @@ private struct RegionCard: View {
         }
         .padding(.trailing, showsInfoButton ? 4 : 0)
         .frame(maxWidth: .infinity)
-        .background(Color(uiColor: .secondarySystemBackground))
+        .background(AppTheme.chromeSecondary)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)

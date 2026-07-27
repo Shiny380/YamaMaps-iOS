@@ -4,6 +4,7 @@ import SwiftUI
 struct AppAuthGateView: View {
     @State private var sessionController: AuthSessionController
     @State private var loginController: LoginFlowController
+    @State private var communityMapOpenRouter = CommunityMapOpenRouter()
     let pendingExternalOpenURL: URL?
     let onConsumePendingExternalOpenURL: () -> Void
 
@@ -28,6 +29,7 @@ struct AppAuthGateView: View {
                 AppShellView(
                     user: user,
                     unauthorizedNotifier: sessionController.unauthorizedNotifier,
+                    communityMapOpenRouter: communityMapOpenRouter,
                     pendingExternalOpenURL: pendingExternalOpenURL,
                     onConsumePendingExternalOpenURL: onConsumePendingExternalOpenURL,
                     onSubmitFeedback: submitFeedback,

@@ -244,7 +244,7 @@ private struct OfflineRegionCard: View {
         .padding(.trailing, 4)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity)
-        .background(Color(uiColor: .secondarySystemBackground))
+        .background(AppTheme.chromeSecondary)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)

@@ -48,7 +48,7 @@ func resolveRecordingResolvedMapOpenAction(
         return .open(payload.route)
     case let .openImportedGPX(payload):
         return .open(payload)
-    case .openCanvas, .openImportedGeoJSON, nil:
+    case .openCanvas, .openImportedGeoJSON, .openCommunityCanvas, nil:
         return nil
     }
 }

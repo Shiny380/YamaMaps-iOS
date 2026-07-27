@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor
 struct AppShellView: View {
     @State private var controller: MapShellController
+    private let communityMapOpenRouter: CommunityMapOpenRouter
     private let pendingExternalOpenURL: URL?
     private let onConsumePendingExternalOpenURL: () -> Void
     private let onSubmitFeedback: (String?, String?, String) async throws -> Void
@@ -11,6 +12,7 @@ struct AppShellView: View {
     init(
         user: User,
         unauthorizedNotifier: UnauthorizedNotifier,
+        communityMapOpenRouter: CommunityMapOpenRouter,
         pendingExternalOpenURL: URL? = nil,
         onConsumePendingExternalOpenURL: @escaping () -> Void = {},
         onSubmitFeedback: @escaping (String?, String?, String) async throws -> Void,
@@ -19,9 +21,11 @@ struct AppShellView: View {
         _controller = State(
             initialValue: MapShellController(
                 user: user,
-                unauthorizedNotifier: unauthorizedNotifier
+                unauthorizedNotifier: unauthorizedNotifier,
+                communityMapOpenRouter: communityMapOpenRouter
             )
         )
+        self.communityMapOpenRouter = communityMapOpenRouter
         self.pendingExternalOpenURL = pendingExternalOpenURL
         self.onConsumePendingExternalOpenURL = onConsumePendingExternalOpenURL
         self.onSubmitFeedback = onSubmitFeedback
@@ -38,7 +42,12 @@ struct AppShellView: View {
         )
         .tint(controller.settingsState.activeColorPreset.color)
         .task {
+            communityMapOpenRouter.attachHandler(controller)
             await controller.loadServerDataIfNeeded()
+            controller.flushPendingCommunityMapOpenRequestIfPossible()
+        }
+        .onDisappear {
+            communityMapOpenRouter.detachHandler(controller)
         }
     }
 }
@@ -193,52 +202,66 @@ private struct MainMenuShellView: View {
 
     var body: some View {
         TabView(selection: selectedTab) {
-            RegionsScreenView(controller: controller)
-                .tabItem {
-                    Label(MainMenuTab.regions.presentation.title, systemImage: MainMenuTab.regions.presentation.systemImage)
-                }
-                .tag(MainMenuTab.regions)
+            Tab(
+                MainMenuTab.regions.presentation.title,
+                systemImage: MainMenuTab.regions.presentation.systemImage,
+                value: MainMenuTab.regions
+            ) {
+                RegionsScreenView(controller: controller)
+            }
 
-            LibraryScreenView(controller: controller)
-                .tabItem {
-                    Label(MainMenuTab.library.presentation.title, systemImage: MainMenuTab.library.presentation.systemImage)
-                }
-                .tag(MainMenuTab.library)
+            Tab(
+                MainMenuTab.library.presentation.title,
+                systemImage: MainMenuTab.library.presentation.systemImage,
+                value: MainMenuTab.library
+            ) {
+                LibraryScreenView(controller: controller)
+            }
 
-            PlaceholderFeatureScreen(
-                title: MainMenuTab.community.presentation.title,
+            Tab(
+                MainMenuTab.community.presentation.title,
                 systemImage: MainMenuTab.community.presentation.systemImage,
-                message: MainMenuTab.community.presentation.placeholderMessage ?? ""
-            )
-            .tabItem {
-                Label(MainMenuTab.community.presentation.title, systemImage: MainMenuTab.community.presentation.systemImage)
+                value: MainMenuTab.community
+            ) {
+                if let model = controller.communityScreenModel {
+                    CommunityScreenView(model: model)
+                } else {
+                    PlaceholderFeatureScreen(
+                        title: MainMenuTab.community.presentation.title,
+                        systemImage: MainMenuTab.community.presentation.systemImage,
+                        message: MainMenuTab.community.presentation.placeholderMessage ?? ""
+                    )
+                }
             }
-            .tag(MainMenuTab.community)
 
-            PlaceholderFeatureScreen(
-                title: MainMenuTab.profile.presentation.title,
+            Tab(
+                MainMenuTab.profile.presentation.title,
                 systemImage: MainMenuTab.profile.presentation.systemImage,
-                message: MainMenuTab.profile.presentation.placeholderMessage ?? ""
-            )
-            .tabItem {
-                Label(MainMenuTab.profile.presentation.title, systemImage: MainMenuTab.profile.presentation.systemImage)
+                value: MainMenuTab.profile
+            ) {
+                PlaceholderFeatureScreen(
+                    title: MainMenuTab.profile.presentation.title,
+                    systemImage: MainMenuTab.profile.presentation.systemImage,
+                    message: MainMenuTab.profile.presentation.placeholderMessage ?? ""
+                )
             }
-            .tag(MainMenuTab.profile)
 
-            SettingsScreenView(
-                state: controller.settingsState,
-                onSubmitFeedback: onSubmitFeedback,
-                onActionDockSideChange: controller.setActionDockSide,
-                onActiveColorPresetChange: controller.setActiveColorPreset,
-                onApplyServerBaseURL: controller.applyDebugServerBaseURLOverride,
-                onResetServerBaseURL: controller.resetDebugServerBaseURLOverride,
-                onResetIntroduction: controller.resetIntroduction,
-                onSignOut: onSignOut
-            )
-            .tabItem {
-                Label(MainMenuTab.settings.presentation.title, systemImage: MainMenuTab.settings.presentation.systemImage)
+            Tab(
+                MainMenuTab.settings.presentation.title,
+                systemImage: MainMenuTab.settings.presentation.systemImage,
+                value: MainMenuTab.settings
+            ) {
+                SettingsScreenView(
+                    state: controller.settingsState,
+                    onSubmitFeedback: onSubmitFeedback,
+                    onActionDockSideChange: controller.setActionDockSide,
+                    onActiveColorPresetChange: controller.setActiveColorPreset,
+                    onApplyServerBaseURL: controller.applyDebugServerBaseURLOverride,
+                    onResetServerBaseURL: controller.resetDebugServerBaseURLOverride,
+                    onResetIntroduction: controller.resetIntroduction,
+                    onSignOut: onSignOut
+                )
             }
-            .tag(MainMenuTab.settings)
         }
     }
 }

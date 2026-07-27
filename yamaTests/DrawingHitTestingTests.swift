@@ -110,4 +110,79 @@ struct DrawingHitTestingTests {
 
         #expect(hit == nil)
     }
+
+    @Test func endpointHitRadiusScalesFromAndroidPixelsToIOSPoints() {
+        let drawing = ProjectedDrawing(
+            drawing: MapDrawing(
+                id: "line-1",
+                featureType: .line,
+                points: [GeoPoint(latitude: 0, longitude: 0), GeoPoint(latitude: 0, longitude: 1)]
+            ),
+            points: [ScreenPoint(x: 0, y: 0), ScreenPoint(x: 100, y: 0)]
+        )
+
+        #expect(DrawingHitTesting.nearestEndpointHit(
+            tap: ScreenPoint(x: 12, y: 0),
+            drawing: drawing,
+            screenScale: 2
+        )?.target == .endpoint(drawingID: "line-1", endpointIndex: 0))
+
+        #expect(DrawingHitTesting.nearestEndpointHit(
+            tap: ScreenPoint(x: 12, y: 0),
+            drawing: drawing,
+            screenScale: 3
+        ) == nil)
+    }
+
+    @Test func preferredDrawingBodyHitMatchesAndroidPriorityOrdering() {
+        let line = ProjectedDrawing(
+            drawing: MapDrawing(
+                id: "line-1",
+                featureType: .line,
+                points: [GeoPoint(latitude: 0, longitude: 0), GeoPoint(latitude: 0, longitude: 1)]
+            ),
+            points: [ScreenPoint(x: 0, y: 0), ScreenPoint(x: 40, y: 0)]
+        )
+        let poi = ProjectedDrawing(
+            drawing: MapDrawing(
+                id: "poi-1",
+                featureType: .poi,
+                points: [GeoPoint(latitude: 0, longitude: 0)]
+            ),
+            points: [ScreenPoint(x: 20, y: 10)]
+        )
+
+        let hit = DrawingHitTesting.preferredDrawingBodyHit(
+            tap: ScreenPoint(x: 20, y: 4),
+            drawings: [line, poi]
+        )
+
+        #expect(hit?.target == .drawingBody(drawingID: "poi-1"))
+    }
+
+    @Test func preferredBrowseHitTargetLetsPoiBeatOverlappingLineSegments() {
+        let line = ProjectedDrawing(
+            drawing: MapDrawing(
+                id: "line-1",
+                featureType: .line,
+                points: [GeoPoint(latitude: 0, longitude: 0), GeoPoint(latitude: 0, longitude: 1)]
+            ),
+            points: [ScreenPoint(x: 0, y: 0), ScreenPoint(x: 40, y: 0)]
+        )
+        let poi = ProjectedDrawing(
+            drawing: MapDrawing(
+                id: "poi-1",
+                featureType: .poi,
+                points: [GeoPoint(latitude: 0, longitude: 0)]
+            ),
+            points: [ScreenPoint(x: 20, y: 8)]
+        )
+
+        let hit = DrawingHitTesting.resolvePreferredBrowseHitTarget(
+            tap: ScreenPoint(x: 20, y: 4),
+            drawings: [line, poi]
+        )
+
+        #expect(hit?.target == .drawingBody(drawingID: "poi-1"))
+    }
 }

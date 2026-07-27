@@ -2,12 +2,11 @@ import Foundation
 
 func requestCanvasCloseIfDirty(
     drawingCanvasSession: DrawingCanvasSessionState,
-    savedCanvases: [SavedCanvas],
     setPendingCanvasCloseAction: (PendingCanvasCloseAction?) -> Void,
     setShowUnsavedCanvasChangesDialog: (Bool) -> Void,
     continueClose: @escaping @Sendable () -> Void
 ) {
-    if !hasUnsavedCanvasChanges(drawingCanvasSession: drawingCanvasSession, savedCanvases: savedCanvases) {
+    if !hasUnsavedCanvasChanges(drawingCanvasSession: drawingCanvasSession) {
         continueClose()
         return
     }

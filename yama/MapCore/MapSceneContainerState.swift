@@ -71,6 +71,8 @@ struct MapSceneContainerState: Equatable, Sendable {
                 return "GeoJSON · \(payload.canvasName)"
             case let .openImportedGPX(payload):
                 return "GPX · \(payload.name)"
+            case let .openCommunityCanvas(payload):
+                return "Community · \(payload.title)"
             case nil:
                 return nil
             }

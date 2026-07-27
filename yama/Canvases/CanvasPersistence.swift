@@ -9,6 +9,30 @@ struct SavedCanvas: Equatable, Sendable, Codable {
     let createdAtEpochMilliseconds: Int64
     let updatedAtEpochMilliseconds: Int64
     let drawings: [MapDrawing]
+    let cloud: SavedCanvasCloudState
+    let publish: SavedCanvasPublishState
+
+    init(
+        id: String,
+        userID: String,
+        regionID: String,
+        info: CanvasInfo,
+        createdAtEpochMilliseconds: Int64,
+        updatedAtEpochMilliseconds: Int64,
+        drawings: [MapDrawing],
+        cloud: SavedCanvasCloudState = SavedCanvasCloudState(),
+        publish: SavedCanvasPublishState = SavedCanvasPublishState()
+    ) {
+        self.id = id
+        self.userID = userID
+        self.regionID = regionID
+        self.info = info
+        self.createdAtEpochMilliseconds = createdAtEpochMilliseconds
+        self.updatedAtEpochMilliseconds = updatedAtEpochMilliseconds
+        self.drawings = drawings
+        self.cloud = cloud
+        self.publish = publish
+    }
 
     var name: String {
         info.title ?? ""
@@ -16,6 +40,18 @@ struct SavedCanvas: Equatable, Sendable, Codable {
 
     var notes: String {
         info.notes
+    }
+
+    var syncEnabled: Bool {
+        cloud.syncEnabled
+    }
+
+    var cloudSyncDirty: Bool {
+        cloud.cloudSyncDirty
+    }
+
+    var cloudVersion: Int? {
+        cloud.cloudVersion
     }
 }
 
@@ -29,6 +65,8 @@ private struct StoredCanvasRecord: Codable {
     let createdAtEpochMilliseconds: Int64
     let updatedAtEpochMilliseconds: Int64
     let drawings: [MapDrawing]
+    let cloud: StoredCanvasCloudState?
+    let publish: StoredCanvasPublishState?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -40,6 +78,8 @@ private struct StoredCanvasRecord: Codable {
         case createdAtEpochMilliseconds = "createdAtEpochMs"
         case updatedAtEpochMilliseconds = "updatedAtEpochMs"
         case drawings
+        case cloud
+        case publish
     }
 
     func toSavedCanvas() -> SavedCanvas {
@@ -50,7 +90,109 @@ private struct StoredCanvasRecord: Codable {
             info: info ?? CanvasInfo(title: name, notes: notes ?? ""),
             createdAtEpochMilliseconds: createdAtEpochMilliseconds,
             updatedAtEpochMilliseconds: updatedAtEpochMilliseconds,
-            drawings: drawings
+            drawings: drawings,
+            cloud: cloud?.toSavedCanvasCloudState() ?? SavedCanvasCloudState(),
+            publish: publish?.toSavedCanvasPublishState() ?? SavedCanvasPublishState()
+        )
+    }
+}
+
+private struct StoredCanvasCloudState: Codable {
+    let syncEnabled: Bool?
+    let cloudDocumentID: String?
+    let cloudVersion: Int?
+    let cloudSizeBytes: Int64?
+    let cloudSyncDirty: Bool?
+    let syncStatus: SavedCanvasCloudSyncStatus?
+    let syncErrorCode: SavedCanvasCloudErrorCode?
+    let syncErrorMessage: String?
+    let lastSyncAttemptAtEpochMilliseconds: Int64?
+    let lastSyncSucceededAtEpochMilliseconds: Int64?
+    let deleteState: SavedCanvasCloudDeleteState?
+    let restorableCloudDocumentID: String?
+    let deletedAtEpochMilliseconds: Int64?
+
+    enum CodingKeys: String, CodingKey {
+        case syncEnabled
+        case cloudDocumentID = "cloudDocumentId"
+        case cloudVersion
+        case cloudSizeBytes
+        case cloudSyncDirty
+        case syncStatus
+        case syncErrorCode
+        case syncErrorMessage
+        case lastSyncAttemptAtEpochMilliseconds = "lastSyncAttemptAtEpochMs"
+        case lastSyncSucceededAtEpochMilliseconds = "lastSyncSucceededAtEpochMs"
+        case deleteState
+        case restorableCloudDocumentID = "restorableCloudDocumentId"
+        case deletedAtEpochMilliseconds = "deletedAtEpochMs"
+    }
+
+    func toSavedCanvasCloudState() -> SavedCanvasCloudState {
+        SavedCanvasCloudState(
+            syncEnabled: syncEnabled ?? false,
+            cloudDocumentID: cloudDocumentID,
+            cloudVersion: cloudVersion,
+            cloudSizeBytes: cloudSizeBytes,
+            cloudSyncDirty: cloudSyncDirty ?? false,
+            syncStatus: syncStatus ?? .localOnly,
+            syncErrorCode: syncErrorCode,
+            syncErrorMessage: syncErrorMessage,
+            lastSyncAttemptAtEpochMilliseconds: lastSyncAttemptAtEpochMilliseconds,
+            lastSyncSucceededAtEpochMilliseconds: lastSyncSucceededAtEpochMilliseconds,
+            deleteState: deleteState ?? .none,
+            restorableCloudDocumentID: restorableCloudDocumentID,
+            deletedAtEpochMilliseconds: deletedAtEpochMilliseconds
+        )
+    }
+}
+
+private struct StoredCanvasPublishState: Codable {
+    let publishedDocumentID: String?
+    let publishedSlug: String?
+    let publishedTitle: String?
+    let publishedDescription: String?
+    let publishedVisibility: String?
+    let publishedModerationStatus: String?
+    let publishedSourceVersion: Int?
+    let publishedSizeBytes: Int64?
+    let publishedBbox: [Double]?
+    let publishedCentroid: [Double]?
+    let publishedReportCount: Int?
+    let publishedCreatedAt: String?
+    let publishedUpdatedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case publishedDocumentID = "publishedDocumentId"
+        case publishedSlug
+        case publishedTitle
+        case publishedDescription
+        case publishedVisibility
+        case publishedModerationStatus
+        case publishedSourceVersion
+        case publishedSizeBytes
+        case publishedBbox
+        case publishedCentroid
+        case publishedReportCount
+        case publishedCreatedAt
+        case publishedUpdatedAt
+    }
+
+    func toSavedCanvasPublishState() -> SavedCanvasPublishState {
+        SavedCanvasPublishState(
+            publishedDocumentID: publishedDocumentID,
+            publishedSlug: publishedSlug,
+            publishedTitle: publishedTitle,
+            publishedDescription: publishedDescription,
+            publishedVisibility: publishedVisibility,
+            publishedModerationStatus: publishedModerationStatus,
+            publishedSourceVersion: publishedSourceVersion,
+            publishedSizeBytes: publishedSizeBytes,
+            publishedBbox: publishedBbox ?? [],
+            publishedCentroid: publishedCentroid ?? [],
+            publishedReportCount: publishedReportCount,
+            publishedCreatedAt: publishedCreatedAt,
+            publishedUpdatedAt: publishedUpdatedAt
         )
     }
 }
@@ -66,7 +208,37 @@ func encodeSavedCanvases(_ canvases: [SavedCanvas], encoder: JSONEncoder = canva
             info: canvas.info,
             createdAtEpochMilliseconds: canvas.createdAtEpochMilliseconds,
             updatedAtEpochMilliseconds: canvas.updatedAtEpochMilliseconds,
-            drawings: canvas.drawings
+            drawings: canvas.drawings,
+            cloud: StoredCanvasCloudState(
+                syncEnabled: canvas.cloud.syncEnabled,
+                cloudDocumentID: canvas.cloud.cloudDocumentID,
+                cloudVersion: canvas.cloud.cloudVersion,
+                cloudSizeBytes: canvas.cloud.cloudSizeBytes,
+                cloudSyncDirty: canvas.cloud.cloudSyncDirty,
+                syncStatus: canvas.cloud.syncStatus,
+                syncErrorCode: canvas.cloud.syncErrorCode,
+                syncErrorMessage: canvas.cloud.syncErrorMessage,
+                lastSyncAttemptAtEpochMilliseconds: canvas.cloud.lastSyncAttemptAtEpochMilliseconds,
+                lastSyncSucceededAtEpochMilliseconds: canvas.cloud.lastSyncSucceededAtEpochMilliseconds,
+                deleteState: canvas.cloud.deleteState,
+                restorableCloudDocumentID: canvas.cloud.restorableCloudDocumentID,
+                deletedAtEpochMilliseconds: canvas.cloud.deletedAtEpochMilliseconds
+            ),
+            publish: StoredCanvasPublishState(
+                publishedDocumentID: canvas.publish.publishedDocumentID,
+                publishedSlug: canvas.publish.publishedSlug,
+                publishedTitle: canvas.publish.publishedTitle,
+                publishedDescription: canvas.publish.publishedDescription,
+                publishedVisibility: canvas.publish.publishedVisibility,
+                publishedModerationStatus: canvas.publish.publishedModerationStatus,
+                publishedSourceVersion: canvas.publish.publishedSourceVersion,
+                publishedSizeBytes: canvas.publish.publishedSizeBytes,
+                publishedBbox: canvas.publish.publishedBbox,
+                publishedCentroid: canvas.publish.publishedCentroid,
+                publishedReportCount: canvas.publish.publishedReportCount,
+                publishedCreatedAt: canvas.publish.publishedCreatedAt,
+                publishedUpdatedAt: canvas.publish.publishedUpdatedAt
+            )
         )
     }
     let data = try encoder.encode(records)
@@ -163,6 +335,21 @@ struct CanvasRepository {
         return loadAllSavedCanvasesFromEntries(entries, userID: userID, decoder: decoder)
     }
 
+    func loadCanvas(userID: String, regionID: String, canvasID: String) throws -> SavedCanvas? {
+        try loadCanvases(userID: userID, regionID: regionID)
+            .first(where: { $0.id == canvasID })
+    }
+
+    func saveCanvas(
+        _ canvas: SavedCanvas,
+        previousCanvasID: String? = nil
+    ) throws -> SavedCanvas {
+        let canvases = try loadCanvases(userID: canvas.userID, regionID: canvas.regionID)
+        let merged = mergeSavedCanvas(canvases, savedCanvas: canvas, previousCanvasID: previousCanvasID)
+        try writeCanvases(merged, userID: canvas.userID, regionID: canvas.regionID)
+        return canvas
+    }
+
     func saveCanvas(
         userID: String,
         regionID: String,
@@ -172,22 +359,26 @@ struct CanvasRepository {
         drawings: [MapDrawing],
         now: Int64 = Int64(Date().timeIntervalSince1970 * 1_000)
     ) throws -> SavedCanvas {
-        var currentCanvases = try loadCanvases(userID: userID, regionID: regionID)
-        let existingIndex = canvasID.flatMap { id in currentCanvases.firstIndex(where: { $0.id == id }) }
+        let existingCanvas: SavedCanvas?
+        if let canvasID {
+            existingCanvas = try loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID)
+        } else {
+            existingCanvas = nil
+        }
 
         let savedCanvas: SavedCanvas
-        if let existingIndex {
-            let existing = currentCanvases[existingIndex]
+        if let existingCanvas {
             savedCanvas = SavedCanvas(
-                id: existing.id,
-                userID: existing.userID,
-                regionID: existing.regionID,
+                id: existingCanvas.id,
+                userID: existingCanvas.userID,
+                regionID: existingCanvas.regionID,
                 info: CanvasInfo(title: name, notes: notes),
-                createdAtEpochMilliseconds: existing.createdAtEpochMilliseconds,
+                createdAtEpochMilliseconds: existingCanvas.createdAtEpochMilliseconds,
                 updatedAtEpochMilliseconds: now,
-                drawings: drawings
+                drawings: drawings,
+                cloud: existingCanvas.cloud,
+                publish: existingCanvas.publish
             )
-            currentCanvases[existingIndex] = savedCanvas
         } else {
             savedCanvas = SavedCanvas(
                 id: UUID().uuidString,
@@ -198,11 +389,9 @@ struct CanvasRepository {
                 updatedAtEpochMilliseconds: now,
                 drawings: drawings
             )
-            currentCanvases.append(savedCanvas)
         }
 
-        try writeCanvases(currentCanvases, userID: userID, regionID: regionID)
-        return savedCanvas
+        return try saveCanvas(savedCanvas)
     }
 
     func deleteCanvas(userID: String, regionID: String, canvasID: String) throws {
@@ -219,6 +408,22 @@ struct CanvasRepository {
             encoder: encoder
         )
         try json.write(to: fileURL, atomically: true, encoding: .utf8)
+    }
+
+    private func mergeSavedCanvas(
+        _ canvases: [SavedCanvas],
+        savedCanvas: SavedCanvas,
+        previousCanvasID: String? = nil
+    ) -> [SavedCanvas] {
+        var candidateIDsToReplace = Set([savedCanvas.id])
+        if let previousCanvasID = previousCanvasID?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !previousCanvasID.isEmpty {
+            candidateIDsToReplace.insert(previousCanvasID)
+        }
+
+        return (canvases
+            .filter { !candidateIDsToReplace.contains($0.id) } + [savedCanvas])
+            .sorted { $0.updatedAtEpochMilliseconds > $1.updatedAtEpochMilliseconds }
     }
 
     private func canvasesDirectoryURL() -> URL {

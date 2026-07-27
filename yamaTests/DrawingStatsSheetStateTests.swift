@@ -6,6 +6,11 @@ struct DrawingStatsSheetStateTests {
         #expect(shouldLoadDrawingStatsLineElevation(openDrawingStatsSheet(drawing: lineDrawing())))
     }
 
+    @Test func openDrawingStatsSheetStoresEditableFlag() {
+        #expect(openDrawingStatsSheet(drawing: lineDrawing(), isEditable: false).isEditable == false)
+        #expect(openDrawingStatsSheet(drawing: lineDrawing(), isEditable: true).isEditable == true)
+    }
+
     @Test func shouldLoadDrawingStatsLineElevationReturnsFalseForNonLineSheet() {
         #expect(
             shouldLoadDrawingStatsLineElevation(

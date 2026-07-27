@@ -16,11 +16,53 @@ struct LibraryOfflineRegionSource: Equatable, Sendable {
     }
 }
 
+enum LibraryCanvasSyncBadge: Equatable {
+    case localOnly
+    case clean
+    case dirty
+    case syncing
+    case outOfDate
+    case conflict
+    case error
+}
+
+struct LibraryCanvasSyncUIState: Equatable {
+    let badge: LibraryCanvasSyncBadge
+    let label: String
+    let retryAvailable: Bool
+    let conflictPrompt: GeoJSONSyncConflictPrompt?
+}
+
+struct LibraryCanvasActionDialogCopy: Equatable {
+    let title: String
+    let message: String
+    let confirmLabel: String
+}
+
 struct LibraryCanvasRow: Equatable {
     let regionID: String
     let regionDisplayLabel: String
     let updatedAtEpochMilliseconds: Int64
     let canvas: SavedCanvas
+    let sync: LibraryCanvasSyncUIState
+
+    init(
+        regionID: String,
+        regionDisplayLabel: String,
+        updatedAtEpochMilliseconds: Int64,
+        canvas: SavedCanvas,
+        sync: LibraryCanvasSyncUIState? = nil
+    ) {
+        self.regionID = regionID
+        self.regionDisplayLabel = regionDisplayLabel
+        self.updatedAtEpochMilliseconds = updatedAtEpochMilliseconds
+        self.canvas = canvas
+        self.sync = sync ?? buildLibraryCanvasSyncUIState(canvas: canvas)
+    }
+
+    var showsPublishedBadge: Bool {
+        canvas.publish.isPublished
+    }
 }
 
 struct LibraryRecordingRow: Equatable {
@@ -146,6 +188,182 @@ func buildRecordingLibraryGroups(
     }
 }
 
+func buildLibraryCanvasSyncUIState(canvas: SavedCanvas) -> LibraryCanvasSyncUIState {
+    switch canvas.cloud.syncStatus {
+    case .localOnly:
+        return LibraryCanvasSyncUIState(
+            badge: .localOnly,
+            label: canvas.cloud.canRestoreDeletedCloudDocument ? "Sync disabled" : "Local only",
+            retryAvailable: false,
+            conflictPrompt: nil
+        )
+    case .clean:
+        return LibraryCanvasSyncUIState(
+            badge: .clean,
+            label: "Synced",
+            retryAvailable: false,
+            conflictPrompt: nil
+        )
+    case .dirty:
+        return LibraryCanvasSyncUIState(
+            badge: .dirty,
+            label: "Sync pending",
+            retryAvailable: true,
+            conflictPrompt: nil
+        )
+    case .syncing:
+        return LibraryCanvasSyncUIState(
+            badge: .syncing,
+            label: "Syncing",
+            retryAvailable: false,
+            conflictPrompt: nil
+        )
+    case .outOfDate:
+        return LibraryCanvasSyncUIState(
+            badge: .outOfDate,
+            label: "Cloud newer",
+            retryAvailable: false,
+            conflictPrompt: toGeoJSONSyncConflictPrompt(savedCanvas: canvas)
+        )
+    case .conflict:
+        return LibraryCanvasSyncUIState(
+            badge: .conflict,
+            label: "Conflict",
+            retryAvailable: false,
+            conflictPrompt: toGeoJSONSyncConflictPrompt(savedCanvas: canvas)
+        )
+    case .error:
+        return LibraryCanvasSyncUIState(
+            badge: .error,
+            label: "Sync error",
+            retryAvailable: true,
+            conflictPrompt: nil
+        )
+    }
+}
+
+func buildLibraryCanvasSyncDetailMessage(canvas: SavedCanvas) -> String {
+    switch canvas.cloud.syncStatus {
+    case .localOnly:
+        if canvas.cloud.canRestoreDeletedCloudDocument {
+            return "Private sync is off. You can restore same cloud plan later."
+        }
+        if canvas.cloud.deleteState == .remoteMissing {
+            return canvas.cloud.syncErrorMessage?.trimmedNonEmpty ?? "Cloud copy disappeared. This plan was kept locally only."
+        }
+        return "This plan only exists on this device until you enable sync."
+    case .clean:
+        return "Cloud is up to date."
+    case .dirty:
+        return "Local changes are waiting to sync."
+    case .syncing:
+        return "Syncing..."
+    case .outOfDate:
+        return "Newer private cloud version is available. Review sync options before editing further."
+    case .conflict:
+        return "This plan changed both locally and in cloud. Choose how to resolve conflict."
+    case .error:
+        return canvas.cloud.syncErrorMessage?.trimmedNonEmpty ?? defaultLibraryCanvasSyncErrorMessage(canvas.cloud.syncErrorCode)
+    }
+}
+
+func buildLibraryCanvasSyncMetaLine(canvas: SavedCanvas) -> String? {
+    var parts: [String] = []
+    if let version = canvas.cloud.cloudVersion {
+        parts.append("Cloud v\(version)")
+    }
+    if let sizeLabel = libraryDocumentSizeString(canvas.cloud.cloudSizeBytes) {
+        parts.append(sizeLabel)
+    }
+    if let syncedAt = canvas.cloud.lastSyncSucceededAtEpochMilliseconds {
+        parts.append("Last synced \(formatLibraryDateTime(epochMilliseconds: syncedAt))")
+    } else if let attemptedAt = canvas.cloud.lastSyncAttemptAtEpochMilliseconds {
+        parts.append("Last tried \(formatLibraryDateTime(epochMilliseconds: attemptedAt))")
+    }
+    return parts.isEmpty ? nil : parts.joined(separator: " • ")
+}
+
+func buildLibraryDisableSyncDialogCopy(canvas: SavedCanvas) -> LibraryCanvasActionDialogCopy {
+    LibraryCanvasActionDialogCopy(
+        title: "Disable sync?",
+        message: canvas.publish.isPublished
+            ? "This removes private cloud copy for this plan and keeps local copy here. Published copy may still stay live. You can restore private sync later."
+            : "This removes private cloud copy for this plan and keeps local copy on this device only.",
+        confirmLabel: "Disable sync"
+    )
+}
+
+func buildLibraryDeleteCanvasDialogCopy(canvas: SavedCanvas) -> LibraryCanvasActionDialogCopy {
+    switch (canvas.syncEnabled, canvas.publish.isPublished) {
+    case (true, true):
+        return LibraryCanvasActionDialogCopy(
+            title: "Delete synced plan?",
+            message: "This deletes local copy and removes private sync. Published copy may still stay live.",
+            confirmLabel: "Delete plan"
+        )
+    case (true, false):
+        return LibraryCanvasActionDialogCopy(
+            title: "Delete synced plan?",
+            message: "This deletes local copy and private cloud copy for this plan.",
+            confirmLabel: "Delete plan"
+        )
+    case (false, true):
+        return LibraryCanvasActionDialogCopy(
+            title: "Delete local plan?",
+            message: "This deletes only local copy. Published copy may still stay live.",
+            confirmLabel: "Delete local copy"
+        )
+    case (false, false):
+        return LibraryCanvasActionDialogCopy(
+            title: "Delete local plan?",
+            message: "This deletes local copy from this device.",
+            confirmLabel: "Delete plan"
+        )
+    }
+}
+
+func buildLibraryEnableSyncSuccessMessage(canvas: SavedCanvas) -> String {
+    canvas.cloud.canRestoreDeletedCloudDocument
+        ? "Private sync restored. Uploading latest plan."
+        : "Sync enabled. Uploading latest plan."
+}
+
+func buildLibraryDisableSyncSuccessMessage(canvas: SavedCanvas) -> String {
+    canvas.publish.isPublished
+        ? "Private sync disabled. Published copy may still be live."
+        : "Sync disabled. Plan kept local only."
+}
+
+func buildLibraryDeleteCanvasSuccessMessage(canvas: SavedCanvas) -> String {
+    switch (canvas.syncEnabled, canvas.publish.isPublished) {
+    case (true, true):
+        return "Plan deleted. Published copy may still be live."
+    case (true, false):
+        return "Plan deleted from device and cloud."
+    case (false, true):
+        return "Local plan deleted. Published copy may still be live."
+    case (false, false):
+        return "Plan deleted."
+    }
+}
+
+func buildLibraryConflictResolutionSuccessMessage(action: GeoJSONSyncConflictAction) -> String {
+    switch action {
+    case .syncLocal:
+        "Local plan replaced with cloud version."
+    case .copyAndSync:
+        "Created local copy, then synced cloud version."
+    case .overwriteLocal:
+        "Local changes discarded in favor of cloud version."
+    case .overwriteCloud:
+        "Cloud version overwritten with local plan."
+    }
+}
+
+func buildLibraryRetrySyncSuccessMessage() -> String {
+    "Plan sync finished."
+}
+
 func resolveLibraryCanvasOpenDecision(
     savedCanvas: SavedCanvas,
     requestToken: Int,
@@ -167,7 +385,7 @@ func resolveLibraryCanvasOpenDecision(
 
     let shouldGateRegionChange = currentRegionID != nil &&
         currentRegionID != savedCanvas.regionID &&
-        hasUnsavedCanvasChanges(drawingCanvasSession: drawingCanvasSession, savedCanvases: currentSavedCanvases)
+        hasUnsavedCanvasChanges(drawingCanvasSession: drawingCanvasSession)
 
     guard shouldGateRegionChange, let currentRegionID else {
         return .navigate(request)
@@ -196,13 +414,72 @@ func resolveCanvasResolvedMapOpenAction(
     return payload
 }
 
-func shouldConsumeImportedGeoJSONResolvedOpenAction(
+func resolveImportedGeoJSONResolvedMapOpenAction(
     _ action: ResolvedMapSceneOpenAction?
-) -> Bool {
-    if case .openImportedGeoJSON = action {
-        return true
+) -> ImportedGeoJSONOpenPayload? {
+    guard case let .openImportedGeoJSON(payload) = action else {
+        return nil
     }
-    return false
+    return payload
+}
+
+func shouldAutoRefreshPublishState(canvas: SavedCanvas) -> Bool {
+    canvas.publish.isPublished || canvas.cloud.canRestoreDeletedCloudDocument
+}
+
+func canRebuildPublishedSnapshot(canvas: SavedCanvas) -> Bool {
+    guard let publishedSourceVersion = canvas.publish.publishedSourceVersion,
+          let cloudVersion = canvas.cloud.cloudVersion else {
+        return false
+    }
+    return publishedSourceVersion != cloudVersion
+}
+
+func buildPublishedVersionSummary(sourceVersion: Int?, localCloudVersion: Int?) -> String? {
+    switch (sourceVersion, localCloudVersion) {
+    case let (.some(sourceVersion), .some(localCloudVersion)):
+        return "Published v\(sourceVersion) • local v\(localCloudVersion)"
+    case let (.some(sourceVersion), .none):
+        return "Published v\(sourceVersion)"
+    default:
+        return nil
+    }
+}
+
+func libraryPublishActionProgressMessage(_ action: LibraryPublishAction) -> String {
+    switch action {
+    case .load:
+        "Loading publish status..."
+    case .publish:
+        "Publishing this plan..."
+    case .applyMetadata:
+        "Applying published metadata..."
+    case .rebuild:
+        "Republishing new version..."
+    case .unpublish:
+        "Removing published copy..."
+    }
+}
+
+func formatLibraryDateTime(epochMilliseconds: Int64) -> String {
+    DateFormatter.libraryUpdatedAt.string(from: Date(timeIntervalSince1970: TimeInterval(epochMilliseconds) / 1_000))
+}
+
+func formatLibraryPublishedDateTime(_ value: String?) -> String? {
+    guard let value = value?.trimmedNonEmpty else {
+        return nil
+    }
+    if let date = ISO8601DateFormatter.libraryPublishedWithFractional.date(from: value) ?? ISO8601DateFormatter.libraryPublished.date(from: value) {
+        return DateFormatter.libraryUpdatedAt.string(from: date)
+    }
+    return value
+}
+
+func libraryDocumentSizeString(_ value: Int64?) -> String? {
+    guard let value else {
+        return nil
+    }
+    return ByteCountFormatter.libraryDocument.string(fromByteCount: value)
 }
 
 private func buildLibraryRegionGroups<Item, Row: Equatable>(
@@ -252,6 +529,25 @@ private func flattenNavRegions(_ root: NavRegion?) -> [NavRegion] {
     return flattened
 }
 
+private func defaultLibraryCanvasSyncErrorMessage(_ code: SavedCanvasCloudErrorCode?) -> String {
+    switch code {
+    case .unauthorized:
+        return "Session expired. Sign in again, then retry sync."
+    case .invalidRequest:
+        return "Plan could not be synced because server rejected it."
+    case .notFound:
+        return "Cloud plan could not be found. Review sync options before continuing."
+    case .tooLarge:
+        return "This plan is too large for cloud sync. Reduce it, then retry."
+    case .serverError:
+        return "Server failed while syncing this plan. Try again later."
+    case .networkError:
+        return "Network error while syncing this plan. Check connection and retry."
+    case .unknown, .none:
+        return "This plan could not be synced right now. Retry when ready."
+    }
+}
+
 private extension String {
     var normalizedOrNil: String? {
         trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
@@ -260,4 +556,41 @@ private extension String {
     var nilIfEmpty: String? {
         isEmpty ? nil : self
     }
+
+    var trimmedNonEmpty: String? {
+        trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    }
+}
+
+private extension DateFormatter {
+    static let libraryUpdatedAt: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter
+    }()
+}
+
+private extension ISO8601DateFormatter {
+    static let libraryPublished: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    static let libraryPublishedWithFractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+}
+
+private extension ByteCountFormatter {
+    static let libraryDocument: ByteCountFormatter = {
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useKB, .useMB]
+        formatter.countStyle = .file
+        formatter.includesUnit = true
+        return formatter
+    }()
 }

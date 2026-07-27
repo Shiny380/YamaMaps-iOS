@@ -67,6 +67,7 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 CanvasInfoEditorView(
                     confirmLabel: coordinator.resolvedCanvasInfoConfirmLabel(),
                     requiresNonBlankTitle: coordinator.presentationState.infoEditor.target?.requiresNonBlankTitle == true,
+                    stats: coordinator.currentCanvasInfoStats(),
                     title: $coordinator.presentationState.infoEditor.title,
                     notes: $coordinator.presentationState.infoEditor.notes,
                     onDismiss: coordinator.requestCanvasInfoDismiss,

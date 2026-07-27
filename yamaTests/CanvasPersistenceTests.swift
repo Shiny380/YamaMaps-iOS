@@ -25,6 +25,8 @@ struct CanvasPersistenceTests {
         #expect(canvas.name == "Legacy canvas")
         #expect(canvas.notes == "")
         #expect(canvas.info == CanvasInfo(title: "Legacy canvas", notes: ""))
+        #expect(canvas.cloud == SavedCanvasCloudState())
+        #expect(canvas.publish == SavedCanvasPublishState())
     }
 
     @Test func encodeSavedCanvasesRoundTripsNotesThroughInfoPayload() throws {
@@ -45,6 +47,100 @@ struct CanvasPersistenceTests {
         #expect(canvas.name == "Survey A")
         #expect(canvas.notes == "ridge line and creek")
         #expect(encoded.contains("\"info\""))
+    }
+
+    @Test func encodeSavedCanvasesRoundTripsCloudAndPublishState() throws {
+        let encoded = try encodeSavedCanvases([
+            SavedCanvas(
+                id: "canvas-cloud",
+                userID: "user-1",
+                regionID: "region-7",
+                info: CanvasInfo(title: "Cloud canvas", notes: "synced"),
+                createdAtEpochMilliseconds: 10,
+                updatedAtEpochMilliseconds: 20,
+                drawings: [],
+                cloud: SavedCanvasCloudState(
+                    syncEnabled: true,
+                    cloudDocumentID: "doc-1",
+                    cloudVersion: 4,
+                    cloudSizeBytes: 2048,
+                    cloudSyncDirty: true,
+                    syncStatus: .dirty,
+                    syncErrorCode: .tooLarge,
+                    syncErrorMessage: "Too large",
+                    lastSyncAttemptAtEpochMilliseconds: 30,
+                    lastSyncSucceededAtEpochMilliseconds: 25,
+                    deleteState: .softDeletedPublished,
+                    restorableCloudDocumentID: "doc-restore",
+                    deletedAtEpochMilliseconds: 40
+                ),
+                publish: SavedCanvasPublishState(
+                    publishedDocumentID: "pub-1",
+                    publishedSlug: "ridge-line",
+                    publishedTitle: "Ridge line",
+                    publishedDescription: "Shared survey",
+                    publishedVisibility: "public",
+                    publishedModerationStatus: "approved",
+                    publishedSourceVersion: 4,
+                    publishedSizeBytes: 1024,
+                    publishedBbox: [148.0, -35.0, 149.0, -34.0],
+                    publishedCentroid: [148.5, -34.5],
+                    publishedReportCount: 2,
+                    publishedCreatedAt: "2025-01-01T00:00:00Z",
+                    publishedUpdatedAt: "2025-01-02T00:00:00Z"
+                )
+            )
+        ])
+
+        let canvas = try #require(try decodeSavedCanvases(encoded).first)
+        #expect(canvas.cloud.syncEnabled)
+        #expect(canvas.cloud.cloudDocumentID == "doc-1")
+        #expect(canvas.cloud.syncStatus == .dirty)
+        #expect(canvas.cloud.canRestoreDeletedCloudDocument)
+        #expect(canvas.publish.publishedSlug == "ridge-line")
+        #expect(canvas.publish.publishedBbox == [148.0, -35.0, 149.0, -34.0])
+        #expect(canvas.publish.publishedCentroid == [148.5, -34.5])
+        #expect(canvas.publish.isPublished)
+        #expect(encoded.contains("\"cloud\""))
+        #expect(encoded.contains("\"publish\""))
+        #expect(encoded.contains("\"syncStatus\" : \"DIRTY\""))
+    }
+
+    @Test func decodeSavedCanvasesDefaultsMissingNestedStateFields() throws {
+        let decoded = try decodeSavedCanvases(
+            """
+            [
+              {
+                "id": "canvas-partial",
+                "userId": "user-1",
+                "regionId": "region-1",
+                "info": {
+                  "title": "Partial",
+                  "notes": ""
+                },
+                "createdAtEpochMs": 10,
+                "updatedAtEpochMs": 20,
+                "drawings": [],
+                "cloud": {
+                  "syncEnabled": true,
+                  "cloudDocumentId": "doc-2"
+                },
+                "publish": {
+                  "publishedSlug": "partial-slug"
+                }
+              }
+            ]
+            """
+        )
+
+        let canvas = try #require(decoded.first)
+        #expect(canvas.cloud.syncEnabled)
+        #expect(canvas.cloud.cloudDocumentID == "doc-2")
+        #expect(canvas.cloud.syncStatus == .localOnly)
+        #expect(canvas.cloud.deleteState == .none)
+        #expect(canvas.publish.publishedSlug == "partial-slug")
+        #expect(canvas.publish.publishedBbox.isEmpty)
+        #expect(canvas.publish.publishedCentroid.isEmpty)
     }
 
     @Test func decodeSavedCanvasesReadsDrawingsWithoutInfo() throws {
@@ -179,6 +275,85 @@ struct CanvasPersistenceTests {
         #expect(canvases.map(\.id) == ["canvas-2", "shared"])
         #expect(canvases.last?.regionID == "region-b")
         #expect(canvases.map(\.updatedAtEpochMilliseconds) == [400, 300])
+    }
+
+    @Test func repositoryPreservesNestedStateWhenUpdatingExistingCanvas() throws {
+        let tempDirectory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let repository = CanvasRepository(rootDirectoryURL: tempDirectory)
+        let existing = SavedCanvas(
+            id: "canvas-existing",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Original", notes: "v1"),
+            createdAtEpochMilliseconds: 10,
+            updatedAtEpochMilliseconds: 20,
+            drawings: [],
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "doc-existing",
+                cloudVersion: 7,
+                syncStatus: .clean
+            ),
+            publish: SavedCanvasPublishState(
+                publishedDocumentID: "pub-existing",
+                publishedSlug: "original"
+            )
+        )
+        _ = try repository.saveCanvas(existing)
+
+        let updated = try repository.saveCanvas(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: "canvas-existing",
+            name: "Updated",
+            notes: "v2",
+            drawings: [],
+            now: 99
+        )
+
+        #expect(updated.id == existing.id)
+        #expect(updated.name == "Updated")
+        #expect(updated.cloud == existing.cloud)
+        #expect(updated.publish == existing.publish)
+        let loaded = try #require(try repository.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "canvas-existing"))
+        #expect(loaded.cloud == existing.cloud)
+        #expect(loaded.publish == existing.publish)
+        #expect(loaded.updatedAtEpochMilliseconds == 99)
+    }
+
+    @Test func repositoryFullModelSavePersistsNestedState() throws {
+        let tempDirectory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let repository = CanvasRepository(rootDirectoryURL: tempDirectory)
+        let canvas = SavedCanvas(
+            id: "canvas-full-save",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Full save", notes: "cloud"),
+            createdAtEpochMilliseconds: 10,
+            updatedAtEpochMilliseconds: 25,
+            drawings: [],
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "doc-9",
+                cloudVersion: 3,
+                cloudSyncDirty: true,
+                syncStatus: .conflict,
+                syncErrorCode: .networkError,
+                syncErrorMessage: "Offline"
+            ),
+            publish: SavedCanvasPublishState(
+                publishedDocumentID: "pub-9",
+                publishedSlug: "full-save",
+                publishedVisibility: "unlisted"
+            )
+        )
+
+        _ = try repository.saveCanvas(canvas)
+
+        let loaded = try #require(try repository.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "canvas-full-save"))
+        #expect(loaded == canvas)
     }
 
     @Test func repositorySavesLoadsAndDeletesCanvases() throws {

@@ -78,9 +78,15 @@ struct LibraryCanvasSupportTests {
         #expect(resolveLibraryRegionDisplayLabel(regionID: "   ", regionLabelsByID: [:]) == "Unknown region")
     }
 
-    @Test func buildCanvasLibraryGroupsSortsGroupsAndItemsLikeAndroid() {
+    @Test func buildCanvasLibraryGroupsSortsGroupsItemsAndDerivesSyncState() {
         let olderAlpha = savedCanvas(id: "canvas-1", regionID: "alpha", updatedAt: 100)
-        let newerAlpha = savedCanvas(id: "canvas-2", regionID: "alpha", updatedAt: 300)
+        let newerAlpha = savedCanvas(
+            id: "canvas-2",
+            regionID: "alpha",
+            updatedAt: 300,
+            cloud: SavedCanvasCloudState(syncEnabled: true, syncStatus: .clean),
+            publish: SavedCanvasPublishState(publishedDocumentID: "pub-1")
+        )
         let beta = savedCanvas(id: "canvas-3", regionID: "beta", updatedAt: 200)
 
         let groups = buildCanvasLibraryGroups(
@@ -93,6 +99,8 @@ struct LibraryCanvasSupportTests {
 
         #expect(groups.map(\.regionDisplayLabel) == ["Alpha Range", "Beta Plateau"])
         #expect(groups.first?.items.map(\.canvas.id) == ["canvas-2", "canvas-1"])
+        #expect(groups.first?.items.first?.sync.label == "Synced")
+        #expect(groups.first?.items.first?.showsPublishedBadge == true)
     }
 
     @Test func buildRecordingLibraryGroupsUsesRecordingRegionMetadataForGrouping() {
@@ -107,6 +115,104 @@ struct LibraryCanvasSupportTests {
         #expect(groups.count == 1)
         #expect(groups.first?.regionDisplayLabel == "Gamma Basin")
         #expect(groups.first?.items.map(\.recording.id) == ["recording-1", "recording-2"])
+    }
+
+    @Test func buildLibraryCanvasSyncUIStateMapsStatuses() {
+        let localOnly = buildLibraryCanvasSyncUIState(canvas: savedCanvas(id: "a", regionID: "r", updatedAt: 1))
+        let disabled = buildLibraryCanvasSyncUIState(
+            canvas: savedCanvas(
+                id: "b",
+                regionID: "r",
+                updatedAt: 1,
+                cloud: SavedCanvasCloudState(syncEnabled: false, syncStatus: .localOnly, deleteState: .softDeletedPublished, restorableCloudDocumentID: "doc")
+            )
+        )
+        let dirty = buildLibraryCanvasSyncUIState(
+            canvas: savedCanvas(id: "c", regionID: "r", updatedAt: 1, cloud: SavedCanvasCloudState(syncEnabled: true, syncStatus: .dirty))
+        )
+        let conflict = buildLibraryCanvasSyncUIState(
+            canvas: savedCanvas(id: "d", regionID: "r", updatedAt: 1, cloud: SavedCanvasCloudState(syncEnabled: true, cloudDocumentID: "doc", cloudVersion: 2, cloudSyncDirty: true, syncStatus: .conflict))
+        )
+
+        #expect(localOnly.badge == .localOnly)
+        #expect(localOnly.label == "Local only")
+        #expect(disabled.label == "Sync disabled")
+        #expect(dirty.retryAvailable)
+        #expect(conflict.badge == LibraryCanvasSyncBadge.conflict)
+        #expect(conflict.conflictPrompt != nil)
+    }
+
+    @Test func buildLibraryCanvasSyncDetailMessageUsesStatusSpecificCopy() {
+        let remoteMissing = savedCanvas(
+            id: "a",
+            regionID: "r",
+            updatedAt: 1,
+            cloud: SavedCanvasCloudState(syncEnabled: false, syncStatus: .localOnly, deleteState: .remoteMissing)
+        )
+        let tooLarge = savedCanvas(
+            id: "b",
+            regionID: "r",
+            updatedAt: 1,
+            cloud: SavedCanvasCloudState(syncEnabled: true, syncStatus: .error, syncErrorCode: .tooLarge)
+        )
+
+        #expect(buildLibraryCanvasSyncDetailMessage(canvas: remoteMissing) == "Cloud copy disappeared. This plan was kept locally only.")
+        #expect(buildLibraryCanvasSyncDetailMessage(canvas: tooLarge) == "This plan is too large for cloud sync. Reduce it, then retry.")
+    }
+
+    @Test func buildLibraryCanvasSyncMetaLineFormatsAvailableMetadata() {
+        let canvas = savedCanvas(
+            id: "canvas-1",
+            regionID: "region-1",
+            updatedAt: 1,
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "doc-1",
+                cloudVersion: 4,
+                cloudSizeBytes: 2_048,
+                syncStatus: .clean,
+                lastSyncSucceededAtEpochMilliseconds: 1_700_000_000_000
+            )
+        )
+
+        let line = buildLibraryCanvasSyncMetaLine(canvas: canvas)
+        #expect(line != nil)
+        #expect(line?.contains("Cloud v4") == true)
+        #expect(line?.contains("KB") == true)
+        #expect(line?.contains("Last synced") == true)
+    }
+
+    @Test func buildLibraryActionDialogAndToastCopyMatchesSyncPublishState() {
+        let syncedPublished = savedCanvas(
+            id: "canvas-1",
+            regionID: "region-1",
+            updatedAt: 1,
+            cloud: SavedCanvasCloudState(syncEnabled: true, syncStatus: .clean),
+            publish: SavedCanvasPublishState(publishedDocumentID: "pub-1")
+        )
+
+        #expect(buildLibraryDisableSyncDialogCopy(canvas: syncedPublished).message.contains("Published copy may still stay live."))
+        #expect(buildLibraryDeleteCanvasDialogCopy(canvas: syncedPublished).title == "Delete synced plan?")
+        #expect(buildLibraryEnableSyncSuccessMessage(canvas: syncedPublished) == "Sync enabled. Uploading latest plan.")
+        #expect(buildLibraryDisableSyncSuccessMessage(canvas: syncedPublished) == "Private sync disabled. Published copy may still be live.")
+        #expect(buildLibraryDeleteCanvasSuccessMessage(canvas: syncedPublished) == "Plan deleted. Published copy may still be live.")
+        #expect(buildLibraryConflictResolutionSuccessMessage(action: .overwriteCloud) == "Cloud version overwritten with local plan.")
+        #expect(buildLibraryRetrySyncSuccessMessage() == "Plan sync finished.")
+    }
+
+    @Test func publishHelpersMatchExpectedStateRules() {
+        let canvas = savedCanvas(
+            id: "canvas-1",
+            regionID: "region-1",
+            updatedAt: 1,
+            cloud: SavedCanvasCloudState(syncEnabled: true, cloudVersion: 5, syncStatus: .clean),
+            publish: SavedCanvasPublishState(publishedDocumentID: "pub-1", publishedSourceVersion: 4)
+        )
+
+        #expect(shouldAutoRefreshPublishState(canvas: canvas))
+        #expect(canRebuildPublishedSnapshot(canvas: canvas))
+        #expect(buildPublishedVersionSummary(sourceVersion: 4, localCloudVersion: 5) == "Published v4 • local v5")
+        #expect(libraryPublishActionProgressMessage(.rebuild) == "Republishing new version...")
     }
 
     @Test func resolveLibraryCanvasOpenDecisionPromptsForDirtyCrossRegionOpen() {
@@ -158,13 +264,25 @@ struct LibraryCanvasSupportTests {
             canvasName: "Canvas One"
         )
 
+        let importedPayload = ImportedGeoJSONOpenPayload(
+            regionID: "region-1",
+            canvasID: "canvas-1",
+            canvasName: "Canvas One"
+        )
+
         #expect(resolveCanvasResolvedMapOpenAction(.openCanvas(canvasPayload)) == canvasPayload)
         #expect(resolveCanvasResolvedMapOpenAction(.openImportedGPX(RouteDisplayPayload(recordingID: "r", regionID: "region-1", name: "GPX", pointCount: 1))) == nil)
-        #expect(shouldConsumeImportedGeoJSONResolvedOpenAction(.openImportedGeoJSON(ImportedGeoJSONOpenPayload(regionID: "region-1", canvasID: "canvas-1", canvasName: "Canvas One"))))
+        #expect(resolveImportedGeoJSONResolvedMapOpenAction(.openImportedGeoJSON(importedPayload)) == importedPayload)
     }
 }
 
-private func savedCanvas(id: String, regionID: String, updatedAt: Int64) -> SavedCanvas {
+private func savedCanvas(
+    id: String,
+    regionID: String,
+    updatedAt: Int64,
+    cloud: SavedCanvasCloudState = SavedCanvasCloudState(),
+    publish: SavedCanvasPublishState = SavedCanvasPublishState()
+) -> SavedCanvas {
     SavedCanvas(
         id: id,
         userID: "user-1",
@@ -172,7 +290,9 @@ private func savedCanvas(id: String, regionID: String, updatedAt: Int64) -> Save
         info: CanvasInfo(title: id, notes: ""),
         createdAtEpochMilliseconds: updatedAt - 1,
         updatedAtEpochMilliseconds: updatedAt,
-        drawings: []
+        drawings: [],
+        cloud: cloud,
+        publish: publish
     )
 }
 

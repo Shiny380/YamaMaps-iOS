@@ -81,10 +81,96 @@ struct DrawingMapOverlayTests {
         #expect(result.previousPoint == point(0, 200))
     }
 
+    @Test func browseTapSelectsDrawingWithoutStartingContinuation() {
+        let canvas = DrawingCanvasState()
+        canvas.loadCanvas(savedDrawings: [lineDrawing(id: "line")])
+
+        let result = handleBrowseDrawingTap(
+            canvasState: canvas,
+            touch: ScreenPoint(x: 0, y: 0),
+            projector: projector
+        )
+
+        #expect(result == .hit)
+        #expect(canvas.selectedDrawingID == "line")
+        #expect(canvas.activeStroke.isEmpty)
+        #expect(canvas.continuedDrawingSession == nil)
+    }
+
+    @Test func browseTapMissClearsExistingSelection() {
+        let canvas = DrawingCanvasState()
+        canvas.loadCanvas(savedDrawings: [lineDrawing(id: "line")])
+        canvas.selectDrawing("line")
+
+        let result = handleBrowseDrawingTap(
+            canvasState: canvas,
+            touch: ScreenPoint(x: 300, y: 300),
+            projector: projector
+        )
+
+        #expect(result == .deselectedMiss)
+        #expect(canvas.selectedDrawingID == nil)
+    }
+
+    @Test func browseTapMissWithoutSelectionReturnsMiss() {
+        let canvas = DrawingCanvasState()
+        canvas.loadCanvas(savedDrawings: [lineDrawing(id: "line")])
+
+        let result = handleBrowseDrawingTap(
+            canvasState: canvas,
+            touch: ScreenPoint(x: 300, y: 300),
+            projector: projector
+        )
+
+        #expect(result == .miss)
+        #expect(canvas.selectedDrawingID == nil)
+    }
+
+    @Test func drawingOverlayBucketsSeparateClosedShapeFillsFromLineAndPoiPasses() {
+        let buckets = buildDrawingOverlaySavedDrawingBuckets(
+            drawings: [polygonDrawing(id: "poly"), lineDrawing(id: "line"), poiDrawing(id: "poi")],
+            selectedDrawingID: nil,
+            trackedLineDrawingID: nil,
+            continuedDrawingID: nil
+        )
+
+        #expect(buckets.unselectedClosedShapeFillIDs == ["poly"])
+        #expect(buckets.unselectedStrokeIDs == ["poly", "line"])
+        #expect(buckets.unselectedPoiIDs == ["poi"])
+    }
+
+    @Test func drawingOverlayBucketsExcludeSelectedTrackedAndContinuedFromUnselectedPasses() {
+        let buckets = buildDrawingOverlaySavedDrawingBuckets(
+            drawings: [polygonDrawing(id: "poly"), lineDrawing(id: "tracked"), poiDrawing(id: "poi")],
+            selectedDrawingID: "poi",
+            trackedLineDrawingID: "tracked",
+            continuedDrawingID: "poly"
+        )
+
+        #expect(buckets.unselectedClosedShapeFillIDs.isEmpty)
+        #expect(buckets.unselectedStrokeIDs.isEmpty)
+        #expect(buckets.unselectedPoiIDs.isEmpty)
+        #expect(buckets.selectedDrawingID == "poi")
+        #expect(buckets.trackedLineDrawingID == "tracked")
+    }
+
+    @Test func overlayStyleConstantsMatchAndroidTrackingOverlayStyle() {
+        #expect(DrawingOverlayStyleConstants.activeDrawingLineWidth == 3.0)
+        #expect(DrawingOverlayStyleConstants.drawingLineWidth == 2.0)
+        #expect(DrawingOverlayStyleConstants.activeEraserLineWidth == 9.0)
+        #expect(DrawingOverlayStyleConstants.selectionHaloWidth == 7.0)
+        #expect(DrawingOverlayStyleConstants.rotateConnectorWidth == 2.0)
+        #expect(DrawingOverlayStyleConstants.closedDrawingFillOpacity == 0.2)
+        #expect(DrawingOverlayStyleConstants.trackedLineHaloColor == "#34C759")
+        #expect(DrawingOverlayStyleConstants.trackedLineHaloWidth == 10.0)
+        #expect(DrawingOverlayStyleConstants.activeStartPointColor == "#30D158")
+        #expect(DrawingOverlayStyleConstants.activeLatestPointColor == "#FFD60A")
+    }
+
     @Test func closedShapesUseAndroidParityFillOpacity() {
-        #expect(drawingFillOpacity(for: .polygon) == 0.4)
-        #expect(drawingFillOpacity(for: .rectangle) == 0.4)
-        #expect(drawingFillOpacity(for: .ellipse) == 0.4)
+        #expect(drawingFillOpacity(for: .polygon) == 0.2)
+        #expect(drawingFillOpacity(for: .rectangle) == 0.2)
+        #expect(drawingFillOpacity(for: .ellipse) == 0.2)
         #expect(drawingFillOpacity(for: .line) == 0)
         #expect(drawingFillOpacity(for: .poi) == 0)
     }
@@ -119,6 +205,14 @@ struct DrawingMapOverlayTests {
             id: id,
             featureType: .poi,
             points: [point(20, 20)]
+        )
+    }
+
+    private func polygonDrawing(id: String) -> MapDrawing {
+        MapDrawing(
+            id: id,
+            featureType: .polygon,
+            points: [point(0, 0), point(0, 100), point(100, 100)]
         )
     }
 

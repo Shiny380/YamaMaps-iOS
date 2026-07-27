@@ -43,7 +43,13 @@ struct DrawingCanvasSessionStateTests {
             CanvasDraft(
                 sourceCanvasID: "canvas-7",
                 info: CanvasInfo(title: "Survey A", notes: "tree line"),
-                drawings: [savedDrawing]
+                drawings: [savedDrawing],
+                baseline: CanvasDraftBaseline(
+                    kind: .saved,
+                    canvasID: "canvas-7",
+                    info: CanvasInfo(title: "Survey A", notes: "tree line"),
+                    drawings: [savedDrawing]
+                )
             ),
             forRegionID: "region-1"
         )
@@ -53,6 +59,12 @@ struct DrawingCanvasSessionStateTests {
         #expect(session.currentCanvasSourceID == "canvas-7")
         #expect(session.currentCanvasName == "Survey A")
         #expect(session.currentCanvasNotes == "tree line")
+        #expect(session.currentCanvasBaseline == CanvasDraftBaseline(
+            kind: .saved,
+            canvasID: "canvas-7",
+            info: CanvasInfo(title: "Survey A", notes: "tree line"),
+            drawings: [savedDrawing]
+        ))
         #expect(session.canvasState.drawings == [savedDrawing])
         #expect(session.canvasState.drawings.first?.name == "Fence line")
         #expect(session.canvasState.drawings.first?.notes == "east side")
@@ -75,6 +87,7 @@ struct DrawingCanvasSessionStateTests {
         #expect(restored.sourceCanvasID == "canvas-2")
         #expect(restored.name == "Inspection")
         #expect(restored.notes == "ridge notes")
+        #expect(restored.baseline == .empty)
         #expect(restored.drawings.count == 1)
 
         session.clearActiveCanvas(resetHistory: true)
@@ -82,6 +95,7 @@ struct DrawingCanvasSessionStateTests {
         #expect(session.currentCanvasSourceID == nil)
         #expect(session.currentCanvasName == nil)
         #expect(session.currentCanvasNotes == "")
+        #expect(session.currentCanvasBaseline == .empty)
     }
 
     @Test func currentCanvasNameBlankValueNormalizesToNil() {
@@ -92,6 +106,53 @@ struct DrawingCanvasSessionStateTests {
 
         #expect(session.currentCanvasName == nil)
         #expect(session.currentCanvasNotes == "draft notes")
+    }
+
+    @Test func replaceCanvasSourceIDUpdatesActiveCanvasAndDraftReferences() {
+        let session = DrawingCanvasSessionState()
+        session.currentCanvasSourceID = "local-1"
+        session.currentCanvasBaseline = CanvasDraftBaseline(
+            kind: .saved,
+            canvasID: "local-1",
+            info: CanvasInfo(title: "Canvas", notes: ""),
+            drawings: []
+        )
+        session.setDraft(
+            CanvasDraft(
+                sourceCanvasID: "local-1",
+                baseline: CanvasDraftBaseline(
+                    kind: .saved,
+                    canvasID: "local-1",
+                    info: CanvasInfo(title: "Canvas", notes: ""),
+                    drawings: []
+                )
+            ),
+            forRegionID: "region-a"
+        )
+        session.setDraft(
+            CanvasDraft(
+                sourceCanvasID: "other"
+            ),
+            forRegionID: "region-b"
+        )
+
+        session.replaceCanvasSourceID(oldCanvasID: "local-1", newCanvasID: "server-1")
+
+        #expect(session.currentCanvasSourceID == "server-1")
+        #expect(session.currentCanvasBaseline == CanvasDraftBaseline(
+            kind: .saved,
+            canvasID: "server-1",
+            info: CanvasInfo(title: "Canvas", notes: ""),
+            drawings: []
+        ))
+        #expect(session.draft(forRegionID: "region-a")?.sourceCanvasID == "server-1")
+        #expect(session.draft(forRegionID: "region-a")?.baseline == CanvasDraftBaseline(
+            kind: .saved,
+            canvasID: "server-1",
+            info: CanvasInfo(title: "Canvas", notes: ""),
+            drawings: []
+        ))
+        #expect(session.draft(forRegionID: "region-b")?.sourceCanvasID == "other")
     }
 
     @Test func resolveCanvasRegionIDUsesOfflineSourceAlias() {
