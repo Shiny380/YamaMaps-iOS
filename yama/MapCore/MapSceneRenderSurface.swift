@@ -12,6 +12,7 @@ struct MapSceneRenderSurfaceState: Equatable, Sendable {
     let regionOpenToken: String?
     let activeRegionBounds: RegionBounds?
     let offlineRegionDefinition: MapSceneOfflineRegionDefinition?
+    let geometryCameraRequest: MapSceneGeometryCameraRequest?
     let layerGroups: [String: LayerGroup]
     let showsUserLocation: Bool
     let followMode: MapFollowMode
@@ -21,7 +22,8 @@ struct MapSceneRenderSurfaceState: Equatable, Sendable {
     init(
         input: MapSceneInput,
         displayedRoutePoints: [RecordedTrackPoint] = [],
-        activeRecordingPoints: [RecordedTrackPoint] = []
+        activeRecordingPoints: [RecordedTrackPoint] = [],
+        geometryCameraRequest: MapSceneGeometryCameraRequest? = nil
     ) {
         self.mode = input.mode
         self.styleURLString = input.activeStyleURLString
@@ -30,6 +32,7 @@ struct MapSceneRenderSurfaceState: Equatable, Sendable {
         self.regionOpenToken = input.regionOpenToken
         self.activeRegionBounds = input.activeRegionBounds
         self.offlineRegionDefinition = input.offlineRegionDefinition
+        self.geometryCameraRequest = geometryCameraRequest
         self.layerGroups = input.layerGroups
         self.showsUserLocation = input.locationState.hasPermission
         self.followMode = input.locationState.followMode
@@ -62,6 +65,7 @@ struct MapSceneRenderSurface: View {
     let mapBridge: OfflineRegionMapBridge?
     let drawingBridge: DrawingMapBridge?
     let onStyleLoaded: (String?, String?) -> Void
+    let onMapViewReady: (MLNMapView) -> Void
     let onCameraChanged: (SavedMapCamera) -> Void
     let onCameraIdle: (SavedMapCamera) -> Void
     let onUserLocationChange: (MapCurrentLocation) -> Void
@@ -81,6 +85,7 @@ struct MapSceneRenderSurface: View {
         showsBorder: Bool = true,
         showsModeBadge: Bool = true,
         onStyleLoaded: @escaping (String?, String?) -> Void = { _, _ in },
+        onMapViewReady: @escaping (MLNMapView) -> Void = { _ in },
         onCameraChanged: @escaping (SavedMapCamera) -> Void = { _ in },
         onCameraIdle: @escaping (SavedMapCamera) -> Void = { _ in },
         onUserLocationChange: @escaping (MapCurrentLocation) -> Void = { _ in },
@@ -95,6 +100,7 @@ struct MapSceneRenderSurface: View {
         self.showsBorder = showsBorder
         self.showsModeBadge = showsModeBadge
         self.onStyleLoaded = onStyleLoaded
+        self.onMapViewReady = onMapViewReady
         self.onCameraChanged = onCameraChanged
         self.onCameraIdle = onCameraIdle
         self.onUserLocationChange = onUserLocationChange
@@ -135,6 +141,7 @@ struct MapSceneRenderSurface: View {
             mapBridge: mapBridge,
             drawingBridge: drawingBridge,
             onStyleLoaded: onStyleLoaded,
+            onMapViewReady: onMapViewReady,
             onCameraChanged: onCameraChanged,
             onCameraIdle: onCameraIdle,
             onUserLocationChange: onUserLocationChange,
@@ -173,6 +180,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
     let mapBridge: OfflineRegionMapBridge?
     let drawingBridge: DrawingMapBridge?
     let onStyleLoaded: (String?, String?) -> Void
+    let onMapViewReady: (MLNMapView) -> Void
     let onCameraChanged: (SavedMapCamera) -> Void
     let onCameraIdle: (SavedMapCamera) -> Void
     let onUserLocationChange: (MapCurrentLocation) -> Void
@@ -182,6 +190,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
     func makeCoordinator() -> Coordinator {
         Coordinator(
             onStyleLoaded: onStyleLoaded,
+            onMapViewReady: onMapViewReady,
             onCameraChanged: onCameraChanged,
             onCameraIdle: onCameraIdle,
             onUserLocationChange: onUserLocationChange,
@@ -193,6 +202,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
     func makeUIView(context: Context) -> MLNMapView {
         let mapView = MLNMapView(frame: .zero, styleURL: resolvedStyleURL)
         mapView.delegate = context.coordinator
+        onMapViewReady(mapView)
         mapBridge?.attach(mapView: mapView)
         drawingBridge?.attach(mapView: mapView)
         context.coordinator.apply(state, to: mapView, force: true)
@@ -203,6 +213,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         mapBridge?.attach(mapView: mapView)
         drawingBridge?.attach(mapView: mapView)
         context.coordinator.onStyleLoaded = onStyleLoaded
+        context.coordinator.onMapViewReady = onMapViewReady
         context.coordinator.onCameraChanged = onCameraChanged
         context.coordinator.onCameraIdle = onCameraIdle
         context.coordinator.onUserLocationChange = onUserLocationChange
@@ -220,6 +231,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
 
     final class Coordinator: NSObject, MLNMapViewDelegate {
         var onStyleLoaded: (String?, String?) -> Void
+        var onMapViewReady: (MLNMapView) -> Void
         var onCameraChanged: (SavedMapCamera) -> Void
         var onCameraIdle: (SavedMapCamera) -> Void
         var onUserLocationChange: (MapCurrentLocation) -> Void
@@ -236,6 +248,8 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         private var pendingRegionOpenToken: String?
         private var lastAppliedShowsUserLocation = false
         private var lastAppliedFollowMode: MapFollowMode = .none
+        private var lastAppliedGeometryCameraRequestToken: Int?
+        private var pendingGeometryCameraRequestToken: Int?
         private var lastAppliedDisplayedRoutePoints: [RecordedTrackPoint] = []
         private var lastAppliedActiveRecordingPoints: [RecordedTrackPoint] = []
         private weak var displayedRouteAnnotation: DisplayedRoutePolyline?
@@ -244,6 +258,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
 
         init(
             onStyleLoaded: @escaping (String?, String?) -> Void,
+            onMapViewReady: @escaping (MLNMapView) -> Void,
             onCameraChanged: @escaping (SavedMapCamera) -> Void,
             onCameraIdle: @escaping (SavedMapCamera) -> Void,
             onUserLocationChange: @escaping (MapCurrentLocation) -> Void,
@@ -251,6 +266,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             onGesturePanBegan: @escaping () -> Void
         ) {
             self.onStyleLoaded = onStyleLoaded
+            self.onMapViewReady = onMapViewReady
             self.onCameraChanged = onCameraChanged
             self.onCameraIdle = onCameraIdle
             self.onUserLocationChange = onUserLocationChange
@@ -306,6 +322,21 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                     lastAppliedCamera = captureCamera(from: mapView)
                 } else {
                     pendingRegionOpenToken = state.regionOpenToken
+                }
+                return
+            }
+
+            let shouldApplyGeometryCamera = force ||
+                lastAppliedGeometryCameraRequestToken != state.geometryCameraRequest?.requestToken ||
+                pendingGeometryCameraRequestToken == state.geometryCameraRequest?.requestToken
+            if shouldApplyGeometryCamera,
+               let geometryCameraRequest = state.geometryCameraRequest {
+                if applyGeometryCameraRequest(geometryCameraRequest, to: mapView) {
+                    pendingGeometryCameraRequestToken = nil
+                    lastAppliedGeometryCameraRequestToken = geometryCameraRequest.requestToken
+                    lastAppliedCamera = captureCamera(from: mapView)
+                } else {
+                    pendingGeometryCameraRequestToken = geometryCameraRequest.requestToken
                 }
                 return
             }
@@ -466,6 +497,32 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             mapView.zoomLevel = camera.zoom
             mapView.direction = camera.bearing
             syncPitch(camera.pitch, on: mapView)
+        }
+
+        private func applyGeometryCameraRequest(
+            _ request: MapSceneGeometryCameraRequest,
+            to mapView: MLNMapView
+        ) -> Bool {
+            if request.target.shouldFitBounds, mapView.bounds.size.width <= 0 || mapView.bounds.size.height <= 0 {
+                return false
+            }
+
+            if request.target.shouldFitBounds, let bounds = request.target.bounds {
+                mapView.setVisibleCoordinateBounds(
+                    bounds.mapLibreCoordinateBounds,
+                    edgePadding: regionOpenCameraPadding,
+                    animated: false
+                )
+            } else {
+                mapView.setCenter(
+                    CLLocationCoordinate2D(
+                        latitude: request.target.focusPoint.latitude,
+                        longitude: request.target.focusPoint.longitude
+                    ),
+                    animated: false
+                )
+            }
+            return true
         }
 
         private func fitAndLockMapCamera(to bounds: RegionBounds, on mapView: MLNMapView) {

@@ -149,6 +149,7 @@ final class MapScreenCanvasCoordinator {
 
     var onShowToast: (String) -> Void = { _ in }
     var onShowFollowupToast: (String) -> Void = { _ in }
+    var onRequestGeometryCameraForDrawings: ([MapDrawing]) -> Void = { _ in }
     var context = Context()
     var presentationState = PresentationState()
     var trackingState = TrackingState()
@@ -163,6 +164,8 @@ final class MapScreenCanvasCoordinator {
 
     func updateContext(_ context: Context) {
         self.context = context
+        syncCanvasInfoEditorRestoration()
+        syncDrawingStatsRestoration()
     }
 
     func selectedDrawing() -> MapDrawing? {
@@ -267,6 +270,27 @@ final class MapScreenCanvasCoordinator {
         )
     }
 
+    func syncCanvasInfoEditorRestoration() {
+        guard let restored = restoreCanvasInfoEditor(
+            restoreState: makeCanvasInfoEditorRestoreState(
+                target: presentationState.infoEditor.target,
+                title: presentationState.infoEditor.title,
+                notes: presentationState.infoEditor.notes
+            ),
+            savedCanvases: context.savedCanvases
+        ) else {
+            if presentationState.infoEditor.target != nil {
+                presentationState.infoEditor.dismiss()
+            }
+            return
+        }
+
+        presentationState.infoEditor.isPresenting = true
+        presentationState.infoEditor.target = restored.target
+        presentationState.infoEditor.title = restored.title
+        presentationState.infoEditor.notes = restored.notes
+    }
+
     func resolvedCanvasInfoConfirmLabel() -> String {
         canvasInfoConfirmLabel(
             target: presentationState.infoEditor.target,
@@ -282,6 +306,17 @@ final class MapScreenCanvasCoordinator {
             target: presentationState.infoEditor.target,
             title: presentationState.infoEditor.title
         )
+    }
+
+    func currentCanvasInfoStats() -> [CanvasInfoStatItem] {
+        switch presentationState.infoEditor.target {
+        case .draft:
+            buildCanvasInfoStats(drawings: drawingCanvasState.drawings)
+        case let .savedCanvas(savedCanvas):
+            buildCanvasInfoStats(drawings: savedCanvas.drawings)
+        case nil:
+            []
+        }
     }
 
     func currentCanvasInfoHasChanges() -> Bool {
@@ -342,11 +377,22 @@ final class MapScreenCanvasCoordinator {
         }
     }
 
-    func openSelectedDrawingStats(selectedDrawing: MapDrawing?) {
+    func openSelectedDrawingStats(selectedDrawing: MapDrawing?, isEditable: Bool) {
         guard let selectedDrawing else {
             return
         }
-        trackingState.drawingStatsSheetState = openDrawingStatsSheet(drawing: selectedDrawing)
+        trackingState.drawingStatsSheetState = openDrawingStatsSheet(
+            drawing: selectedDrawing,
+            isEditable: isEditable
+        )
+    }
+
+    func syncDrawingStatsRestoration() {
+        trackingState.drawingStatsSheetState = restoreDrawingStatsSheet(
+            restoreState: makeDrawingStatsSheetRestoreState(trackingState.drawingStatsSheetState),
+            drawings: drawingCanvasState.drawings,
+            lineElevationState: trackingState.drawingStatsSheetState?.lineElevationState ?? .idle
+        )
     }
 
     func dismissDrawingStats() {
@@ -364,6 +410,7 @@ final class MapScreenCanvasCoordinator {
                 drawing: updated,
                 title: title,
                 notes: notes,
+                isEditable: trackingState.drawingStatsSheetState?.isEditable ?? true,
                 lineElevationState: trackingState.drawingStatsSheetState?.lineElevationState ?? .idle
             )
         } else {
@@ -493,9 +540,19 @@ final class MapScreenCanvasCoordinator {
             savedCanvas: savedCanvas,
             requestCanvasCloseIfDirty: dependencies.onRequestCloseDrawing,
             clearTrackedLine: dependencies.onClearDisplayedRoute,
-            loadCanvas: dependencies.onLoadSavedCanvas,
+            loadCanvas: {
+                self.dependencies.onLoadSavedCanvas($0)
+                self.onRequestGeometryCameraForDrawings($0.drawings)
+            },
             dismissPicker: { Task { @MainActor in self.presentationState.isPresentingCanvasPicker = false } },
-            enterDrawSession: { Task { @MainActor in self.dependencies.onBeginDrawing() } }
+            enterDrawSession: {
+                Task { @MainActor in
+                    if self.dependencies.drawingCanvasSession.currentCanvasSourceID == savedCanvas.id {
+                        self.onRequestGeometryCameraForDrawings(savedCanvas.drawings)
+                    }
+                    self.dependencies.onBeginDrawing()
+                }
+            }
         )
     }
 
@@ -550,14 +607,30 @@ final class MapScreenCanvasCoordinator {
     }
 
     func syncCanvasEffectsForTargetChange() {
-        stopLineTracking()
+        performMapScreenCanvasEffect(
+            trigger: .targetChange,
+            stopLineTracking: stopLineTracking,
+            syncCanvasInfoEditorRestoration: syncCanvasInfoEditorRestoration,
+            syncDrawingStatsRestoration: syncDrawingStatsRestoration
+        )
     }
 
     func syncCanvasEffectsForRegionNavigationChange() {
-        stopLineTracking()
+        performMapScreenCanvasEffect(
+            trigger: .regionNavigationChange,
+            stopLineTracking: stopLineTracking,
+            syncCanvasInfoEditorRestoration: syncCanvasInfoEditorRestoration,
+            syncDrawingStatsRestoration: syncDrawingStatsRestoration
+        )
     }
 
     func syncCanvasEffectsForActivityChange() {
+        performMapScreenCanvasEffect(
+            trigger: .activityChange,
+            stopLineTracking: stopLineTracking,
+            syncCanvasInfoEditorRestoration: syncCanvasInfoEditorRestoration,
+            syncDrawingStatsRestoration: syncDrawingStatsRestoration
+        )
     }
 
     func syncCanvasExportPresentationForScopeChange() {
@@ -566,6 +639,110 @@ final class MapScreenCanvasCoordinator {
 
     func syncCanvasExportPresentationForFormatChange() {
         syncCanvasExportFormat()
+    }
+
+    func refreshSelectedPoiElevation(
+        queryElevationMeters: (GeoPoint) -> Double?
+    ) {
+        guard let elevationUpdate = resolveSelectedPoiElevationUpdate(
+            selectedDrawing: selectedDrawing(),
+            queryElevationMeters: queryElevationMeters
+        ) else {
+            return
+        }
+
+        drawingCanvasState.updatePOIElevation(
+            drawingID: elevationUpdate.drawingID,
+            elevationMeters: elevationUpdate.elevationMeters
+        )
+    }
+
+    func refreshDrawingStatsLineElevation(
+        forceReload: Bool,
+        isMapReady: Bool,
+        rasterDEMSourceID: String?,
+        queryElevationMeters: (GeoPoint) -> Double?
+    ) {
+        guard let sheetState = trackingState.drawingStatsSheetState,
+              sheetState.drawing.featureType == .line else {
+            return
+        }
+
+        if !forceReload {
+            switch sheetState.lineElevationState {
+            case .idle:
+                break
+            case .loading, .loaded, .failed:
+                return
+            }
+        }
+
+        let drawing = sheetState.drawing
+        let title = sheetState.title
+        let notes = sheetState.notes
+        let isEditable = sheetState.isEditable
+        let samplingConfig = DrawingLineElevationSamplingConfig(
+            minimumSpacingMeters: 10,
+            targetSampleCount: 1_200,
+            maxProfileSamples: defaultMaximumElevationProfileSamples
+        )
+
+        trackingState.drawingStatsSheetState = DrawingStatsSheetState(
+            drawing: drawing,
+            title: title,
+            notes: notes,
+            isEditable: isEditable,
+            lineElevationState: .loading
+        )
+
+        guard isMapReady else {
+            return
+        }
+
+        let hasRasterDEMSource = rasterDEMSourceID?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty == false
+        guard hasRasterDEMSource else {
+            trackingState.drawingStatsSheetState = DrawingStatsSheetState(
+                drawing: drawing,
+                title: title,
+                notes: notes,
+                isEditable: isEditable,
+                lineElevationState: .failed(.missingRasterDemSource)
+            )
+            return
+        }
+
+        let result = buildDrawingLineElevationProfile(
+            drawing: drawing,
+            queryElevationMeters: queryElevationMeters,
+            samplingConfig: samplingConfig
+        )
+
+        guard trackingState.drawingStatsSheetState?.drawing.id == drawing.id else {
+            return
+        }
+
+        let nextLineElevationState: DrawingStatsLineElevationState
+        if let failureReason = result.failureReason {
+            nextLineElevationState = .failed(failureReason)
+        } else if let profile = result.profile {
+            nextLineElevationState = .loaded(
+                profile: profile,
+                stats: result.stats,
+                partialFailureCount: result.partialFailureCount
+            )
+        } else {
+            nextLineElevationState = .failed(.noData)
+        }
+
+        trackingState.drawingStatsSheetState = DrawingStatsSheetState(
+            drawing: drawing,
+            title: title,
+            notes: notes,
+            isEditable: isEditable,
+            lineElevationState: nextLineElevationState
+        )
     }
 
     func refreshSelectedPoiDistanceDisplay(

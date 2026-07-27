@@ -3,6 +3,9 @@ import Foundation
 enum HTTPMethod: String, Sendable {
     case get = "GET"
     case post = "POST"
+    case put = "PUT"
+    case patch = "PATCH"
+    case delete = "DELETE"
 }
 
 struct HTTPRequest: Equatable, Sendable {
@@ -101,11 +104,13 @@ actor SessionRefreshCoordinator {
     private func map(_ result: SupabaseSessionRefreshResult) async -> RefreshRetryDecision {
         switch result {
         case .success(let accessToken):
+            await authRepository.emitAuthSignal(.sessionRecovered)
             return .retryWithAccessToken(accessToken)
         case .transientFailure:
+            await authRepository.emitAuthSignal(.transientFailure)
             return .doNotRetry
         case .terminalFailure:
-            await authRepository.clearLocalSession(notifyUnauthorized: true)
+            await authRepository.emitAuthSignal(.reauthenticationRequired)
             return .doNotRetry
         }
     }

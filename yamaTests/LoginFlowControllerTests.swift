@@ -38,7 +38,7 @@ struct LoginFlowControllerTests {
         await controller.signInWithGoogle()
 
         #expect(sessionController.currentUser == User(id: "user-1", displayName: "Taylor", email: "taylor@example.com"))
-        #expect(sessionController.authState == .signedIn)
+        #expect(sessionController.authState == .signedIn(sessionHealth: .healthy))
         #expect(authRepository.googleSignInCalls == [GoogleSignInCall(idToken: "google-token", nonce: "nonce-123")])
         #expect(controller.errorMessage == nil)
 
@@ -74,7 +74,7 @@ struct LoginFlowControllerTests {
         await controller.verifyOtp()
 
         #expect(sessionController.currentUser == User(id: "user@example.com", displayName: nil, email: "user@example.com"))
-        #expect(sessionController.authState == .signedIn)
+        #expect(sessionController.authState == .signedIn(sessionHealth: .healthy))
         #expect(controller.awaitingOtp == false)
         #expect(authRepository.verifyEmailOtpCalls == [VerifyEmailOtpCall(email: "user@example.com", otpCode: "123456")])
 
@@ -200,6 +200,9 @@ final class StubSupabaseAuthRepository: SupabaseAuthing {
     let requestEmailOtpResult: Result<Void, Error>
     let verifyEmailOtpResult: Result<User, Error>
     let googleSignInResult: Result<User, Error>
+    private let authStateStream = AsyncStream<ObservedSessionState> { continuation in
+        continuation.yield(.initializing)
+    }
 
     private(set) var requestEmailOtpCalls: [String] = []
     private(set) var verifyEmailOtpCalls: [VerifyEmailOtpCall] = []
@@ -215,8 +218,12 @@ final class StubSupabaseAuthRepository: SupabaseAuthing {
         self.googleSignInResult = googleSignInResult
     }
 
-    func restoreSession() async -> User? {
+    func cachedUser() throws -> User? {
         nil
+    }
+
+    func restoreSession() async -> SessionRestoreResult {
+        .noSession
     }
 
     func requestEmailOtp(email: String) async throws {
@@ -245,4 +252,10 @@ final class StubSupabaseAuthRepository: SupabaseAuthing {
     func currentAccessToken() async -> String? {
         nil
     }
+
+    func authStateChanges() async -> AsyncStream<ObservedSessionState> {
+        authStateStream
+    }
+
+    func emitAuthSignal(_ signal: AuthSignal) async {}
 }

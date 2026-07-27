@@ -186,7 +186,7 @@ struct SettingsScreenView: View {
                         .padding(.vertical, 10)
                         .background(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(Color.secondary.opacity(0.3), lineWidth: 1)
+                                .stroke(AppTheme.chromeSecondary, lineWidth: 1)
                         )
                     }
                 }
@@ -451,7 +451,7 @@ private struct ColorPresetSwatchView: View {
             .fill(color)
             .overlay(
                 Circle()
-                    .stroke(color == .white ? Color.secondary.opacity(0.6) : .clear, lineWidth: 2)
+                    .stroke(color == .white ? AppTheme.chromeSecondary : .clear, lineWidth: 2)
             )
             .frame(width: 18, height: 18)
             .accessibilityLabel(label)
@@ -473,7 +473,7 @@ private struct LabeledSelectableTextField: View {
                 .frame(height: 52)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Color.secondary.opacity(0.3), lineWidth: 1)
+                        .stroke(AppTheme.chromeSecondary, lineWidth: 1)
                 )
         }
     }

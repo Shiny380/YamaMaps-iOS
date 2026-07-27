@@ -437,7 +437,7 @@ private struct PaletteCircleButton: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle((tint ?? .white).opacity(isEnabled ? 1 : 0.45))
+                .foregroundStyle((tint ?? MapChromeStyle.foreground).opacity(isEnabled ? 1 : 0.45))
                 .frame(width: 42, height: 42)
                 .background((tint ?? MapChromeStyle.background).opacity(tint == nil ? 1 : 0.18), in: Circle())
         }

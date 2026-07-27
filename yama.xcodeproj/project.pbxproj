@@ -236,7 +236,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				9AB7454D2FCEB55E00A2A68C /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
-				9AB745C22FCF7FDE00A2A68C /* XCRemoteSwiftPackageReference "maplibre-gl-native-distribution" */,
+				9AB745C22FCF7FDE00A2A68C /* XCLocalSwiftPackageReference "../maplibre-ios-local" */,
 				9A20728B2FF5F3C10008D8CD /* XCRemoteSwiftPackageReference "supabase-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -629,6 +629,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		9AB745C22FCF7FDE00A2A68C /* XCLocalSwiftPackageReference "../maplibre-ios-local" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../maplibre-ios-local";
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		9A20728B2FF5F3C10008D8CD /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -646,14 +653,6 @@
 				minimumVersion = 9.1.0;
 			};
 		};
-		9AB745C22FCF7FDE00A2A68C /* XCRemoteSwiftPackageReference "maplibre-gl-native-distribution" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/maplibre/maplibre-gl-native-distribution";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 6.26.1;
-			};
-		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -664,7 +663,7 @@
 		};
 		A10000082FC91DAE009B15DA /* MapLibre */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 9AB745C22FCF7FDE00A2A68C /* XCRemoteSwiftPackageReference "maplibre-gl-native-distribution" */;
+			package = 9AB745C22FCF7FDE00A2A68C /* XCLocalSwiftPackageReference "../maplibre-ios-local" */;
 			productName = MapLibre;
 		};
 		A100000A2FC91DAE009B15DA /* Supabase */ = {

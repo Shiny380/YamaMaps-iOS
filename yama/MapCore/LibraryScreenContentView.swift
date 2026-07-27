@@ -172,6 +172,13 @@ private struct LibraryCanvasRowView: View {
             actionsAccessibilityLabel: "Canvas actions",
             onTapRequested: onOpenRequested
         ) {
+            HStack(spacing: 6) {
+                LibraryCanvasSyncBadgeView(sync: row.sync)
+                if row.showsPublishedBadge {
+                    LibraryCanvasPublishedBadgeView()
+                }
+            }
+        } menuContent: {
             Button("Export", systemImage: "square.and.arrow.up", action: onExportRequested)
             Button("Info", systemImage: "info.circle", action: onInfoRequested)
             Button("Delete", systemImage: "trash", role: .destructive, action: onDeleteRequested)
@@ -203,12 +210,13 @@ private struct LibraryRecordingRowView: View {
     }
 }
 
-private struct LibraryItemRowView<MenuContent: View>: View {
+private struct LibraryItemRowView<Badges: View, MenuContent: View>: View {
     let systemImage: String
     let title: String
     let updatedAtEpochMilliseconds: Int64
     let actionsAccessibilityLabel: String
     let onTapRequested: (() -> Void)?
+    @ViewBuilder let badges: () -> Badges
     @ViewBuilder let menuContent: () -> MenuContent
 
     init(
@@ -217,6 +225,7 @@ private struct LibraryItemRowView<MenuContent: View>: View {
         updatedAtEpochMilliseconds: Int64,
         actionsAccessibilityLabel: String,
         onTapRequested: (() -> Void)? = nil,
+        @ViewBuilder badges: @escaping () -> Badges = { EmptyView() },
         @ViewBuilder menuContent: @escaping () -> MenuContent
     ) {
         self.systemImage = systemImage
@@ -224,6 +233,7 @@ private struct LibraryItemRowView<MenuContent: View>: View {
         self.updatedAtEpochMilliseconds = updatedAtEpochMilliseconds
         self.actionsAccessibilityLabel = actionsAccessibilityLabel
         self.onTapRequested = onTapRequested
+        self.badges = badges
         self.menuContent = menuContent
     }
 
@@ -252,10 +262,11 @@ private struct LibraryItemRowView<MenuContent: View>: View {
         HStack(spacing: 12) {
             Image(systemName: systemImage)
                 .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(title)
                     .foregroundStyle(.primary)
-                Text("Updated \(libraryDateTimeString(epochMilliseconds: updatedAtEpochMilliseconds))")
+                badges()
+                Text("Updated \(formatLibraryDateTime(epochMilliseconds: updatedAtEpochMilliseconds))")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -265,15 +276,69 @@ private struct LibraryItemRowView<MenuContent: View>: View {
     }
 }
 
-private func libraryDateTimeString(epochMilliseconds: Int64) -> String {
-    DateFormatter.libraryUpdatedAt.string(from: Date(timeIntervalSince1970: TimeInterval(epochMilliseconds) / 1_000))
+struct LibraryCanvasSyncBadgeView: View {
+    let sync: LibraryCanvasSyncUIState
+
+    var body: some View {
+        Label(sync.label, systemImage: iconName)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .foregroundStyle(foregroundStyle)
+            .background(backgroundStyle, in: Capsule())
+    }
+
+    private var iconName: String {
+        switch sync.badge {
+        case .localOnly:
+            "icloud.slash"
+        case .clean:
+            "checkmark.circle.fill"
+        case .dirty:
+            "arrow.trianglehead.clockwise.icloud"
+        case .syncing:
+            "arrow.trianglehead.2.clockwise"
+        case .outOfDate, .conflict:
+            "exclamationmark.triangle.fill"
+        case .error:
+            "xmark.octagon.fill"
+        }
+    }
+
+    private var foregroundStyle: Color {
+        switch sync.badge {
+        case .clean:
+            .white
+        case .localOnly:
+            .secondary
+        default:
+            .primary
+        }
+    }
+
+    private var backgroundStyle: Color {
+        switch sync.badge {
+        case .localOnly:
+            .secondary.opacity(0.15)
+        case .clean:
+            Color(red: 11 / 255, green: 87 / 255, blue: 208 / 255)
+        case .dirty:
+            Color(uiColor: .secondarySystemFill)
+        case .syncing:
+            Color(uiColor: .tertiarySystemFill)
+        case .outOfDate, .conflict, .error:
+            Color(uiColor: .systemRed).opacity(0.18)
+        }
+    }
 }
 
-private extension DateFormatter {
-    static let libraryUpdatedAt: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter
-    }()
+struct LibraryCanvasPublishedBadgeView: View {
+    var body: some View {
+        Text("Published")
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .foregroundStyle(.white)
+            .background(Color(red: 126 / 255, green: 87 / 255, blue: 194 / 255), in: Capsule())
+    }
 }

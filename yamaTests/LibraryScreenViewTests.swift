@@ -18,4 +18,15 @@ struct LibraryScreenViewTests {
         #expect(libraryItemDisplayTitle("  ") == "No title")
         #expect(libraryItemDisplayTitle(" Summit loop ") == "Summit loop")
     }
+
+    @Test func libraryPublishVisibilityDescriptionsMatchAndroidStyleOptions() {
+        let options = libraryPublishVisibilityOptions()
+
+        #expect(options.map(\.visibility) == [.public, .unlisted])
+        #expect(options.map(\.title) == ["Public", "Unlisted"])
+        #expect(libraryPublishVisibilityTitle(.public) == "Public")
+        #expect(libraryPublishVisibilityTitle(.unlisted) == "Unlisted")
+        #expect(libraryPublishVisibilityDescription(.public) == "Visible in community lists and map discovery.")
+        #expect(libraryPublishVisibilityDescription(.unlisted) == "Hidden from public lists. Only people with link can open it.")
+    }
 }

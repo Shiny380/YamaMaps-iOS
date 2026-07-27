@@ -10,14 +10,10 @@ struct CanvasCloseSaveDecision: Equatable, Sendable {
 }
 
 func hasUnsavedCanvasChanges(
-    drawingCanvasSession: DrawingCanvasSessionState,
-    savedCanvases: [SavedCanvas]
+    drawingCanvasSession: DrawingCanvasSessionState
 ) -> Bool {
     let currentDraft = drawingCanvasSession.snapshotCurrentDraft()
-    let baseline = resolveCanvasBaselineDraft(
-        currentCanvasSourceID: drawingCanvasSession.currentCanvasSourceID,
-        savedCanvases: savedCanvases
-    )
+    let baseline = drawingCanvasSession.currentCanvasBaseline
     return currentDraft.drawings != baseline.drawings || currentDraft.info != baseline.info
 }
 
@@ -65,14 +61,17 @@ func loadSavedCanvasIntoSession(
     savedCanvas: SavedCanvas,
     drawingCanvasSession: DrawingCanvasSessionState
 ) {
+    let baseline = CanvasDraftBaseline.fromSavedCanvas(savedCanvas)
     drawingCanvasSession.canvasState.loadCanvas(savedDrawings: savedCanvas.drawings)
     drawingCanvasSession.currentCanvasSourceID = savedCanvas.id
     drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+    drawingCanvasSession.currentCanvasBaseline = baseline
     drawingCanvasSession.setDraft(
         CanvasDraft(
             sourceCanvasID: savedCanvas.id,
             info: savedCanvas.info,
-            drawings: savedCanvas.drawings
+            drawings: savedCanvas.drawings,
+            baseline: baseline
         ),
         forRegionID: regionID
     )
@@ -114,7 +113,8 @@ func detachDeletedCanvasFromDrafts(
                 sourceCanvasID: nil,
                 info: existingDraft.info,
                 drawings: existingDraft.drawings,
-                history: existingDraft.history
+                history: existingDraft.history,
+                baseline: .empty
             ),
             forRegionID: regionID
         )
@@ -123,6 +123,7 @@ func detachDeletedCanvasFromDrafts(
     if activeCanvasRegionID == regionID,
        drawingCanvasSession.currentCanvasSourceID == deletedCanvasID {
         drawingCanvasSession.currentCanvasSourceID = nil
+        drawingCanvasSession.currentCanvasBaseline = .empty
         let activeDraft = drawingCanvasSession.draft(forRegionID: regionID)
         drawingCanvasSession.currentCanvasInfo = activeDraft?.info.isEmpty == false
             ? activeDraft?.info
@@ -143,7 +144,8 @@ func syncSavedCanvasToDrafts(
                 sourceCanvasID: existingDraft.sourceCanvasID,
                 info: savedCanvas.info,
                 drawings: existingDraft.drawings,
-                history: existingDraft.history
+                history: existingDraft.history,
+                baseline: CanvasDraftBaseline.fromSavedCanvas(savedCanvas)
             ),
             forRegionID: regionID
         )
@@ -152,21 +154,8 @@ func syncSavedCanvasToDrafts(
     if activeCanvasRegionID == regionID,
        drawingCanvasSession.currentCanvasSourceID == savedCanvas.id {
         drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+        drawingCanvasSession.currentCanvasBaseline = CanvasDraftBaseline.fromSavedCanvas(savedCanvas)
     }
-}
-
-private func resolveCanvasBaselineDraft(
-    currentCanvasSourceID: String?,
-    savedCanvases: [SavedCanvas]
-) -> CanvasDraft {
-    guard let savedCanvas = resolveSavedCanvas(currentCanvasID: currentCanvasSourceID, savedCanvases: savedCanvases) else {
-        return CanvasDraft()
-    }
-    return CanvasDraft(
-        sourceCanvasID: savedCanvas.id,
-        info: savedCanvas.info,
-        drawings: savedCanvas.drawings
-    )
 }
 
 private func resolveSavedCanvas(

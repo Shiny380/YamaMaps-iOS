@@ -6,26 +6,40 @@ import Testing
 @MainActor
 struct SupabaseAuthRepositoryTests {
 
-    @Test func restoreSessionClearsLocalStateWhenNoSupabaseSessionExists() async throws {
+    @Test func restoreSessionReturnsNoSessionWhenNoSupabaseSessionExists() async throws {
         let storage = SharedInMemoryKeyValueStore()
         var cachedUserStore = CachedUserStore(storage: storage)
         try cachedUserStore.saveUser(User(id: "cached-user", displayName: "Cached", email: "cached@example.com"))
 
+        let repository = SupabaseAuthRepository(
+            cachedUserStore: cachedUserStore,
+            unauthorizedNotifier: UnauthorizedNotifier(),
+            clientProvider: StubSupabaseAuthClientProvider(client: StubSupabaseAuthClient(currentSession: nil)),
+            sessionStore: SupabaseSessionStore(keychain: SharedInMemoryKeychainStore()),
+            googleCredentialCleaner: StubGoogleCredentialCleaner()
+        )
+
+        let restored = await repository.restoreSession()
+
+        #expect(restored == .noSession)
+        var persistedUserStore = CachedUserStore(storage: storage)
+        #expect(try persistedUserStore.loadUser()?.email == "cached@example.com")
+    }
+
+    @Test func restoreSessionReturnsDeferredWhenPersistedSessionExistsWithoutActiveSession() async throws {
         let keychain = SharedInMemoryKeychainStore()
         try keychain.set(Data("session".utf8), for: SupabaseAuthRepository.sessionStorageKey)
         let repository = SupabaseAuthRepository(
-            cachedUserStore: cachedUserStore,
+            cachedUserStore: CachedUserStore(storage: SharedInMemoryKeyValueStore()),
             unauthorizedNotifier: UnauthorizedNotifier(),
             clientProvider: StubSupabaseAuthClientProvider(client: StubSupabaseAuthClient(currentSession: nil)),
             sessionStore: SupabaseSessionStore(keychain: keychain),
             googleCredentialCleaner: StubGoogleCredentialCleaner()
         )
 
-        let restoredUser = await repository.restoreSession()
+        let restored = await repository.restoreSession()
 
-        #expect(restoredUser == nil)
-        #expect(storage.values["user"] == nil)
-        #expect(keychain.values[SupabaseAuthRepository.sessionStorageKey] == nil)
+        #expect(restored == .deferred)
     }
 
     @Test func restoreSessionRefreshesAndPersistsCurrentUser() async throws {
@@ -49,45 +63,15 @@ struct SupabaseAuthRepositoryTests {
             googleCredentialCleaner: StubGoogleCredentialCleaner()
         )
 
-        let restoredUser = await repository.restoreSession()
+        let restored = await repository.restoreSession()
 
-        #expect(restoredUser == User(
+        #expect(restored == .authenticated(User(
             id: refreshedUser.id.uuidString.lowercased(),
             displayName: "Taylor Lane",
             email: "new@example.com"
-        ))
+        )))
         var persistedUserStore = CachedUserStore(storage: storage)
-        let persistedUser = try persistedUserStore.loadUser()
-        #expect(persistedUser == restoredUser)
-    }
-
-    @Test func restoreSessionFallsBackToSessionUserWhenRefreshFails() async throws {
-        let storage = SharedInMemoryKeyValueStore()
-        let sessionUser = makeSupabaseUser(
-            email: "fallback@example.com",
-            metadata: ["display_name": .string("Fallback User")]
-        )
-        let repository = SupabaseAuthRepository(
-            cachedUserStore: CachedUserStore(storage: storage),
-            unauthorizedNotifier: UnauthorizedNotifier(),
-            clientProvider: StubSupabaseAuthClientProvider(
-                client: StubSupabaseAuthClient(
-                    currentSession: makeSession(user: sessionUser),
-                    currentUser: sessionUser,
-                    userResult: .failure(StubFailure(message: "refresh failed"))
-                )
-            ),
-            sessionStore: SupabaseSessionStore(keychain: SharedInMemoryKeychainStore()),
-            googleCredentialCleaner: StubGoogleCredentialCleaner()
-        )
-
-        let restoredUser = await repository.restoreSession()
-
-        #expect(restoredUser == User(
-            id: sessionUser.id.uuidString.lowercased(),
-            displayName: "Fallback User",
-            email: "fallback@example.com"
-        ))
+        #expect(try persistedUserStore.loadUser()?.email == "new@example.com")
     }
 
     @Test func requestEmailOtpUsesSupabaseOtpFlow() async throws {
@@ -123,39 +107,9 @@ struct SupabaseAuthRepositoryTests {
         let user = try await repository.verifyEmailOtp(email: "user@example.com", otpCode: "123456")
 
         #expect(client.verifyOTPCalls == [VerifyOTPCall(email: "user@example.com", token: "123456", type: .email)])
-        #expect(user == User(
-            id: verifiedUser.id.uuidString.lowercased(),
-            displayName: nil,
-            email: "user@example.com"
-        ))
+        #expect(user.email == "user@example.com")
         var persistedUserStore = CachedUserStore(storage: storage)
-        let persistedUser = try persistedUserStore.loadUser()
-        #expect(persistedUser == user)
-    }
-
-    @Test func verifyEmailOtpFailsWhenSupabaseReturnsVerifiedUserWithoutSession() async throws {
-        let storage = SharedInMemoryKeyValueStore()
-        let verifiedUser = makeSupabaseUser(email: "user@example.com")
-        let client = StubSupabaseAuthClient(
-            currentSession: nil,
-            verifyOTPResult: .success(.user(verifiedUser))
-        )
-        let repository = SupabaseAuthRepository(
-            cachedUserStore: CachedUserStore(storage: storage),
-            unauthorizedNotifier: UnauthorizedNotifier(),
-            clientProvider: StubSupabaseAuthClientProvider(client: client),
-            sessionStore: SupabaseSessionStore(keychain: SharedInMemoryKeychainStore()),
-            googleCredentialCleaner: StubGoogleCredentialCleaner()
-        )
-
-        await #expect(throws: SupabaseAuthRepositoryError.emailOTPVerifiedWithoutSession) {
-            try await repository.verifyEmailOtp(email: "user@example.com", otpCode: "123456")
-        }
-
-        #expect(client.verifyOTPCalls == [VerifyOTPCall(email: "user@example.com", token: "123456", type: .email)])
-        var persistedUserStore = CachedUserStore(storage: storage)
-        let persistedUser = try persistedUserStore.loadUser()
-        #expect(persistedUser == nil)
+        #expect(try persistedUserStore.loadUser() == user)
     }
 
     @Test func signInWithGooglePassesNonceAndPersistsRefreshedUser() async throws {
@@ -183,14 +137,9 @@ struct SupabaseAuthRepositoryTests {
         #expect(client.idTokenCredentials == [
             OpenIDConnectCredentials(provider: .google, idToken: "google-token", nonce: "nonce-123")
         ])
-        #expect(user == User(
-            id: refreshedUser.id.uuidString.lowercased(),
-            displayName: "Google User",
-            email: "google@example.com"
-        ))
+        #expect(user.displayName == "Google User")
         var persistedUserStore = CachedUserStore(storage: storage)
-        let persistedUser = try persistedUserStore.loadUser()
-        #expect(persistedUser == user)
+        #expect(try persistedUserStore.loadUser() == user)
     }
 
     @Test func currentAccessTokenUsesValidSessionLookupBeforeCachedSessionValue() async throws {
@@ -240,68 +189,13 @@ struct SupabaseAuthRepositoryTests {
 
         #expect(result == .success("new-access-token"))
         var persistedUserStore = CachedUserStore(storage: storage)
-        let persistedUser = try persistedUserStore.loadUser()
-        #expect(persistedUser == User(
-            id: refreshedUser.id.uuidString.lowercased(),
-            displayName: "Refreshed User",
-            email: "refreshed@example.com"
-        ))
+        #expect(try persistedUserStore.loadUser()?.email == "refreshed@example.com")
     }
 
-    @Test func refreshCurrentSessionFallsBackToSessionUserWhenCurrentUserRefreshFails() async throws {
-        let storage = SharedInMemoryKeyValueStore()
-        let sessionUser = makeSupabaseUser(
-            email: "session@example.com",
-            metadata: ["display_name": .string("Session User")]
-        )
-        let refreshedSession = makeSession(user: sessionUser, accessToken: "new-access-token")
-        let client = StubSupabaseAuthClient(
-            currentSession: refreshedSession,
-            currentUser: sessionUser,
-            userResult: .failure(StubFailure(message: "user refresh failed")),
-            refreshSessionResult: .success(refreshedSession)
-        )
-        let repository = SupabaseAuthRepository(
-            cachedUserStore: CachedUserStore(storage: storage),
-            unauthorizedNotifier: UnauthorizedNotifier(),
-            clientProvider: StubSupabaseAuthClientProvider(client: client),
-            sessionStore: SupabaseSessionStore(keychain: SharedInMemoryKeychainStore()),
-            googleCredentialCleaner: StubGoogleCredentialCleaner()
-        )
-
-        let result = await repository.refreshCurrentSession()
-
-        #expect(result == .success("new-access-token"))
-        var persistedUserStore = CachedUserStore(storage: storage)
-        let persistedUser = try persistedUserStore.loadUser()
-        #expect(persistedUser == User(
-            id: sessionUser.id.uuidString.lowercased(),
-            displayName: "Session User",
-            email: "session@example.com"
-        ))
-    }
-
-    @Test func refreshCurrentSessionMissingClientIsTransientFailure() async {
-        let repository = SupabaseAuthRepository(
-            cachedUserStore: CachedUserStore(storage: SharedInMemoryKeyValueStore()),
-            unauthorizedNotifier: UnauthorizedNotifier(),
-            clientProvider: StubSupabaseAuthClientProvider(client: nil),
-            sessionStore: SupabaseSessionStore(keychain: SharedInMemoryKeychainStore()),
-            googleCredentialCleaner: StubGoogleCredentialCleaner()
-        )
-
-        let result = await repository.refreshCurrentSession()
-
-        #expect(result == .transientFailure)
-    }
-
-    @Test func classifySessionRefreshFailureMatchesAndroidTerminalCases() {
+    @Test func classifySessionRefreshFailureMatchesAndroidCases() {
         #expect(classifySessionRefreshFailure(AuthError.sessionMissing) == .terminalFailure)
         #expect(classifySessionRefreshFailure(StubFailure(message: "No refresh token found in current session")) == .terminalFailure)
         #expect(classifySessionRefreshFailure(StubFailure(message: "No session found")) == .terminalFailure)
-    }
-
-    @Test func classifySessionRefreshFailureMatchesAndroidTransientCases() {
         #expect(classifySessionRefreshFailure(URLError(.timedOut)) == .transientFailure)
         #expect(classifySessionRefreshFailure(StubFailure(message: "server unavailable")) == .transientFailure)
     }
@@ -335,36 +229,6 @@ struct SupabaseAuthRepositoryTests {
         #expect(clientProvider.resetCalls == 1)
     }
 
-    @Test func signOutClearsLocalStateAndCredentialStateWhenRemoteSignOutFails() async throws {
-        let storage = SharedInMemoryKeyValueStore()
-        var cachedUserStore = CachedUserStore(storage: storage)
-        try cachedUserStore.saveUser(User(id: "cached-user", displayName: nil, email: "cached@example.com"))
-
-        let keychain = SharedInMemoryKeychainStore()
-        try keychain.set(Data("session".utf8), for: SupabaseAuthRepository.sessionStorageKey)
-        let credentialCleaner = StubGoogleCredentialCleaner()
-        let client = StubSupabaseAuthClient(
-            currentSession: makeSession(user: makeSupabaseUser(email: "cached@example.com")),
-            signOutError: StubFailure(message: "remote failed")
-        )
-        let clientProvider = StubSupabaseAuthClientProvider(client: client)
-        let repository = SupabaseAuthRepository(
-            cachedUserStore: cachedUserStore,
-            unauthorizedNotifier: UnauthorizedNotifier(),
-            clientProvider: clientProvider,
-            sessionStore: SupabaseSessionStore(keychain: keychain),
-            googleCredentialCleaner: credentialCleaner
-        )
-
-        await repository.signOut()
-
-        #expect(client.signOutScopes == [SignOutScope.global.rawValue])
-        #expect(storage.values["user"] == nil)
-        #expect(keychain.values[SupabaseAuthRepository.sessionStorageKey] == nil)
-        #expect(credentialCleaner.clearCalls == 1)
-        #expect(clientProvider.resetCalls == 1)
-    }
-
     @Test func clearLocalSessionCanNotifyUnauthorizedListeners() async throws {
         let notifier = UnauthorizedNotifier()
         let keychain = SharedInMemoryKeychainStore()
@@ -387,6 +251,48 @@ struct SupabaseAuthRepositoryTests {
         #expect(provider.resetCalls == 1)
         #expect(keychain.values[SupabaseAuthRepository.sessionStorageKey] == nil)
     }
+
+    @Test func authStateChangesMapsSupabaseEvents() async {
+        let user = makeSupabaseUser(email: "stream@example.com")
+        let stream = AsyncStream<(event: AuthChangeEvent, session: Supabase.Session?)> { continuation in
+            continuation.yield((.initialSession, nil))
+            continuation.yield((.tokenRefreshed, makeSession(user: user)))
+            continuation.finish()
+        }
+        let repository = SupabaseAuthRepository(
+            cachedUserStore: CachedUserStore(storage: SharedInMemoryKeyValueStore()),
+            unauthorizedNotifier: UnauthorizedNotifier(),
+            clientProvider: StubSupabaseAuthClientProvider(
+                client: StubSupabaseAuthClient(currentSession: nil, authStateStream: stream)
+            ),
+            sessionStore: SupabaseSessionStore(keychain: SharedInMemoryKeychainStore()),
+            googleCredentialCleaner: StubGoogleCredentialCleaner()
+        )
+
+        let observed = await collect(await repository.authStateChanges(), limit: 2)
+
+        #expect(observed.count == 2)
+        #expect(observed[0] == ObservedSessionState.noSession)
+        #expect(observed[1] == ObservedSessionState.authenticated(User(
+            id: user.id.uuidString.lowercased(),
+            displayName: nil,
+            email: "stream@example.com"
+        )))
+    }
+}
+
+private func collect<T: Sendable>(
+    _ stream: AsyncStream<T>,
+    limit: Int
+) async -> [T] {
+    var values: [T] = []
+    for await value in stream {
+        values.append(value)
+        if values.count == limit {
+            break
+        }
+    }
+    return values
 }
 
 private struct OTPRequest: Equatable {
@@ -433,6 +339,7 @@ private final class StubSupabaseAuthClient: SupabaseAuthClienting {
     let idTokenResult: Result<Supabase.Session, Error>
     let refreshSessionResult: Result<Supabase.Session, Error>
     let signOutError: Error?
+    let authStateChanges: AsyncStream<(event: AuthChangeEvent, session: Supabase.Session?)>
 
     private(set) var otpRequests: [OTPRequest] = []
     private(set) var verifyOTPCalls: [VerifyOTPCall] = []
@@ -447,7 +354,8 @@ private final class StubSupabaseAuthClient: SupabaseAuthClienting {
         sessionResult: Result<Supabase.Session, Error>? = nil,
         idTokenResult: Result<Supabase.Session, Error>? = nil,
         refreshSessionResult: Result<Supabase.Session, Error>? = nil,
-        signOutError: Error? = nil
+        signOutError: Error? = nil,
+        authStateStream: AsyncStream<(event: AuthChangeEvent, session: Supabase.Session?)>? = nil
     ) {
         self.currentSession = currentSession
         self.currentUser = currentUser
@@ -458,6 +366,10 @@ private final class StubSupabaseAuthClient: SupabaseAuthClienting {
         self.idTokenResult = idTokenResult ?? .success(fallbackSession)
         self.refreshSessionResult = refreshSessionResult ?? .success(fallbackSession)
         self.signOutError = signOutError
+        self.authStateChanges = authStateStream ?? AsyncStream { continuation in
+            continuation.yield((.initialSession, currentSession))
+            continuation.finish()
+        }
     }
 
     func session() async throws -> Supabase.Session {

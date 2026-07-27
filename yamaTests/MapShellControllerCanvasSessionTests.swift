@@ -48,7 +48,9 @@ struct MapShellControllerCanvasSessionTests {
         #expect(controller.drawingCanvasSession.loadedCanvasRegionID == "region-1")
         #expect(controller.savedCanvases == [savedCanvas])
         #expect(controller.drawingCanvasSession.currentCanvasSourceID == savedCanvas.id)
+        #expect(controller.drawingCanvasSession.currentCanvasBaseline == CanvasDraftBaseline.fromSavedCanvas(savedCanvas))
         #expect(controller.drawingCanvasSession.draft(forRegionID: "region-1")?.sourceCanvasID == savedCanvas.id)
+        #expect(controller.drawingCanvasSession.draft(forRegionID: "region-1")?.baseline == CanvasDraftBaseline.fromSavedCanvas(savedCanvas))
     }
 
     @Test func requestCloseDrawingIfDirtyUsesPendingDialogFlow() {
@@ -105,7 +107,9 @@ struct MapShellControllerCanvasSessionTests {
 
         #expect(controller.savedCanvases.isEmpty)
         #expect(controller.drawingCanvasSession.currentCanvasSourceID == nil)
+        #expect(controller.drawingCanvasSession.currentCanvasBaseline == .empty)
         #expect(controller.drawingCanvasSession.draft(forRegionID: "region-1")?.sourceCanvasID == nil)
+        #expect(controller.drawingCanvasSession.draft(forRegionID: "region-1")?.baseline == .empty)
     }
 
     @Test func updatingSavedCanvasInfoPersistsAndSyncsLinkedDraft() throws {
@@ -130,7 +134,9 @@ struct MapShellControllerCanvasSessionTests {
         #expect(updatedCanvas.id == savedCanvas.id)
         #expect(controller.savedCanvases == [updatedCanvas])
         #expect(controller.drawingCanvasSession.currentCanvasInfo == updatedCanvas.info)
+        #expect(controller.drawingCanvasSession.currentCanvasBaseline == CanvasDraftBaseline.fromSavedCanvas(updatedCanvas))
         #expect(controller.drawingCanvasSession.draft(forRegionID: "region-1")?.info == updatedCanvas.info)
+        #expect(controller.drawingCanvasSession.draft(forRegionID: "region-1")?.baseline == CanvasDraftBaseline.fromSavedCanvas(updatedCanvas))
     }
 
     @Test func importingGeoJSONCanvasInCurrentRegionCreatesNewSavedCanvasAndRefreshesList() throws {

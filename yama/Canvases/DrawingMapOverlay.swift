@@ -46,7 +46,8 @@ func resolveDrawingActionDown(
     canvasState: DrawingCanvasState,
     touch: ScreenPoint,
     viewport: HandleViewport?,
-    projector: (GeoPoint) -> ScreenPoint?
+    projector: (GeoPoint) -> ScreenPoint?,
+    screenScale: Double = 1
 ) -> DrawingActionDownResolution {
     let projectedDrawings = projectedDrawings(for: canvasState, projector: projector)
     let visibleHandlesByDrawingID = visibleHandleOverridesForSelectedDrawing(
@@ -58,19 +59,22 @@ func resolveDrawingActionDown(
         canvasState: canvasState,
         touch: touch,
         viewport: viewport,
-        projector: projector
+        projector: projector,
+        screenScale: screenScale
     )
     let selectedDrawingDraggableTarget = resolveSelectedDraggableHandleTarget(
         canvasState: canvasState,
         touch: touch,
         projectedDrawings: projectedDrawings,
         visibleHandlesByDrawingID: visibleHandlesByDrawingID,
-        projector: projector
+        projector: projector,
+        screenScale: screenScale
     )
     let completedDrawingHit = resolveCompletedDrawingHitTarget(
         touch: touch,
         projectedDrawings: projectedDrawings,
-        visibleHandlesByDrawingID: visibleHandlesByDrawingID
+        visibleHandlesByDrawingID: visibleHandlesByDrawingID,
+        screenScale: screenScale
     )
 
     let shouldHandleInOverlay: Bool
@@ -237,7 +241,8 @@ func trySelectCompletedDrawingAtTap(
     canvasState: DrawingCanvasState,
     touch: ScreenPoint,
     viewport: HandleViewport?,
-    projector: (GeoPoint) -> ScreenPoint?
+    projector: (GeoPoint) -> ScreenPoint?,
+    screenScale: Double = 1
 ) -> Bool {
     let projectedDrawings = projectedDrawings(for: canvasState, projector: projector)
     let hit = resolveCompletedDrawingHitTarget(
@@ -247,7 +252,8 @@ func trySelectCompletedDrawingAtTap(
             canvasState: canvasState,
             viewport: viewport,
             projector: projector
-        )
+        ),
+        screenScale: screenScale
     )
 
     if let hit {
@@ -278,6 +284,61 @@ func trySelectCompletedDrawingAtTap(
 
     canvasState.clearSelectionState()
     return false
+}
+
+enum BrowseDrawingTapResult: Equatable {
+    case hit
+    case deselectedMiss
+    case miss
+}
+
+func shouldBeginBrowseDrawingTap(
+    canvasState: DrawingCanvasState,
+    touch: ScreenPoint,
+    projector: (GeoPoint) -> ScreenPoint?,
+    screenScale: Double = 1
+) -> Bool {
+    let projectedDrawings = projectedDrawings(for: canvasState, projector: projector)
+    return resolveBrowseDrawingHitTarget(
+        touch: touch,
+        projectedDrawings: projectedDrawings,
+        screenScale: screenScale
+    ) != nil || canvasState.selectedDrawingID != nil
+}
+
+func handleBrowseDrawingTap(
+    canvasState: DrawingCanvasState,
+    touch: ScreenPoint,
+    projector: (GeoPoint) -> ScreenPoint?,
+    screenScale: Double = 1
+) -> BrowseDrawingTapResult {
+    let projectedDrawings = projectedDrawings(for: canvasState, projector: projector)
+    let hit = resolveBrowseDrawingHitTarget(
+        touch: touch,
+        projectedDrawings: projectedDrawings,
+        screenScale: screenScale
+    )
+
+    if let hit {
+        switch hit.target {
+        case let .drawingBody(drawingID),
+             let .vertex(drawingID, _),
+             let .endpoint(drawingID, _),
+             let .segment(drawingID, _):
+            canvasState.selectDrawing(drawingID, target: hit.target)
+            return .hit
+        case .ellipseCenter, .shapeRotateHandle, .rectangleCorner, .ellipseAxisHandle, .locationPuck:
+            break
+        }
+    }
+
+    if canvasState.selectedDrawingID != nil {
+        canvasState.clearSelectionState()
+        return .deselectedMiss
+    }
+
+    canvasState.clearSelectionState()
+    return .miss
 }
 
 private let passThroughBodyDraggableModes = Set<DrawingFeatureType>()
@@ -313,12 +374,26 @@ private func shouldPassTouchThroughToHitTarget(
 private func resolveCompletedDrawingHitTarget(
     touch: ScreenPoint,
     projectedDrawings: [ProjectedDrawing],
-    visibleHandlesByDrawingID: [String: [ProjectedHandle]]
+    visibleHandlesByDrawingID: [String: [ProjectedHandle]],
+    screenScale: Double
 ) -> DrawingHitResult? {
     resolvePreferredHitTarget(
         tap: touch,
         projectedDrawings: projectedDrawings,
-        visibleHandlesByDrawingID: visibleHandlesByDrawingID
+        visibleHandlesByDrawingID: visibleHandlesByDrawingID,
+        screenScale: screenScale
+    )
+}
+
+private func resolveBrowseDrawingHitTarget(
+    touch: ScreenPoint,
+    projectedDrawings: [ProjectedDrawing],
+    screenScale: Double
+) -> DrawingHitResult? {
+    DrawingHitTesting.resolvePreferredBrowseHitTarget(
+        tap: touch,
+        drawings: projectedDrawings,
+        screenScale: screenScale
     )
 }
 
@@ -327,7 +402,8 @@ private func resolveSelectedDraggableHandleTarget(
     touch: ScreenPoint,
     projectedDrawings: [ProjectedDrawing],
     visibleHandlesByDrawingID: [String: [ProjectedHandle]],
-    projector: (GeoPoint) -> ScreenPoint?
+    projector: (GeoPoint) -> ScreenPoint?,
+    screenScale: Double
 ) -> DrawingGestureHandleTarget? {
     guard let selectedDrawingID = canvasState.selectedDrawingID,
           !canvasState.hasActiveStroke,
@@ -336,12 +412,12 @@ private func resolveSelectedDraggableHandleTarget(
     }
 
     if selectedDrawing.isParametricShape {
-        if let handleHit = resolveParametricHandleHit(drawing: selectedDrawing, tap: touch, projector: projector) {
+        if let handleHit = resolveParametricHandleHit(drawing: selectedDrawing, tap: touch, projector: projector, screenScale: screenScale) {
             return .drawingHandle(handleHit.target)
         }
 
         guard let projectedDrawing = projectedDrawings.first(where: { $0.drawing.id == selectedDrawingID }),
-              let bodyHit = DrawingHitTesting.nearestDrawingBodyHit(tap: touch, drawings: [projectedDrawing]),
+              let bodyHit = DrawingHitTesting.nearestDrawingBodyHit(tap: touch, drawings: [projectedDrawing], screenScale: screenScale),
               case .drawingBody = bodyHit.target else {
             return nil
         }
@@ -352,7 +428,8 @@ private func resolveSelectedDraggableHandleTarget(
           let hit = resolvePreferredHitTarget(
             tap: touch,
             projectedDrawings: [projectedDrawing],
-            visibleHandlesByDrawingID: visibleHandlesByDrawingID
+            visibleHandlesByDrawingID: visibleHandlesByDrawingID,
+            screenScale: screenScale
           ) else {
         return nil
     }
@@ -374,7 +451,8 @@ private func resolveActiveStrokeDraggableHandleTarget(
     canvasState: DrawingCanvasState,
     touch: ScreenPoint,
     viewport: HandleViewport?,
-    projector: (GeoPoint) -> ScreenPoint?
+    projector: (GeoPoint) -> ScreenPoint?,
+    screenScale: Double
 ) -> DrawingGestureHandleTarget? {
     guard (canvasState.selectedTool == .line || canvasState.selectedTool == .polygon),
           canvasState.hasActiveStroke,
@@ -395,7 +473,7 @@ private func resolveActiveStrokeDraggableHandleTarget(
             point: handle.screenPoint
         )
     }
-    guard let hit = DrawingHitTesting.nearestHandleHit(tap: touch, handles: projectedHandles),
+    guard let hit = DrawingHitTesting.nearestHandleHit(tap: touch, handles: projectedHandles, screenScale: screenScale),
           case let .vertex(_, vertexIndex) = hit.target else {
         return nil
     }
@@ -418,14 +496,15 @@ private func resolveActiveStrokeDraggableHandleTarget(
 private func resolveParametricHandleHit(
     drawing: MapDrawing,
     tap: ScreenPoint,
-    projector: (GeoPoint) -> ScreenPoint?
+    projector: (GeoPoint) -> ScreenPoint?,
+    screenScale: Double
 ) -> DrawingHitResult? {
     let projectedHandles = drawing.parametricEditHandles().compactMap { handle in
         projector(handle.point).map { screenPoint in
             ProjectedHandle(target: handle.target, point: screenPoint)
         }
     }
-    return DrawingHitTesting.nearestHandleHit(tap: tap, handles: projectedHandles)
+    return DrawingHitTesting.nearestHandleHit(tap: tap, handles: projectedHandles, screenScale: screenScale)
 }
 
 private func visibleHandleOverridesForSelectedDrawing(
@@ -473,7 +552,8 @@ private func projectedDrawings(
 private func resolvePreferredHitTarget(
     tap: ScreenPoint,
     projectedDrawings: [ProjectedDrawing],
-    visibleHandlesByDrawingID: [String: [ProjectedHandle]] = [:]
+    visibleHandlesByDrawingID: [String: [ProjectedHandle]] = [:],
+    screenScale: Double
 ) -> DrawingHitResult? {
     let vertexHits = projectedDrawings.compactMap { drawing in
         visibleHandleHit(
@@ -482,8 +562,9 @@ private func resolvePreferredHitTarget(
             predicate: { target in
                 if case .vertex = target { return true }
                 return false
-            }
-        ) ?? DrawingHitTesting.nearestVertexHit(tap: tap, drawing: drawing)
+            },
+            screenScale: screenScale
+        ) ?? DrawingHitTesting.nearestVertexHit(tap: tap, drawing: drawing, screenScale: screenScale)
     }
     let endpointHits = projectedDrawings.compactMap { drawing in
         visibleHandleHit(
@@ -492,13 +573,14 @@ private func resolvePreferredHitTarget(
             predicate: { target in
                 if case .endpoint = target { return true }
                 return false
-            }
-        ) ?? DrawingHitTesting.nearestEndpointHit(tap: tap, drawing: drawing)
+            },
+            screenScale: screenScale
+        ) ?? DrawingHitTesting.nearestEndpointHit(tap: tap, drawing: drawing, screenScale: screenScale)
     }
     let segmentHits = projectedDrawings.compactMap { drawing in
-        DrawingHitTesting.nearestSegmentHit(tap: tap, drawing: drawing)
+        DrawingHitTesting.nearestSegmentHit(tap: tap, drawing: drawing, screenScale: screenScale)
     }
-    let bodyHit = DrawingHitTesting.nearestDrawingBodyHit(tap: tap, drawings: projectedDrawings)
+    let bodyHit = DrawingHitTesting.preferredDrawingBodyHit(tap: tap, drawings: projectedDrawings, screenScale: screenScale)
 
     return endpointHits.min(by: { $0.distancePixels < $1.distancePixels })
         ?? vertexHits.min(by: { $0.distancePixels < $1.distancePixels })
@@ -509,13 +591,14 @@ private func resolvePreferredHitTarget(
 private func visibleHandleHit(
     tap: ScreenPoint,
     handles: [ProjectedHandle]?,
-    predicate: (DrawingHitTarget) -> Bool
+    predicate: (DrawingHitTarget) -> Bool,
+    screenScale: Double
 ) -> DrawingHitResult? {
     let filteredHandles = handles?.filter { predicate($0.target) } ?? []
     guard !filteredHandles.isEmpty else {
         return nil
     }
-    return DrawingHitTesting.nearestHandleHit(tap: tap, handles: filteredHandles)
+    return DrawingHitTesting.nearestHandleHit(tap: tap, handles: filteredHandles, screenScale: screenScale)
 }
 
 private extension MapDrawing {
@@ -526,6 +609,41 @@ private extension MapDrawing {
         }
         return ProjectedDrawing(drawing: self, points: projectedPoints)
     }
+}
+
+struct DrawingOverlaySavedDrawingBuckets: Equatable, Sendable {
+    let unselectedClosedShapeFillIDs: [String]
+    let unselectedStrokeIDs: [String]
+    let unselectedPoiIDs: [String]
+    let selectedDrawingID: String?
+    let trackedLineDrawingID: String?
+}
+
+func buildDrawingOverlaySavedDrawingBuckets(
+    drawings: [MapDrawing],
+    selectedDrawingID: String?,
+    trackedLineDrawingID: String?,
+    continuedDrawingID: String?
+) -> DrawingOverlaySavedDrawingBuckets {
+    let savedDrawings = drawings.filter { $0.id != continuedDrawingID }
+    let selectedDrawing = selectedDrawingID.flatMap { selectedID in
+        savedDrawings.first { $0.id == selectedID }
+    }
+    let trackedLineDrawing = trackedLineDrawingID.flatMap { trackedID in
+        savedDrawings.first { $0.id == trackedID && $0.featureType == .line }
+    }
+    let unselectedDrawings = savedDrawings.filter { $0.id != selectedDrawing?.id }
+    let unselectedNonPoiNonTrackedDrawings = unselectedDrawings.filter {
+        $0.featureType != .poi && $0.id != trackedLineDrawing?.id
+    }
+
+    return DrawingOverlaySavedDrawingBuckets(
+        unselectedClosedShapeFillIDs: unselectedNonPoiNonTrackedDrawings.filter { $0.featureType.isClosedShapeFeature }.map(\.id),
+        unselectedStrokeIDs: unselectedNonPoiNonTrackedDrawings.map(\.id),
+        unselectedPoiIDs: unselectedDrawings.filter { $0.featureType == .poi }.map(\.id),
+        selectedDrawingID: selectedDrawing?.id,
+        trackedLineDrawingID: trackedLineDrawing?.id
+    )
 }
 
 struct DrawingMapCanvasOverlay: View {
@@ -548,36 +666,58 @@ struct DrawingMapCanvasOverlay: View {
     private var overlayContent: some View {
         let handleSnapshot = currentHandleSnapshot
         let continuedDrawingID = canvasState.continuedDrawingSession?.sourceDrawingID
-        let selectedDrawing = canvasState.selectedDrawingID.flatMap { selectedID in
-            canvasState.drawings.first { $0.id == selectedID && $0.id != continuedDrawingID }
+        let buckets = buildDrawingOverlaySavedDrawingBuckets(
+            drawings: canvasState.drawings,
+            selectedDrawingID: canvasState.selectedDrawingID,
+            trackedLineDrawingID: trackedLineDrawingID,
+            continuedDrawingID: continuedDrawingID
+        )
+        let savedDrawings = canvasState.drawings.filter { $0.id != continuedDrawingID }
+        let selectedDrawing = buckets.selectedDrawingID.flatMap { selectedID in
+            savedDrawings.first { $0.id == selectedID }
+        }
+        let trackedLineDrawing = buckets.trackedLineDrawingID.flatMap { trackedID in
+            savedDrawings.first { $0.id == trackedID && $0.featureType == .line }
         }
 
-        ForEach(canvasState.drawings, id: \.id) { drawing in
-            if drawing.id != continuedDrawingID && drawing.id != selectedDrawing?.id {
-                if drawing.id == trackedLineDrawingID, drawing.featureType == .line {
-                    drawingStroke(drawing, strokeColor: Color(hex: trackedLineHaloColor) ?? .white, lineWidth: trackedLineHaloWidth)
-                    endpointHandleCircles(for: drawing, highlightEndpoints: true)
-                }
-                drawingStroke(drawing, strokeColor: color(for: drawing.color), lineWidth: drawingLineWidth)
+        ForEach(buckets.unselectedClosedShapeFillIDs, id: \.self) { drawingID in
+            if let drawing = savedDrawings.first(where: { $0.id == drawingID }) {
+                closedShapeFill(drawing, fillColor: color(for: drawing.color))
             }
         }
 
-        if let selectedDrawing {
-            if selectedDrawing.id == trackedLineDrawingID, selectedDrawing.featureType == .line {
-                drawingStroke(selectedDrawing, strokeColor: Color(hex: trackedLineHaloColor) ?? .white, lineWidth: trackedLineHaloWidth)
-                endpointHandleCircles(for: selectedDrawing, highlightEndpoints: true)
+        ForEach(buckets.unselectedStrokeIDs, id: \.self) { drawingID in
+            if let drawing = savedDrawings.first(where: { $0.id == drawingID }) {
+                drawingOutlineOrStroke(drawing, strokeColor: color(for: drawing.color), lineWidth: drawingLineWidth)
             }
-            if selectedDrawing.featureType != .poi {
-                drawingStroke(selectedDrawing, strokeColor: Color(hex: selectionHaloColor) ?? .white, lineWidth: selectionHaloWidth)
+        }
+
+        if let selectedDrawing,
+           selectedDrawing.id != trackedLineDrawing?.id,
+           selectedDrawing.featureType != .poi {
+            selectedNonPOIDrawing(selectedDrawing)
+        }
+
+        if let trackedLineDrawing {
+            trackedLineDrawingOverlay(trackedLineDrawing, isSelected: trackedLineDrawing.id == selectedDrawing?.id)
+        }
+
+        ForEach(buckets.unselectedPoiIDs, id: \.self) { drawingID in
+            if let drawing = savedDrawings.first(where: { $0.id == drawingID }) {
+                poiSymbol(drawing, strokeColor: color(for: drawing.color))
             }
-            drawingStroke(selectedDrawing, strokeColor: color(for: selectedDrawing.color), lineWidth: drawingLineWidth, showPoiSelectionHalo: selectedDrawing.featureType == .poi)
-            selectedDrawingHandles(for: selectedDrawing, snapshot: handleSnapshot)
+        }
+
+        if let selectedDrawing,
+           selectedDrawing.id != trackedLineDrawing?.id,
+           selectedDrawing.featureType == .poi {
+            selectedPOIDrawing(selectedDrawing)
         }
 
         let previewPoints = canvasState.activePreviewPoints()
         if !previewPoints.isEmpty,
            let previewFeatureType = previewFeatureType {
-            drawingStroke(
+            previewDrawing(
                 featureType: previewFeatureType,
                 points: previewPoints,
                 strokeColor: canvasState.selectedTool == .eraser ? (Color(hex: eraserPreviewColor) ?? .gray) : color(for: canvasState.selectedColor),
@@ -588,6 +728,10 @@ struct DrawingMapCanvasOverlay: View {
         if canvasState.hasActiveStroke,
            canvasState.selectedTool == .line || canvasState.selectedTool == .polygon {
             visibleHandleCircles(handleSnapshot.activeStrokeHandles, highlightEndpoints: true)
+        }
+
+        if let selectedDrawing {
+            selectedDrawingHandles(for: selectedDrawing, snapshot: handleSnapshot)
         }
     }
 
@@ -619,28 +763,126 @@ struct DrawingMapCanvasOverlay: View {
     }
 
     @ViewBuilder
-    private func drawingStroke(
+    private func drawingOutlineOrStroke(
         _ drawing: MapDrawing,
         strokeColor: Color,
-        lineWidth: Double,
-        showPoiSelectionHalo: Bool = false
+        lineWidth: Double
     ) -> some View {
-        drawingStroke(
-            featureType: drawing.featureType,
-            points: drawing.points,
-            strokeColor: strokeColor,
-            lineWidth: lineWidth,
-            showPoiSelectionHalo: showPoiSelectionHalo
-        )
+        let projectedPoints = drawing.points.compactMap { point in
+            bridge.cgPoint(for: point)
+        }
+
+        switch drawing.featureType {
+        case .poi:
+            EmptyView()
+        case .line:
+            strokedPath(points: projectedPoints, closed: false, strokeColor: strokeColor, lineWidth: lineWidth)
+        case .polygon, .rectangle, .ellipse:
+            closedShapeOutline(points: projectedPoints, strokeColor: strokeColor, lineWidth: lineWidth)
+        }
     }
 
     @ViewBuilder
-    private func drawingStroke(
+    private func closedShapeFill(
+        _ drawing: MapDrawing,
+        fillColor: Color
+    ) -> some View {
+        if drawing.featureType.isClosedShapeFeature {
+            let projectedPoints = drawing.points.compactMap { point in
+                bridge.cgPoint(for: point)
+            }
+            closedShapeFillPath(
+                points: projectedPoints,
+                fillColor: fillColor,
+                fillOpacity: drawingFillOpacity(for: drawing.featureType)
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func poiSymbol(
+        _ drawing: MapDrawing,
+        strokeColor: Color,
+        showSelectionHalo: Bool = false
+    ) -> some View {
+        let projectedPoints = drawing.points.compactMap { point in
+            bridge.cgPoint(for: point)
+        }
+
+        if let point = projectedPoints.first {
+            ZStack {
+                if showSelectionHalo {
+                    Circle()
+                        .stroke(.white, lineWidth: 4)
+                        .frame(width: 28, height: 28)
+                }
+                Circle()
+                    .fill(strokeColor)
+                    .frame(width: 14, height: 14)
+                    .overlay {
+                        Circle().stroke(.white, lineWidth: 2)
+                    }
+            }
+            .position(point)
+        }
+    }
+
+    @ViewBuilder
+    private func selectedNonPOIDrawing(_ drawing: MapDrawing) -> some View {
+        let strokeColor = color(for: drawing.color)
+        switch drawing.featureType {
+        case .poi:
+            EmptyView()
+        case .line:
+            drawingOutlineOrStroke(
+                drawing,
+                strokeColor: Color(hex: selectionHaloColor) ?? .white,
+                lineWidth: selectionHaloWidth
+            )
+            drawingOutlineOrStroke(drawing, strokeColor: strokeColor, lineWidth: drawingLineWidth)
+        case .polygon, .rectangle, .ellipse:
+            drawingOutlineOrStroke(
+                drawing,
+                strokeColor: Color(hex: selectionHaloColor) ?? .white,
+                lineWidth: selectionHaloWidth
+            )
+            closedShapeFill(drawing, fillColor: strokeColor)
+            drawingOutlineOrStroke(drawing, strokeColor: strokeColor, lineWidth: drawingLineWidth)
+        }
+    }
+
+    @ViewBuilder
+    private func selectedPOIDrawing(_ drawing: MapDrawing) -> some View {
+        poiSymbol(drawing, strokeColor: color(for: drawing.color), showSelectionHalo: true)
+    }
+
+    @ViewBuilder
+    private func trackedLineDrawingOverlay(
+        _ drawing: MapDrawing,
+        isSelected: Bool
+    ) -> some View {
+        if isSelected {
+            drawingOutlineOrStroke(
+                drawing,
+                strokeColor: Color(hex: selectionHaloColor) ?? .white,
+                lineWidth: selectionHaloWidth
+            )
+        }
+        drawingOutlineOrStroke(
+            drawing,
+            strokeColor: Color(hex: trackedLineHaloColor) ?? .white,
+            lineWidth: trackedLineHaloWidth
+        )
+        drawingOutlineOrStroke(drawing, strokeColor: color(for: drawing.color), lineWidth: drawingLineWidth)
+        endpointHandleCircles(for: drawing, highlightEndpoints: true)
+    }
+
+    @ViewBuilder
+    private func previewDrawing(
         featureType: DrawingFeatureType,
         points: [GeoPoint],
         strokeColor: Color,
-        lineWidth: Double,
-        showPoiSelectionHalo: Bool = false
+        lineWidth: Double
     ) -> some View {
         let projectedPoints = points.compactMap { point in
             bridge.cgPoint(for: point)
@@ -650,11 +892,6 @@ struct DrawingMapCanvasOverlay: View {
         case .poi:
             if let point = projectedPoints.first {
                 ZStack {
-                    if showPoiSelectionHalo {
-                        Circle()
-                            .stroke(.white, lineWidth: 4)
-                            .frame(width: 28, height: 28)
-                    }
                     Circle()
                         .fill(strokeColor)
                         .frame(width: 14, height: 14)
@@ -667,12 +904,12 @@ struct DrawingMapCanvasOverlay: View {
         case .line:
             strokedPath(points: projectedPoints, closed: false, strokeColor: strokeColor, lineWidth: lineWidth)
         case .polygon, .rectangle, .ellipse:
-            closedShapePath(
+            closedShapeFillPath(
                 points: projectedPoints,
-                strokeColor: strokeColor,
-                fillOpacity: drawingFillOpacity(for: featureType),
-                lineWidth: lineWidth
+                fillColor: strokeColor,
+                fillOpacity: drawingFillOpacity(for: featureType)
             )
+            closedShapeOutline(points: projectedPoints, strokeColor: strokeColor, lineWidth: lineWidth)
         }
     }
 
@@ -690,15 +927,24 @@ struct DrawingMapCanvasOverlay: View {
     }
 
     @ViewBuilder
-    private func closedShapePath(
+    private func closedShapeFillPath(
         points: [CGPoint],
-        strokeColor: Color,
-        fillOpacity: Double,
-        lineWidth: Double
+        fillColor: Color,
+        fillOpacity: Double
     ) -> some View {
         if let path = drawingPath(points: points, closed: true) {
             path
-                .fill(strokeColor.opacity(fillOpacity))
+                .fill(fillColor.opacity(fillOpacity))
+        }
+    }
+
+    @ViewBuilder
+    private func closedShapeOutline(
+        points: [CGPoint],
+        strokeColor: Color,
+        lineWidth: Double
+    ) -> some View {
+        if let path = drawingPath(points: points, closed: true) {
             path
                 .stroke(strokeColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
         }
@@ -770,14 +1016,42 @@ struct DrawingMapCanvasOverlay: View {
     }
 }
 
-private let activeDrawingLineWidth = 4.0
-private let drawingLineWidth = 3.0
-private let activeEraserLineWidth = 8.0
-private let editHandleRadius = 10.0
-private let selectionHaloWidth = 8.0
-private let rotateConnectorWidth = 2.0
-private let eraserPreviewColor = "#D1D1D6"
-private let selectionHaloColor = "#FFFFFF"
+struct DrawingOverlayStyleConstants {
+    static let activeDrawingLineWidth = 3.0
+    static let drawingLineWidth = 2.0
+    static let activeEraserLineWidth = 9.0
+    static let editHandleRadius = 10.0
+    static let selectionHaloWidth = 7.0
+    static let rotateConnectorWidth = 2.0
+    static let eraserPreviewColor = "#D1D1D6"
+    static let selectionHaloColor = "#FFFFFF"
+    static let closedDrawingFillOpacity = 0.2
+    static let trackedLineHaloColor = "#34C759"
+    static let trackedLineHaloWidth = 10.0
+    static let activeStartPointColor = "#30D158"
+    static let activeLatestPointColor = "#FFD60A"
+}
+
+private let activeDrawingLineWidth = DrawingOverlayStyleConstants.activeDrawingLineWidth
+private let drawingLineWidth = DrawingOverlayStyleConstants.drawingLineWidth
+private let activeEraserLineWidth = DrawingOverlayStyleConstants.activeEraserLineWidth
+private let editHandleRadius = DrawingOverlayStyleConstants.editHandleRadius
+private let selectionHaloWidth = DrawingOverlayStyleConstants.selectionHaloWidth
+private let rotateConnectorWidth = DrawingOverlayStyleConstants.rotateConnectorWidth
+private let eraserPreviewColor = DrawingOverlayStyleConstants.eraserPreviewColor
+private let selectionHaloColor = DrawingOverlayStyleConstants.selectionHaloColor
+
+private extension DrawingFeatureType {
+    var isClosedShapeFeature: Bool {
+        switch self {
+        case .polygon, .rectangle, .ellipse:
+            true
+        case .poi, .line:
+            false
+        }
+    }
+}
+
 func drawingFillOpacity(for featureType: DrawingFeatureType) -> Double {
     switch featureType {
     case .polygon, .rectangle, .ellipse:
@@ -803,11 +1077,11 @@ func drawingPath(points: [CGPoint], closed: Bool) -> Path? {
     }
 }
 
-private let closedDrawingFillOpacity = 0.4
-private let trackedLineHaloColor = "#FFFFFF"
-private let trackedLineHaloWidth = 8.0
-private let activeStartPointColor = "#34C759"
-private let activeLatestPointColor = "#FF3B30"
+private let closedDrawingFillOpacity = DrawingOverlayStyleConstants.closedDrawingFillOpacity
+private let trackedLineHaloColor = DrawingOverlayStyleConstants.trackedLineHaloColor
+private let trackedLineHaloWidth = DrawingOverlayStyleConstants.trackedLineHaloWidth
+private let activeStartPointColor = DrawingOverlayStyleConstants.activeStartPointColor
+private let activeLatestPointColor = DrawingOverlayStyleConstants.activeLatestPointColor
 
 #if canImport(MapLibre)
 @MainActor
@@ -819,7 +1093,7 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
     private var longPressRecognizer: UILongPressGestureRecognizer?
 
     private var canvasState: DrawingCanvasState?
-    private var isEnabled = false
+    private var interactionMode: DrawingOverlayInteractionMode = .disabled
     private var mapBearingDegrees = 0.0
     private var activePanState: ActivePanState?
     private var activeLongPressState: ActiveLongPressState?
@@ -832,15 +1106,15 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
 
     func updateInteraction(
         canvasState: DrawingCanvasState,
-        isEnabled: Bool,
+        interactionMode: DrawingOverlayInteractionMode,
         mapBearingDegrees: Double
     ) {
         self.canvasState = canvasState
-        self.isEnabled = isEnabled
+        self.interactionMode = interactionMode
         self.mapBearingDegrees = mapBearingDegrees
-        tapRecognizer?.isEnabled = isEnabled
-        panRecognizer?.isEnabled = isEnabled
-        longPressRecognizer?.isEnabled = isEnabled && canvasState.selectedTool == .line
+        tapRecognizer?.isEnabled = interactionMode != .disabled
+        panRecognizer?.isEnabled = interactionMode == .draw
+        longPressRecognizer?.isEnabled = interactionMode == .draw && canvasState.selectedTool == .line
     }
 
     func geoPoint(for point: CGPoint) -> GeoPoint? {
@@ -869,6 +1143,13 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
         cgPoint(for: point).map { ScreenPoint(x: $0.x, y: $0.y) }
     }
 
+    func displayScale() -> Double {
+        guard let mapView else {
+            return 1
+        }
+        return max(Double(mapView.contentScaleFactor), 1)
+    }
+
     func drawingProjector() -> (GeoPoint) -> ScreenPoint? {
         { [weak self] in self?.screenPoint(for: $0) }
     }
@@ -887,7 +1168,7 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard isEnabled,
+        guard interactionMode != .disabled,
               let canvasState,
               let mapView else {
             return false
@@ -895,11 +1176,27 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
 
         let location = gestureRecognizer.location(in: mapView)
         let touch = ScreenPoint(x: location.x, y: location.y)
+        let projector = drawingProjector()
+        let screenScale = displayScale()
+
+        if interactionMode == .browse {
+            if gestureRecognizer === tapRecognizer {
+                return shouldBeginBrowseDrawingTap(
+                    canvasState: canvasState,
+                    touch: touch,
+                    projector: projector,
+                    screenScale: screenScale
+                )
+            }
+            return false
+        }
+
         let resolution = resolveDrawingActionDown(
             canvasState: canvasState,
             touch: touch,
             viewport: handleViewport(),
-            projector: drawingProjector()
+            projector: projector,
+            screenScale: screenScale
         )
 
         if gestureRecognizer === tapRecognizer {
@@ -968,7 +1265,7 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
     @objc
     private func handleTap(_ recognizer: UITapGestureRecognizer) {
         guard recognizer.state == .ended,
-              isEnabled,
+              interactionMode != .disabled,
               let canvasState,
               let mapView else {
             return
@@ -977,50 +1274,66 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
         let location = recognizer.location(in: mapView)
         let touch = ScreenPoint(x: location.x, y: location.y)
         let projector = drawingProjector()
+        let screenScale = displayScale()
 
-        switch canvasState.selectedTool {
-        case .hand:
-            _ = trySelectCompletedDrawingAtTap(
+        switch interactionMode {
+        case .browse:
+            _ = handleBrowseDrawingTap(
                 canvasState: canvasState,
                 touch: touch,
-                viewport: handleViewport(),
-                projector: projector
+                projector: projector,
+                screenScale: screenScale
             )
-        case .poi:
-            if let point = geoPoint(for: location) {
-                canvasState.startStroke(point: point)
-            }
-        case .line, .polygon:
-            if trySelectCompletedDrawingAtTap(
-                canvasState: canvasState,
-                touch: touch,
-                viewport: handleViewport(),
-                projector: projector
-            ) {
-                return
-            }
-            if let point = geoPoint(for: location) {
-                if canvasState.hasActiveStroke {
-                    canvasState.appendPoint(point)
-                } else {
+        case .draw:
+            switch canvasState.selectedTool {
+            case .hand:
+                _ = trySelectCompletedDrawingAtTap(
+                    canvasState: canvasState,
+                    touch: touch,
+                    viewport: handleViewport(),
+                    projector: projector,
+                    screenScale: screenScale
+                )
+            case .poi:
+                if let point = geoPoint(for: location) {
                     canvasState.startStroke(point: point)
                 }
+            case .line, .polygon:
+                if trySelectCompletedDrawingAtTap(
+                    canvasState: canvasState,
+                    touch: touch,
+                    viewport: handleViewport(),
+                    projector: projector,
+                    screenScale: screenScale
+                ) {
+                    return
+                }
+                if let point = geoPoint(for: location) {
+                    if canvasState.hasActiveStroke {
+                        canvasState.appendPoint(point)
+                    } else {
+                        canvasState.startStroke(point: point)
+                    }
+                }
+            case .eraser:
+                _ = trySelectCompletedDrawingAtTap(
+                    canvasState: canvasState,
+                    touch: touch,
+                    viewport: handleViewport(),
+                    projector: projector,
+                    screenScale: screenScale
+                )
+            case .rectangle, .ellipse:
+                break
             }
-        case .eraser:
-            _ = trySelectCompletedDrawingAtTap(
-                canvasState: canvasState,
-                touch: touch,
-                viewport: handleViewport(),
-                projector: projector
-            )
-        case .rectangle, .ellipse:
+        case .disabled:
             break
         }
     }
 
     @objc
     private func handlePan(_ recognizer: UIPanGestureRecognizer) {
-        guard isEnabled,
+        guard interactionMode == .draw,
               let canvasState,
               let mapView else {
             return
@@ -1037,7 +1350,8 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
                     canvasState: canvasState,
                     touch: touch,
                     viewport: handleViewport(),
-                    projector: drawingProjector()
+                    projector: drawingProjector(),
+                    screenScale: displayScale()
                 )
                 guard let target = resolution.draggableHandleTarget,
                       let mapPoint = geoPoint(for: location) else {
@@ -1117,7 +1431,7 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
 
     @objc
     private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
-        guard isEnabled,
+        guard interactionMode == .draw,
               let canvasState,
               let mapView else {
             return
@@ -1125,6 +1439,7 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
 
         let location = recognizer.location(in: mapView)
         let touch = ScreenPoint(x: location.x, y: location.y)
+        let screenScale = displayScale()
 
         switch recognizer.state {
         case .began:
@@ -1132,7 +1447,8 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
                 canvasState: canvasState,
                 touch: touch,
                 viewport: handleViewport(),
-                projector: drawingProjector()
+                projector: drawingProjector(),
+                screenScale: screenScale
             )
             if let target = resolution.draggableHandleTarget,
                isLineEndpointContinuationTarget(target),
@@ -1259,10 +1575,16 @@ private struct InteractionEnabledState {
     let isRotateEnabled: Bool
     let isPitchEnabled: Bool
 }
+
+enum DrawingOverlayInteractionMode: Equatable {
+    case disabled
+    case browse
+    case draw
+}
 #else
 @MainActor
 final class DrawingMapBridge {
-    func updateInteraction(canvasState: DrawingCanvasState, isEnabled: Bool, mapBearingDegrees: Double) {}
+    func updateInteraction(canvasState: DrawingCanvasState, interactionMode: DrawingOverlayInteractionMode, mapBearingDegrees: Double) {}
 }
 
 struct DrawingMapCanvasOverlay: View {

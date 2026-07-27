@@ -2,9 +2,12 @@ import SwiftUI
 import UIKit
 
 enum MapChromeStyle {
-    static let background = AppTheme.chromeDarkGray.opacity(0.92)
-    static let foreground = Color.white
-    static let disabledForeground = Color(.lightGray)
+    static let background = AppTheme.chromeOverlayBackground
+    static let secondaryBackground = AppTheme.chromeSecondary
+    static let foreground = AppTheme.chromePrimary
+    static let accentBackground = Color.accentColor
+    static let whiteForeground = Color.white
+    static let disabledForegroundAlpha = 0.45
 }
 
 enum MapChromeLayout {
@@ -12,8 +15,114 @@ enum MapChromeLayout {
     static let bearingBoxHorizontalPadding: CGFloat = 8
     static let bearingBoxVerticalPadding: CGFloat = 6
     static let bearingBoxCornerRadius: CGFloat = 20
-    static let bearingBoxChevronTrailingInset: CGFloat = 16
+    static let bearingBoxBackgroundOpacity = 0.92
     static let dockVerticalSpacing: CGFloat = 8
+    static let actionButtonWidth: CGFloat = 180
+    static let actionButtonHeight: CGFloat = 44
+    static let utilityButtonSize: CGFloat = 40
+    static let menuButtonSize: CGFloat = 56
+    static let statusChipSize: CGFloat = 38
+    static let topChromePadding: CGFloat = 8
+    static let topChromePaddingWithBanner: CGFloat = 36
+}
+
+enum MapChromeColorRole: Equatable {
+    case secondaryBackground
+    case accentBackground
+    case foreground
+    case whiteForeground
+}
+
+struct MapChromeButtonStyleState: Equatable {
+    let backgroundRole: MapChromeColorRole
+    let foregroundRole: MapChromeColorRole
+    let backgroundOpacity: Double
+    let foregroundOpacity: Double
+}
+
+func resolveMapActionDockMenuButtonStyle() -> MapChromeButtonStyleState {
+    MapChromeButtonStyleState(
+        backgroundRole: .secondaryBackground,
+        foregroundRole: .foreground,
+        backgroundOpacity: 1,
+        foregroundOpacity: 1
+    )
+}
+
+func resolveMapActionDockRowButtonStyle(isEnabled: Bool) -> MapChromeButtonStyleState {
+    MapChromeButtonStyleState(
+        backgroundRole: .secondaryBackground,
+        foregroundRole: .foreground,
+        backgroundOpacity: 1,
+        foregroundOpacity: isEnabled ? 1 : MapChromeStyle.disabledForegroundAlpha
+    )
+}
+
+func resolveMapActionDockUtilityButtonStyle(
+    kind: MapActionDockUtilityKind,
+    overlayVisible: Bool,
+    followMode: MapFollowMode
+) -> MapChromeButtonStyleState {
+    switch kind {
+    case .stopLineTracking:
+        return MapChromeButtonStyleState(
+            backgroundRole: .accentBackground,
+            foregroundRole: .whiteForeground,
+            backgroundOpacity: 1,
+            foregroundOpacity: 1
+        )
+    case .layers:
+        return MapChromeButtonStyleState(
+            backgroundRole: .secondaryBackground,
+            foregroundRole: .foreground,
+            backgroundOpacity: 1,
+            foregroundOpacity: 1
+        )
+    case .overlayVisibility:
+        return MapChromeButtonStyleState(
+            backgroundRole: .secondaryBackground,
+            foregroundRole: .foreground,
+            backgroundOpacity: 1,
+            foregroundOpacity: overlayVisible ? 1 : MapChromeStyle.disabledForegroundAlpha
+        )
+    case .location:
+        if followMode == .none {
+            return MapChromeButtonStyleState(
+                backgroundRole: .secondaryBackground,
+                foregroundRole: .foreground,
+                backgroundOpacity: 1,
+                foregroundOpacity: MapChromeStyle.disabledForegroundAlpha
+            )
+        }
+        return MapChromeButtonStyleState(
+            backgroundRole: .accentBackground,
+            foregroundRole: .whiteForeground,
+            backgroundOpacity: 1,
+            foregroundOpacity: 1
+        )
+    }
+}
+
+func resolveMapBearingBoxStyle() -> MapChromeButtonStyleState {
+    MapChromeButtonStyleState(
+        backgroundRole: .secondaryBackground,
+        foregroundRole: .foreground,
+        backgroundOpacity: MapChromeLayout.bearingBoxBackgroundOpacity,
+        foregroundOpacity: 1
+    )
+}
+
+func chromeColor(for role: MapChromeColorRole) -> Color {
+    switch role {
+    case .secondaryBackground:
+        MapChromeStyle.secondaryBackground
+    case .accentBackground:
+        MapChromeStyle.accentBackground
+    case .foreground:
+        MapChromeStyle.foreground
+    case .whiteForeground:
+        MapChromeStyle.whiteForeground
+    }
 }
 
 struct MapBearingBoxPresentationState: Equatable, Sendable {
@@ -145,19 +254,21 @@ struct MapSceneBearingBoxView: View {
     let onToast: (String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        let style = resolveMapBearingBoxStyle()
+
+        return VStack(alignment: .leading, spacing: 2) {
             Button(action: onExpandedChange) {
                 ZStack {
                     Text(state.headingLine)
                         .font(.caption)
-                        .foregroundStyle(MapChromeStyle.foreground)
+                        .foregroundStyle(chromeColor(for: style.foregroundRole).opacity(style.foregroundOpacity))
                         .frame(maxWidth: .infinity, alignment: .center)
 
                     HStack {
                         Spacer(minLength: 0)
                         Image(systemName: state.isExpanded ? "chevron.up" : "chevron.down")
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(MapChromeStyle.foreground)
+                            .foregroundStyle(chromeColor(for: style.foregroundRole).opacity(style.foregroundOpacity))
                     }
                 }
                 .frame(minWidth: MapChromeLayout.bearingBoxMinWidth)
@@ -167,14 +278,14 @@ struct MapSceneBearingBoxView: View {
             if let currentCanvasName = state.currentCanvasName {
                 Text(currentCanvasName)
                     .font(.caption)
-                    .foregroundStyle(MapChromeStyle.foreground)
+                    .foregroundStyle(chromeColor(for: style.foregroundRole).opacity(style.foregroundOpacity))
                     .frame(maxWidth: .infinity, alignment: .center)
             }
 
             if let lineTrackingDisplay = state.lineTrackingDisplay {
                 Text(lineTrackingDisplay)
                     .font(.caption)
-                    .foregroundStyle(MapChromeStyle.foreground)
+                    .foregroundStyle(chromeColor(for: style.foregroundRole).opacity(style.foregroundOpacity))
                     .frame(maxWidth: .infinity, alignment: .center)
             }
 
@@ -183,13 +294,15 @@ struct MapSceneBearingBoxView: View {
                     label: "map:",
                     primaryLine: state.mapLine,
                     secondaryLine: state.mapElevationLine,
-                    toastMessage: "Copied map coordinates"
+                    toastMessage: "Copied map coordinates",
+                    style: style
                 )
                 bearingInfoRow(
                     label: "loc:",
                     primaryLine: state.locationLine,
                     secondaryLine: state.locationElevationLine,
-                    toastMessage: "Copied location coordinates"
+                    toastMessage: "Copied location coordinates",
+                    style: style
                 )
             }
         }
@@ -197,7 +310,7 @@ struct MapSceneBearingBoxView: View {
         .fixedSize(horizontal: true, vertical: false)
         .padding(.horizontal, MapChromeLayout.bearingBoxHorizontalPadding)
         .padding(.vertical, MapChromeLayout.bearingBoxVerticalPadding)
-        .background(MapChromeStyle.background, in: RoundedRectangle(cornerRadius: MapChromeLayout.bearingBoxCornerRadius, style: .continuous))
+        .background(chromeColor(for: style.backgroundRole).opacity(style.backgroundOpacity), in: RoundedRectangle(cornerRadius: MapChromeLayout.bearingBoxCornerRadius, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: MapChromeLayout.bearingBoxCornerRadius, style: .continuous))
         .accessibilityLabel("Bearing box")
     }
@@ -207,13 +320,14 @@ struct MapSceneBearingBoxView: View {
         label: String,
         primaryLine: MapBearingBoxLine,
         secondaryLine: String,
-        toastMessage: String
+        toastMessage: String,
+        style: MapChromeButtonStyleState
     ) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .top, spacing: 8) {
                 Text(label)
                     .font(.caption)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(chromeColor(for: style.foregroundRole).opacity(style.foregroundOpacity))
                     .frame(width: 32, alignment: .leading)
                 Button {
                     guard let copyText = primaryLine.copyText else {
@@ -224,7 +338,7 @@ struct MapSceneBearingBoxView: View {
                 } label: {
                     Text(primaryLine.text)
                         .font(.caption)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(chromeColor(for: style.foregroundRole).opacity(style.foregroundOpacity))
                 }
                 .buttonStyle(.plain)
                 .disabled(primaryLine.copyText == nil)
@@ -234,7 +348,7 @@ struct MapSceneBearingBoxView: View {
                     .frame(width: 32)
                 Text(secondaryLine)
                     .font(.caption)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(chromeColor(for: style.foregroundRole).opacity(style.foregroundOpacity))
             }
         }
     }
@@ -285,12 +399,13 @@ struct MapSceneActionDockView: View {
                 }
             }
 
+            let menuButtonStyle = resolveMapActionDockMenuButtonStyle()
             Button(action: onMenuTap) {
                 Image(systemName: state.isExpanded ? "xmark" : "line.3.horizontal")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(MapChromeStyle.foreground)
-                    .frame(width: 56, height: 56)
-                    .background(MapChromeStyle.background, in: Circle())
+                    .foregroundStyle(chromeColor(for: menuButtonStyle.foregroundRole).opacity(menuButtonStyle.foregroundOpacity))
+                    .frame(width: MapChromeLayout.menuButtonSize, height: MapChromeLayout.menuButtonSize)
+                    .background(chromeColor(for: menuButtonStyle.backgroundRole).opacity(menuButtonStyle.backgroundOpacity), in: Circle())
             }
             .buttonStyle(.plain)
         }
@@ -299,6 +414,8 @@ struct MapSceneActionDockView: View {
 
     @ViewBuilder
     private func actionButton(_ item: MapActionDockItem) -> some View {
+        let style = resolveMapActionDockRowButtonStyle(isEnabled: item.isEnabled)
+
         Button(action: { handleActionTap(for: item) }) {
             HStack(spacing: 10) {
                 Image(systemName: item.systemImageName)
@@ -307,10 +424,10 @@ struct MapSceneActionDockView: View {
                     .font(.subheadline.weight(.medium))
                 Spacer(minLength: 0)
             }
-            .frame(width: 180, height: 44)
+            .frame(width: MapChromeLayout.actionButtonWidth, height: MapChromeLayout.actionButtonHeight)
             .padding(.horizontal, 10)
-            .foregroundStyle(item.isEnabled ? MapChromeStyle.foreground : MapChromeStyle.disabledForeground)
-            .background(MapChromeStyle.background, in: Capsule())
+            .foregroundStyle(chromeColor(for: style.foregroundRole).opacity(style.foregroundOpacity))
+            .background(chromeColor(for: style.backgroundRole).opacity(style.backgroundOpacity), in: Capsule())
         }
         .buttonStyle(.plain)
         .disabled(!item.isEnabled)
@@ -350,38 +467,37 @@ struct MapSceneActionDockView: View {
 
     @ViewBuilder
     private func utilityButton(for kind: MapActionDockUtilityKind) -> some View {
+        let style = resolveMapActionDockUtilityButtonStyle(
+            kind: kind,
+            overlayVisible: state.overlayVisible,
+            followMode: state.followMode
+        )
+
         switch kind {
         case .stopLineTracking:
             circularUtilityButton(
                 systemImageName: "point.topleft.down.curvedto.point.bottomright.up",
-                background: MapChromeStyle.background,
-                foreground: MapChromeStyle.foreground,
+                style: style,
                 accessibilityLabel: "Stop line tracking",
                 action: onStopLineTracking
             )
         case .overlayVisibility:
             circularUtilityButton(
                 systemImageName: state.overlayVisible ? "eye" : "eye.slash",
-                background: MapChromeStyle.background,
-                foreground: state.overlayVisible ? MapChromeStyle.foreground : MapChromeStyle.disabledForeground,
+                style: style,
                 accessibilityLabel: state.overlayVisible ? "Hide map overlays" : "Show map overlays",
                 action: onOverlayToggle
             )
         case .layers:
             Button(action: onLayersTap) {
-                circularSymbol(
-                    systemImageName: "square.3.layers.3d",
-                    background: MapChromeStyle.background,
-                    foreground: MapChromeStyle.foreground
-                )
+                circularSymbol(systemImageName: "square.3.layers.3d", style: style)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open map layers")
         case .location:
             circularUtilityButton(
                 systemImageName: locationSymbolName,
-                background: locationBackground,
-                foreground: locationForeground,
+                style: style,
                 accessibilityLabel: "Center on user location",
                 action: onLocationTap
             )
@@ -399,35 +515,26 @@ struct MapSceneActionDockView: View {
         }
     }
 
-    private var locationBackground: Color {
-        state.followMode == .none ? MapChromeStyle.background : .accentColor
-    }
-
-    private var locationForeground: Color {
-        state.followMode == .none ? MapChromeStyle.disabledForeground : MapChromeStyle.foreground
-    }
-
     @ViewBuilder
     private func circularUtilityButton(
         systemImageName: String,
-        background: Color,
-        foreground: Color,
+        style: MapChromeButtonStyleState,
         accessibilityLabel: String,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            circularSymbol(systemImageName: systemImageName, background: background, foreground: foreground)
+            circularSymbol(systemImageName: systemImageName, style: style)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
     }
 
-    private func circularSymbol(systemImageName: String, background: Color, foreground: Color) -> some View {
+    private func circularSymbol(systemImageName: String, style: MapChromeButtonStyleState) -> some View {
         Image(systemName: systemImageName)
             .font(.title3.weight(.semibold))
-            .foregroundStyle(foreground)
-            .frame(width: 40, height: 40)
-            .background(background, in: Circle())
+            .foregroundStyle(chromeColor(for: style.foregroundRole).opacity(style.foregroundOpacity))
+            .frame(width: MapChromeLayout.utilityButtonSize, height: MapChromeLayout.utilityButtonSize)
+            .background(chromeColor(for: style.backgroundRole).opacity(style.backgroundOpacity), in: Circle())
     }
 }
 
@@ -440,7 +547,7 @@ struct MapSceneRecordingStatusChipView: View {
             Image(systemName: "record.circle.fill")
                 .font(.title2)
                 .foregroundStyle(isPaused ? Color.gray : Color.red)
-                .frame(width: 38, height: 38)
+                .frame(width: MapChromeLayout.statusChipSize, height: MapChromeLayout.statusChipSize)
                 .background(MapChromeStyle.background, in: Circle())
         }
         .buttonStyle(.plain)
@@ -453,7 +560,7 @@ struct MapSceneFreehandStatusChipView: View {
         Image(systemName: "pencil")
             .font(.title3.weight(.semibold))
             .foregroundStyle(MapChromeStyle.foreground)
-            .frame(width: 38, height: 38)
+            .frame(width: MapChromeLayout.statusChipSize, height: MapChromeLayout.statusChipSize)
             .background(MapChromeStyle.background, in: Circle())
             .accessibilityLabel("Freehand drawing active")
     }

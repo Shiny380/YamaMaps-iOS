@@ -12,33 +12,71 @@ struct ServerEndpointBuilder {
     }
 
     func availableRegionsURL() throws -> URL {
-        try url(appending: "/available_regions")
+        try url(pathSegments: ["available_regions"])
     }
 
     func baseStylesURL(id _: String) throws -> URL {
-        try url(appending: mapAPIPathPrefix() + "/styles.json")
+        try url(pathSegments: ["tiles", "styles.json"])
     }
 
     func styleURL(id: String) throws -> URL {
-        try url(appending: mapAPIPathPrefix() + "/styles/\(id)/style.json")
+        try url(pathSegments: ["tiles", "styles", id, "style.json"])
     }
 
     func filteredStyleURL(styleID: String, selectedSourceIDs: [String]) throws -> URL {
-        let baseURLString = try url(appending: "/be/filteredstyle/\(styleID)").absoluteString
-        guard !selectedSourceIDs.isEmpty else {
-            guard let url = URL(string: baseURLString) else {
-                throw ServerEnvironmentError.invalidServerURL
-            }
-            return url
-        }
+        try url(
+            pathSegments: ["be", "filteredstyle", styleID],
+            queryItems: selectedSourceIDs.map { QueryItem(name: "source", value: $0) }
+        )
+    }
 
-        let query = selectedSourceIDs
-            .map { "source=" + Self.encodeQueryValue($0) }
-            .joined(separator: "&")
-        guard let url = URL(string: baseURLString + "?" + query) else {
-            throw ServerEnvironmentError.invalidServerURL
-        }
-        return url
+    func geoJSONPrivateListURL() throws -> URL {
+        try url(pathSegments: ["be", "geojson", "list"])
+    }
+
+    func geoJSONPrivateCreateURL() throws -> URL {
+        try url(pathSegments: ["be", "geojson"])
+    }
+
+    func geoJSONPrivateDocumentURL(documentID: String) throws -> URL {
+        try url(pathSegments: ["be", "geojson", documentID])
+    }
+
+    func geoJSONPrivateDocumentDownloadURL(documentID: String) throws -> URL {
+        try url(pathSegments: ["be", "geojson", documentID, "geojson"])
+    }
+
+    func geoJSONPublishURL(documentID: String) throws -> URL {
+        try url(pathSegments: ["be", "geojson", documentID, "publish"])
+    }
+
+    func publishedGeoJSONListURL(
+        title: String? = nil,
+        bbox: String? = nil,
+        limit: Int? = nil,
+        offset: Int? = nil
+    ) throws -> URL {
+        try url(
+            pathSegments: ["be", "published", "geojson"],
+            queryItems: [
+                QueryItem(name: "title", value: title),
+                QueryItem(name: "bbox", value: bbox),
+                QueryItem(name: "limit", value: limit.map(String.init)),
+                QueryItem(name: "offset", value: offset.map(String.init))
+            ]
+        )
+    }
+
+    func publishedGeoJSONDetailURL(slug: String) throws -> URL {
+        try url(pathSegments: ["be", "published", "geojson", slug])
+    }
+
+    func publishedGeoJSONDownloadURL(slug: String) throws -> URL {
+        try url(pathSegments: ["be", "published", "geojson", slug, "geojson"])
+    }
+
+    func publishedGeoJSONReportURL(slug: String) throws -> URL {
+        try url(pathSegments: ["be", "published", "geojson", slug, "report"])
     }
 
     func styleID(from styleURL: URL?) -> String? {
@@ -57,12 +95,34 @@ struct ServerEndpointBuilder {
         return styleID.isEmpty ? nil : styleID
     }
 
-    private func url(appending path: String) throws -> URL {
-        try onlineURL().appending(path: path.dropFirst())
+    private func url(pathSegments: [String], queryItems: [QueryItem] = []) throws -> URL {
+        let baseURL = try pathSegments.reduce(onlineURL()) { partialURL, pathSegment in
+            partialURL.appending(path: pathSegment)
+        }
+
+        let encodedQuery = queryItems
+            .compactMap { item -> String? in
+                guard let value = item.value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !value.isEmpty else {
+                    return nil
+                }
+                return Self.encodeQueryValue(item.name) + "=" + Self.encodeQueryValue(value)
+            }
+            .joined(separator: "&")
+
+        guard !encodedQuery.isEmpty else {
+            return baseURL
+        }
+
+        guard let url = URL(string: baseURL.absoluteString + "?" + encodedQuery) else {
+            throw ServerEnvironmentError.invalidServerURL
+        }
+        return url
     }
 
-    private func mapAPIPathPrefix() -> String {
-        "/tiles"
+    private struct QueryItem {
+        let name: String
+        let value: String?
     }
 
     private static func encodeQueryValue(_ value: String) -> String {

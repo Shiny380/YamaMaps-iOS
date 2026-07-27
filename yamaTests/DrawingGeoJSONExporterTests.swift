@@ -74,10 +74,27 @@ struct DrawingGeoJSONExporterTests {
 
         #expect(metadata["regionId"] as? String == "region-42")
         #expect(metadata["canvasName"] as? String == "Survey notes")
+        #expect(metadata["canvasId"] as? String == "canvas-7")
         #expect(metadata["scope"] as? String == "entire_canvas")
         #expect(measurements.keys.contains("lineDistanceMeters"))
         #expect(properties["canvasId"] == nil)
         #expect(properties["canvasName"] == nil)
+    }
+
+    @Test func buildPrivateCloudGeoJSONOmitsCanvasID() throws {
+        let geoJSON = try DrawingGeoJSONBridge.buildPrivateCloudGeoJSON(
+            from: savedCanvas(),
+            exportedAt: "2026-04-22T12:00:00Z"
+        )
+
+        let object = try jsonObject(geoJSON)
+        let metadata = try #require(object["metadata"] as? [String: Any])
+
+        #expect(metadata["regionId"] as? String == "region-42")
+        #expect(metadata["canvasName"] as? String == "Survey notes")
+        #expect(metadata["notes"] as? String == "creek by fence")
+        #expect(metadata["scope"] as? String == "entire_canvas")
+        #expect(metadata["canvasId"] == nil)
     }
 }
 
@@ -97,6 +114,18 @@ private func metadata() -> ExportableCanvasMetadata {
         canvasNotes: "creek by fence",
         canvasID: "canvas-7",
         exportedAt: "2026-04-22T12:00:00Z"
+    )
+}
+
+private func savedCanvas() -> SavedCanvas {
+    SavedCanvas(
+        id: "canvas-7",
+        userID: "user-1",
+        regionID: "region-42",
+        info: CanvasInfo(title: "Survey notes", notes: "creek by fence"),
+        createdAtEpochMilliseconds: 1,
+        updatedAtEpochMilliseconds: 2,
+        drawings: [lineDrawing()]
     )
 }
 

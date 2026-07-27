@@ -4,6 +4,7 @@ import Supabase
 protocol SupabaseAuthClienting {
     var currentSession: Supabase.Session? { get }
     var currentUser: Supabase.User? { get }
+    var authStateChanges: AsyncStream<(event: AuthChangeEvent, session: Supabase.Session?)> { get }
 
     func session() async throws -> Supabase.Session
     func signInWithOTP(email: String, shouldCreateUser: Bool) async throws
@@ -55,6 +56,10 @@ private struct SupabaseAuthClientAdapter: SupabaseAuthClienting {
         client.auth.currentUser
     }
 
+    var authStateChanges: AsyncStream<(event: AuthChangeEvent, session: Supabase.Session?)> {
+        client.auth.authStateChanges
+    }
+
     func session() async throws -> Supabase.Session {
         try await client.auth.session
     }
@@ -93,9 +98,9 @@ extension SupabaseAuthRepositoryError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingUser:
-            return "Missing authenticated user"
+            "Missing authenticated user"
         case .emailOTPVerifiedWithoutSession:
-            return "Email code verified but no session was returned"
+            "Email code verified but no session was returned"
         }
     }
 }
@@ -106,8 +111,28 @@ enum SupabaseSessionRefreshResult: Equatable, Sendable {
     case terminalFailure
 }
 
+enum SessionRestoreResult: Equatable, Sendable {
+    case authenticated(User)
+    case noSession
+    case deferred
+}
+
+enum AuthSignal: Equatable, Sendable {
+    case sessionRecovered
+    case transientFailure
+    case reauthenticationRequired
+    case unauthorized
+}
+
+enum ObservedSessionState: Equatable, Sendable {
+    case initializing
+    case authenticated(User)
+    case noSession
+}
+
 protocol SupabaseAuthing {
-    func restoreSession() async -> User?
+    func cachedUser() throws -> User?
+    func restoreSession() async -> SessionRestoreResult
     func requestEmailOtp(email: String) async throws
     func verifyEmailOtp(email: String, otpCode: String) async throws -> User
     func signInWithGoogle(idToken: String, nonce: String) async throws -> User
@@ -115,6 +140,8 @@ protocol SupabaseAuthing {
     func refreshCurrentSession() async -> SupabaseSessionRefreshResult
     func clearLocalSession(notifyUnauthorized: Bool) async
     func currentAccessToken() async -> String?
+    func authStateChanges() async -> AsyncStream<ObservedSessionState>
+    func emitAuthSignal(_ signal: AuthSignal) async
 }
 
 final class SupabaseAuthRepository: SupabaseAuthing {
@@ -124,14 +151,14 @@ final class SupabaseAuthRepository: SupabaseAuthing {
     private var cachedUserStore: CachedUserStore
     private let unauthorizedNotifier: UnauthorizedNotifier
     private let clientProvider: any SupabaseAuthClientProviding
-    private let sessionStore: any AuthLocalStorage
+    private let sessionStore: any AuthLocalStorage & AuthSessionStorageInspecting
     private let googleCredentialCleaner: any GoogleCredentialStateCleaning
 
     init(
         cachedUserStore: CachedUserStore = CachedUserStore(),
         unauthorizedNotifier: UnauthorizedNotifier,
         clientProvider: any SupabaseAuthClientProviding = LiveSupabaseAuthClientProvider(),
-        sessionStore: any AuthLocalStorage = SupabaseSessionStore(),
+        sessionStore: any AuthLocalStorage & AuthSessionStorageInspecting = SupabaseSessionStore(),
         googleCredentialCleaner: any GoogleCredentialStateCleaning = GoogleSignInService()
     ) {
         self.cachedUserStore = cachedUserStore
@@ -141,26 +168,31 @@ final class SupabaseAuthRepository: SupabaseAuthing {
         self.googleCredentialCleaner = googleCredentialCleaner
     }
 
+    func cachedUser() throws -> User? {
+        try cachedUserStore.loadUser()
+    }
 
-    func restoreSession() async -> User? {
+    func restoreSession() async -> SessionRestoreResult {
         do {
             guard let client = try clientProvider.clientOrNil() else {
-                return nil
+                return .noSession
             }
+
+            let hasPersistedSession = try sessionStore.contains(key: Self.sessionStorageKey)
+            _ = try? await client.session()
+
             guard client.currentSession != nil else {
-                await clearLocalSession(notifyUnauthorized: false)
-                return nil
+                return hasPersistedSession ? .deferred : .noSession
             }
 
             if let user = await refreshCurrentUser(using: client) {
-                return user
+                return .authenticated(user)
             }
 
-            await clearLocalSession(notifyUnauthorized: false)
-            return nil
+            return hasPersistedSession ? .deferred : .noSession
         } catch {
-            await clearLocalSession(notifyUnauthorized: false)
-            return nil
+            let hasPersistedSession = (try? sessionStore.contains(key: Self.sessionStorageKey)) ?? false
+            return hasPersistedSession ? .deferred : .noSession
         }
     }
 
@@ -250,6 +282,32 @@ final class SupabaseAuthRepository: SupabaseAuthing {
         return client.currentSession?.accessToken
     }
 
+    func authStateChanges() async -> AsyncStream<ObservedSessionState> {
+        guard let client = try? clientProvider.clientOrNil() else {
+            return AsyncStream { continuation in
+                continuation.yield(.noSession)
+                continuation.finish()
+            }
+        }
+
+        return AsyncStream { continuation in
+            let task = Task {
+                for await change in client.authStateChanges {
+                    continuation.yield(mapObservedSessionState(change))
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in
+                task.cancel()
+            }
+        }
+    }
+
+    func emitAuthSignal(_ signal: AuthSignal) async {
+        await MainActor.run {
+            unauthorizedNotifier.emit(signal)
+        }
+    }
 
     private func refreshCurrentUser(using client: any SupabaseAuthClienting) async -> User? {
         do {
@@ -265,6 +323,23 @@ final class SupabaseAuthRepository: SupabaseAuthing {
     private func persistUser(_ user: User) throws -> User {
         try cachedUserStore.saveUser(user)
         return user
+    }
+}
+
+func mapObservedSessionState(_ change: (event: AuthChangeEvent, session: Supabase.Session?)) -> ObservedSessionState {
+    switch change.event {
+    case .initialSession:
+        if let session = change.session {
+            return .authenticated(mapSupabaseUser(session.user))
+        }
+        return .noSession
+    case .signedIn, .tokenRefreshed, .userUpdated, .passwordRecovery, .mfaChallengeVerified:
+        if let session = change.session {
+            return .authenticated(mapSupabaseUser(session.user))
+        }
+        return .initializing
+    case .signedOut, .userDeleted:
+        return .noSession
     }
 }
 

@@ -5,6 +5,13 @@ enum AuthSignInMethod: String, Equatable, Sendable {
     case emailOtp
 }
 
+enum AuthSessionHealth: Equatable, Sendable {
+    case initializing
+    case healthy
+    case degraded
+    case reauthenticationRequired
+}
+
 enum AuthStateSnapshot: String, Equatable, Sendable {
     case signedOut
     case restoring
@@ -20,9 +27,9 @@ struct AuthErrorState: Equatable, Sendable {
 
 enum AuthState: Equatable, Sendable {
     case signedOut
-    case restoring
+    case restoring(cachedUser: User?, sessionHealth: AuthSessionHealth = .initializing)
     case signingIn(method: AuthSignInMethod?)
-    case signedIn
+    case signedIn(sessionHealth: AuthSessionHealth = .healthy)
     case loggingOut
     case error(AuthErrorState)
 
@@ -64,6 +71,26 @@ enum AuthState: Equatable, Sendable {
             return errorState.message
         }
         return nil
+    }
+
+    var sessionHealth: AuthSessionHealth? {
+        switch self {
+        case .restoring(_, let sessionHealth), .signedIn(let sessionHealth):
+            sessionHealth
+        case .signedOut, .signingIn, .loggingOut, .error:
+            nil
+        }
+    }
+
+    var isReauthenticationRequired: Bool {
+        sessionHealth == .reauthenticationRequired
+    }
+
+    var isSessionDegraded: Bool {
+        guard let sessionHealth else {
+            return false
+        }
+        return sessionHealth == .degraded || sessionHealth == .reauthenticationRequired
     }
 }
 

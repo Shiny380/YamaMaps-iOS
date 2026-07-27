@@ -30,6 +30,45 @@ func shouldShowDrawingPalette(
     activityState == .draw && !isActionDockExpanded
 }
 
+func shouldShowBrowseSelectedDrawingPalette(
+    activityState: MapActivityState,
+    isActionDockExpanded: Bool,
+    isDrawingCanvasVisible: Bool,
+    selectedDrawing: MapDrawing?
+) -> Bool {
+    activityState == .default
+        && !isActionDockExpanded
+        && isDrawingCanvasVisible
+        && selectedDrawing != nil
+}
+
+func buildBrowseSelectedDrawingPreviewStats(
+    drawing: MapDrawing,
+    selectedPoiDistanceDisplay: String?
+) -> [DrawingStatItem] {
+    var stats: [DrawingStatItem] = []
+    if drawing.featureType == .poi {
+        stats.append(DrawingStatItem(label: "Distance", value: selectedPoiDistanceDisplay ?? "--"))
+    }
+    if let measurement = drawing.measurementStat() {
+        stats.append(measurement)
+    }
+    return stats
+}
+
+func selectedDrawingNotesPreview(_ notes: String) -> String? {
+    let trimmed = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? nil : trimmed
+}
+
+func browseSelectedDrawingActionSpacing() -> CGFloat {
+    12
+}
+
+func browseSelectedDrawingActionVerticalPadding() -> CGFloat {
+    2
+}
+
 func closeDrawingPalette(
     setActivityState: (MapActivityState) -> Void
 ) {
@@ -114,6 +153,182 @@ func canvasInfoConfirmLabel(
     }
 }
 
+func canvasPickerOpenWIPLabel() -> String {
+    "Open current WIP"
+}
+
+func canvasPickerEmptyMessage() -> String {
+    "No saved canvases for this region yet."
+}
+
+func canvasSaveDialogTitle() -> String {
+    "Save canvas"
+}
+
+func canvasSaveDialogSupportingText() -> String {
+    "A name is required. Saving with a different name creates a new canvas."
+}
+
+func canvasInfoTitleFieldLabel() -> String {
+    "Title"
+}
+
+func canvasInfoRequiredTitleMessage() -> String {
+    "Title is required for saved canvases."
+}
+
+struct CanvasInfoStatItem: Equatable, Sendable {
+    let label: String
+    let value: String
+}
+
+func buildCanvasInfoStats(drawings: [MapDrawing]) -> [CanvasInfoStatItem] {
+    var countsByType: [DrawingFeatureType: Int] = [:]
+    drawings.forEach { countsByType[$0.featureType, default: 0] += 1 }
+
+    let orderedTypes: [DrawingFeatureType] = [.poi, .line, .polygon, .rectangle, .ellipse]
+    var items: [CanvasInfoStatItem] = orderedTypes.compactMap { featureType -> CanvasInfoStatItem? in
+        guard let count = countsByType[featureType], count > 0 else {
+            return nil
+        }
+        return CanvasInfoStatItem(label: featureType.statsLabel, value: String(count))
+    }
+    items.append(CanvasInfoStatItem(label: "Total drawings", value: String(drawings.count)))
+    return items
+}
+
+struct DrawingPaletteActionSpec {
+    let kind: DrawingPaletteActionKind
+    let isEnabled: Bool
+    let action: () -> Void
+}
+
+enum DrawingPaletteActionKind: Equatable {
+    case undo
+    case redo
+    case clear
+    case save
+    case export
+    case openCanvasPicker
+    case openCanvasInfo
+    case close
+
+    var systemImage: String {
+        switch self {
+        case .undo:
+            "arrow.uturn.backward"
+        case .redo:
+            "arrow.uturn.forward"
+        case .clear:
+            "trash.fill"
+        case .save:
+            "square.and.arrow.down.fill"
+        case .export:
+            "square.and.arrow.up"
+        case .openCanvasPicker:
+            "folder"
+        case .openCanvasInfo:
+            "info.circle"
+        case .close:
+            "xmark"
+        }
+    }
+
+    var accessibilityLabel: String {
+        switch self {
+        case .undo:
+            "Undo"
+        case .redo:
+            "Redo"
+        case .clear:
+            "Clear drawings"
+        case .save:
+            "Save canvas"
+        case .export:
+            "Export GeoJSON"
+        case .openCanvasPicker:
+            "Open saved canvases"
+        case .openCanvasInfo:
+            "Canvas info"
+        case .close:
+            "Close drawing tools"
+        }
+    }
+
+    var tint: Color? {
+        switch self {
+        case .clear:
+            .red
+        case .save:
+            .green
+        default:
+            nil
+        }
+    }
+}
+
+struct DrawingPaletteActionLayout {
+    let primaryActions: [DrawingPaletteActionSpec]
+    let secondaryActions: [DrawingPaletteActionSpec]
+    let closeAction: DrawingPaletteActionSpec
+    let showOverflowToggle: Bool
+}
+
+func buildDrawingPaletteToolRows(isWideLayout: Bool) -> [[DrawingToolMode]] {
+    if isWideLayout {
+        return [DrawingToolMode.allCasesForPalette]
+    }
+    return [
+        [.hand, .poi, .line, .polygon],
+        [.rectangle, .ellipse, .eraser]
+    ]
+}
+
+func buildDrawingPaletteActionLayout(
+    width: CGFloat,
+    actionSpecs: [DrawingPaletteActionSpec]
+) -> DrawingPaletteActionLayout {
+    let closeAction = actionSpecs.first { $0.kind == .close } ?? DrawingPaletteActionSpec(kind: .close, isEnabled: true, action: {})
+    let orderedActions = actionSpecs.filter { $0.kind != .close }
+    let allFitWithoutOverflow = drawingPaletteActionRowWidth(orderedActions.count) + DrawingPaletteLayout.closeOnlyWidth <= width
+
+    if allFitWithoutOverflow {
+        return DrawingPaletteActionLayout(
+            primaryActions: orderedActions,
+            secondaryActions: [],
+            closeAction: closeAction,
+            showOverflowToggle: false
+        )
+    }
+
+    let availableLeadingWidth = max(width - DrawingPaletteLayout.overflowToggleAndCloseWidth, 0)
+    var leadingCount = 0
+    for index in 1...orderedActions.count {
+        if drawingPaletteActionRowWidth(index) <= availableLeadingWidth {
+            leadingCount = index
+        } else {
+            break
+        }
+    }
+    let primaryActions = Array(orderedActions.prefix(leadingCount))
+    let secondaryActions = Array(orderedActions.dropFirst(primaryActions.count))
+
+    return DrawingPaletteActionLayout(
+        primaryActions: primaryActions,
+        secondaryActions: secondaryActions,
+        closeAction: closeAction,
+        showOverflowToggle: !secondaryActions.isEmpty
+    )
+}
+
+private func drawingPaletteActionRowWidth(_ actionCount: Int) -> CGFloat {
+    guard actionCount > 0 else {
+        return 0
+    }
+    return (DrawingPaletteLayout.buttonDiameter * CGFloat(actionCount))
+        + (DrawingPaletteLayout.compactRowSpacing * CGFloat(actionCount - 1))
+}
+
 enum DrawingPaletteLayout {
     static let cornerRadius: CGFloat = 20
     static let horizontalPadding: CGFloat = 6
@@ -123,6 +338,9 @@ enum DrawingPaletteLayout {
     static let regularRowSpacing: CGFloat = 6
     static let buttonDiameter: CGFloat = 32
     static let colorSwatchDiameter: CGFloat = 18
+    static let wideToolsMinWidth: CGFloat = 292
+    static let closeOnlyWidth: CGFloat = buttonDiameter
+    static let overflowToggleAndCloseWidth: CGFloat = 68
 }
 
 struct DrawingPaletteView: View {
@@ -145,6 +363,9 @@ struct DrawingPaletteView: View {
     let onTrackSelectedLine: () -> Void
     let onClose: () -> Void
 
+    @State private var availableWidth: CGFloat = 0
+    @State private var compactActionsExpanded = false
+
     private var selectedDrawing: MapDrawing? {
         guard let selectedDrawingID = canvasState.selectedDrawingID else {
             return nil
@@ -154,6 +375,34 @@ struct DrawingPaletteView: View {
 
     private var canTrackSelectedLine: Bool {
         selectedDrawing?.isTrackableLineDrawing == true
+    }
+
+    private var toolRows: [[DrawingToolMode]] {
+        buildDrawingPaletteToolRows(isWideLayout: availableWidth >= DrawingPaletteLayout.wideToolsMinWidth)
+    }
+
+    private var actionLayout: DrawingPaletteActionLayout {
+        buildDrawingPaletteActionLayout(width: availableWidth, actionSpecs: actionSpecs)
+    }
+
+    private var actionSpecs: [DrawingPaletteActionSpec] {
+        [
+            DrawingPaletteActionSpec(kind: .undo, isEnabled: canvasState.canUndo, action: onUndo),
+            DrawingPaletteActionSpec(kind: .redo, isEnabled: canvasState.canRedo, action: onRedo),
+            DrawingPaletteActionSpec(kind: .clear, isEnabled: canvasState.hasCanvasContent, action: onClear),
+            DrawingPaletteActionSpec(kind: .save, isEnabled: canvasState.hasCanvasContent, action: onSave),
+            DrawingPaletteActionSpec(
+                kind: .export,
+                isEnabled: canExportCommittedDrawings(
+                    hasCommittedDrawings: canvasState.hasDrawings,
+                    hasActiveStroke: canvasState.hasActiveStroke
+                ),
+                action: onExport
+            ),
+            DrawingPaletteActionSpec(kind: .openCanvasPicker, isEnabled: true, action: onOpenCanvasPicker),
+            DrawingPaletteActionSpec(kind: .openCanvasInfo, isEnabled: true, action: onOpenCanvasInfo),
+            DrawingPaletteActionSpec(kind: .close, isEnabled: true, action: onClose)
+        ]
     }
 
     var body: some View {
@@ -202,77 +451,124 @@ struct DrawingPaletteView: View {
                     onTrackSelectedLine: onTrackSelectedLine
                 )
             } else {
-                HStack(spacing: DrawingPaletteLayout.compactRowSpacing) {
-                    ForEach(DrawingToolMode.allCasesForPalette, id: \.rawValue) { tool in
-                        DrawingToolButton(
-                            tool: tool,
-                            isSelected: canvasState.selectedTool == tool,
-                            action: { onToolSelected(tool) }
-                        )
+                VStack(alignment: .leading, spacing: DrawingPaletteLayout.compactRowSpacing) {
+                    ForEach(Array(toolRows.enumerated()), id: \.offset) { _, row in
+                        HStack(spacing: DrawingPaletteLayout.compactRowSpacing) {
+                            ForEach(row, id: \.rawValue) { tool in
+                                DrawingToolButton(
+                                    tool: tool,
+                                    isSelected: canvasState.selectedTool == tool,
+                                    action: { onToolSelected(tool) }
+                                )
+                            }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            HStack(spacing: DrawingPaletteLayout.compactRowSpacing) {
-                DrawingPaletteCircleButton(
-                    systemImage: "arrow.uturn.backward",
-                    isEnabled: canvasState.canUndo,
-                    accessibilityLabel: "Undo",
-                    action: onUndo
-                )
-                DrawingPaletteCircleButton(
-                    systemImage: "arrow.uturn.forward",
-                    isEnabled: canvasState.canRedo,
-                    accessibilityLabel: "Redo",
-                    action: onRedo
-                )
-                DrawingPaletteCircleButton(
-                    systemImage: "trash.fill",
-                    tint: .red,
-                    isEnabled: canvasState.hasCanvasContent,
-                    accessibilityLabel: "Clear drawings",
-                    action: onClear
-                )
-                DrawingPaletteCircleButton(
-                    systemImage: "square.and.arrow.down.fill",
-                    tint: .green,
-                    isEnabled: canvasState.hasCanvasContent,
-                    accessibilityLabel: "Save canvas",
-                    action: onSave
-                )
-                DrawingPaletteCircleButton(
-                    systemImage: "square.and.arrow.up",
-                    isEnabled: canExportCommittedDrawings(
-                        hasCommittedDrawings: canvasState.hasDrawings,
-                        hasActiveStroke: canvasState.hasActiveStroke
-                    ),
-                    accessibilityLabel: "Export drawings",
-                    action: onExport
-                )
-                DrawingPaletteCircleButton(
-                    systemImage: "folder",
-                    accessibilityLabel: "Open saved canvases",
-                    action: onOpenCanvasPicker
-                )
-                DrawingPaletteCircleButton(
-                    systemImage: "info.circle",
-                    accessibilityLabel: "Canvas info",
-                    action: onOpenCanvasInfo
-                )
-                Spacer(minLength: 0)
-                DrawingPaletteCircleButton(
-                    systemImage: "xmark",
-                    accessibilityLabel: "Close drawing tools",
-                    action: onClose
-                )
+            DrawingPalettePrimaryActionsRow(
+                primaryActions: actionLayout.primaryActions,
+                closeAction: actionLayout.closeAction,
+                showOverflowToggle: actionLayout.showOverflowToggle,
+                compactActionsExpanded: compactActionsExpanded,
+                onCompactActionsExpandedChange: { compactActionsExpanded = $0 }
+            )
+            if actionLayout.secondaryActions.isEmpty == false && compactActionsExpanded {
+                DrawingPaletteSecondaryActionsRow(actionSpecs: actionLayout.secondaryActions)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, DrawingPaletteLayout.horizontalPadding)
         .padding(.vertical, DrawingPaletteLayout.verticalPadding)
         .background(MapChromeStyle.background, in: RoundedRectangle(cornerRadius: DrawingPaletteLayout.cornerRadius, style: .continuous))
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear {
+                        availableWidth = proxy.size.width
+                    }
+                    .onChange(of: proxy.size.width) { _, newValue in
+                        availableWidth = newValue
+                    }
+                    .onChange(of: actionLayout.showOverflowToggle) { _, newValue in
+                        if !newValue {
+                            compactActionsExpanded = false
+                        }
+                    }
+            }
+        }
+    }
+}
+
+private struct DrawingPalettePrimaryActionsRow: View {
+    let primaryActions: [DrawingPaletteActionSpec]
+    let closeAction: DrawingPaletteActionSpec
+    let showOverflowToggle: Bool
+    let compactActionsExpanded: Bool
+    let onCompactActionsExpandedChange: (Bool) -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 0) {
+            HStack(spacing: DrawingPaletteLayout.compactRowSpacing) {
+                ForEach(Array(primaryActions.enumerated()), id: \.offset) { _, spec in
+                    DrawingPaletteActionButton(spec: spec)
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: DrawingPaletteLayout.compactRowSpacing) {
+                if showOverflowToggle {
+                    DrawingPaletteOverflowToggleButton(
+                        expanded: compactActionsExpanded,
+                        onClick: { onCompactActionsExpandedChange(!compactActionsExpanded) }
+                    )
+                }
+                DrawingPaletteActionButton(spec: closeAction)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct DrawingPaletteSecondaryActionsRow: View {
+    let actionSpecs: [DrawingPaletteActionSpec]
+
+    var body: some View {
+        HStack(spacing: DrawingPaletteLayout.compactRowSpacing) {
+            ForEach(Array(actionSpecs.enumerated()), id: \.offset) { _, spec in
+                DrawingPaletteActionButton(spec: spec)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct DrawingPaletteActionButton: View {
+    let spec: DrawingPaletteActionSpec
+
+    var body: some View {
+        DrawingPaletteCircleButton(
+            systemImage: spec.kind.systemImage,
+            tint: spec.kind.tint,
+            isEnabled: spec.isEnabled,
+            accessibilityLabel: spec.kind.accessibilityLabel,
+            action: spec.action
+        )
+    }
+}
+
+private struct DrawingPaletteOverflowToggleButton: View {
+    let expanded: Bool
+    let onClick: () -> Void
+
+    var body: some View {
+        DrawingPaletteCircleButton(
+            systemImage: expanded ? "chevron.up" : "ellipsis",
+            accessibilityLabel: expanded ? "Hide extra drawing actions" : "Show extra drawing actions",
+            action: onClick
+        )
     }
 }
 
@@ -295,13 +591,13 @@ struct CanvasPickerSheetView: View {
             List {
                 if hasWipCanvas {
                     Section("Current draft") {
-                        Button("Open work in progress", action: onOpenWipCanvas)
+                        Button(canvasPickerOpenWIPLabel(), action: onOpenWipCanvas)
                     }
                 }
 
                 Section {
                     if canvases.isEmpty {
-                        Text("No saved plans for this region yet.")
+                        Text(canvasPickerEmptyMessage())
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(canvases, id: \.id) { canvas in
@@ -325,7 +621,7 @@ struct CanvasPickerSheetView: View {
                 }
                 ToolbarItemGroup(placement: .confirmationAction) {
                     Button("Import", action: onImport)
-                    Button("New", action: onNewCanvas)
+                    Button("New canvas", action: onNewCanvas)
                 }
             }
         }
@@ -340,9 +636,13 @@ struct CanvasSaveDialogView: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Canvas name", text: $canvasName)
+                Section {
+                    TextField("Canvas name", text: $canvasName)
+                } footer: {
+                    Text(canvasSaveDialogSupportingText())
+                }
             }
-            .navigationTitle("Save plan")
+            .navigationTitle(canvasSaveDialogTitle())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -357,9 +657,51 @@ struct CanvasSaveDialogView: View {
     }
 }
 
+struct CanvasInfoDetailsSectionView: View {
+    @Binding var title: String
+    @Binding var notes: String
+    let requiresNonBlankTitle: Bool
+
+    private var isTitleMissing: Bool {
+        requiresNonBlankTitle && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        Section("Details") {
+            TextField(canvasInfoTitleFieldLabel(), text: $title)
+            TextField("Notes", text: $notes, axis: .vertical)
+                .lineLimit(4, reservesSpace: true)
+            if isTitleMissing {
+                Text(canvasInfoRequiredTitleMessage())
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+}
+
+struct CanvasInfoStatsSectionView: View {
+    let stats: [CanvasInfoStatItem]
+
+    var body: some View {
+        Section("Stats") {
+            ForEach(stats, id: \.label) { stat in
+                HStack {
+                    Text(stat.label)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 12)
+                    Text(stat.value)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+        }
+    }
+}
+
 struct CanvasInfoEditorView: View {
     let confirmLabel: String
     let requiresNonBlankTitle: Bool
+    let stats: [CanvasInfoStatItem]
     @Binding var title: String
     @Binding var notes: String
     let onDismiss: () -> Void
@@ -372,16 +714,13 @@ struct CanvasInfoEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Details") {
-                    TextField("Name", text: $title)
-                    TextField("Notes", text: $notes, axis: .vertical)
-                        .lineLimit(4, reservesSpace: true)
-                    if isTitleMissing {
-                        Text("Name is required.")
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                    }
-                }
+                CanvasInfoDetailsSectionView(
+                    title: $title,
+                    notes: $notes,
+                    requiresNonBlankTitle: requiresNonBlankTitle
+                )
+
+                CanvasInfoStatsSectionView(stats: stats)
             }
             .navigationTitle("Canvas info")
             .navigationBarTitleDisplayMode(.inline)
@@ -412,8 +751,10 @@ struct DrawingStatsSheetView: View {
                 if let drawing = sheetState?.drawing {
                     Section("Details") {
                         TextField("Name", text: $title)
+                            .disabled(sheetState?.isEditable != true)
                         TextField("Notes", text: $notes, axis: .vertical)
                             .lineLimit(4, reservesSpace: true)
+                            .disabled(sheetState?.isEditable != true)
                     }
 
                     Section("Drawing") {
@@ -439,12 +780,18 @@ struct DrawingStatsSheetView: View {
             .navigationTitle("Drawing info")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", action: onDismiss)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        onConfirm(title, notes)
+                if sheetState?.isEditable == true {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close", action: onDismiss)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            onConfirm(title, notes)
+                        }
+                    }
+                } else {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", action: onDismiss)
                     }
                 }
             }
@@ -567,6 +914,36 @@ private struct DrawingElevationProfileEmptyState: View {
     }
 }
 
+struct BrowseSelectedDrawingPaletteView: View {
+    let drawing: MapDrawing
+    let selectedPoiDistanceDisplay: String?
+    let canTrackSelectedLine: Bool
+    let isTrackingSelectedLine: Bool
+    let onShowStats: () -> Void
+    let onTrackSelectedLine: () -> Void
+
+    var body: some View {
+        SelectedDrawingSummaryView(
+            drawing: drawing,
+            stats: buildBrowseSelectedDrawingPreviewStats(
+                drawing: drawing,
+                selectedPoiDistanceDisplay: selectedPoiDistanceDisplay
+            ),
+            canTrackSelectedLine: canTrackSelectedLine,
+            isTrackingSelectedLine: isTrackingSelectedLine,
+            onShowStats: onShowStats,
+            onTrackSelectedLine: onTrackSelectedLine,
+            notesMaxLines: 3,
+            actionSpacing: browseSelectedDrawingActionSpacing(),
+            actionVerticalPadding: browseSelectedDrawingActionVerticalPadding()
+        )
+        .frame(maxWidth: 280, alignment: .leading)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 10)
+        .background(MapChromeStyle.background, in: RoundedRectangle(cornerRadius: DrawingPaletteLayout.cornerRadius, style: .continuous))
+    }
+}
+
 private struct SelectedDrawingInfoView: View {
     let drawing: MapDrawing
     let selectedPoiDistanceDisplay: String?
@@ -577,27 +954,62 @@ private struct SelectedDrawingInfoView: View {
     let onTrackSelectedLine: () -> Void
 
     var body: some View {
+        SelectedDrawingSummaryView(
+            drawing: drawing,
+            stats: buildSelectedDrawingPreviewStats(drawing: drawing, selectedPoiDistanceDisplay: selectedPoiDistanceDisplay),
+            canTrackSelectedLine: canTrackSelectedLine,
+            isTrackingSelectedLine: isTrackingSelectedLine,
+            onShowStats: onShowStats,
+            onTrackSelectedLine: onTrackSelectedLine,
+            onDeselect: onDeselect
+        )
+    }
+}
+
+private struct SelectedDrawingSummaryView: View {
+    let drawing: MapDrawing
+    let stats: [DrawingStatItem]
+    let canTrackSelectedLine: Bool
+    let isTrackingSelectedLine: Bool
+    let onShowStats: () -> Void
+    let onTrackSelectedLine: () -> Void
+    var onDeselect: (() -> Void)? = nil
+    var notesMaxLines: Int? = nil
+    var actionSpacing: CGFloat = 6
+    var actionVerticalPadding: CGFloat = 0
+
+    var body: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(drawingNameDisplayValue(drawing.name))
                     .font(.headline)
-                ForEach(buildSelectedDrawingPreviewStats(drawing: drawing, selectedPoiDistanceDisplay: selectedPoiDistanceDisplay), id: \.label) { stat in
+                if let notesMaxLines,
+                   let notes = selectedDrawingNotesPreview(drawing.notes) {
+                    Text(notes)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(notesMaxLines)
+                }
+                ForEach(stats, id: \.label) { stat in
                     DrawingStatRow(stat: stat)
                 }
             }
 
             Spacer(minLength: 0)
 
-            VStack(alignment: .trailing, spacing: 6) {
-                DrawingActionLink(label: "Info", action: onShowStats)
+            VStack(alignment: .trailing, spacing: actionSpacing) {
+                DrawingActionLink(label: "Info", verticalPadding: actionVerticalPadding, action: onShowStats)
                 if canTrackSelectedLine || isTrackingSelectedLine {
                     DrawingActionLink(
                         label: isTrackingSelectedLine ? "Tracking" : "Track",
                         isEnabled: !isTrackingSelectedLine,
+                        verticalPadding: actionVerticalPadding,
                         action: onTrackSelectedLine
                     )
                 }
-                DrawingActionLink(label: "Deselect", action: onDeselect)
+                if let onDeselect {
+                    DrawingActionLink(label: "Deselect", verticalPadding: actionVerticalPadding, action: onDeselect)
+                }
             }
         }
     }
@@ -630,6 +1042,7 @@ private struct DrawingStatRow: View {
 private struct DrawingActionLink: View {
     let label: String
     var isEnabled = true
+    var verticalPadding: CGFloat = 0
     let action: () -> Void
 
     var body: some View {
@@ -638,6 +1051,7 @@ private struct DrawingActionLink: View {
             .foregroundStyle(isEnabled ? Color.accentColor : Color.secondary)
             .disabled(!isEnabled)
             .font(.subheadline.weight(.semibold))
+            .padding(.vertical, verticalPadding)
     }
 }
 
@@ -650,9 +1064,9 @@ private struct DrawingToolButton: View {
         Button(action: action) {
             Image(systemName: tool.systemImageName)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(isSelected ? .black : .white)
+                .foregroundStyle(isSelected ? MapChromeStyle.background : MapChromeStyle.foreground)
                 .frame(width: DrawingPaletteLayout.buttonDiameter, height: DrawingPaletteLayout.buttonDiameter)
-                .background(isSelected ? Color.white : MapChromeStyle.background, in: Circle())
+                .background(isSelected ? MapChromeStyle.foreground : MapChromeStyle.background, in: Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tool.accessibilityLabel)
@@ -670,7 +1084,7 @@ private struct DrawingPaletteCircleButton: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle((tint ?? .white).opacity(isEnabled ? 1 : 0.45))
+                .foregroundStyle((tint ?? MapChromeStyle.foreground).opacity(isEnabled ? 1 : 0.45))
                 .frame(width: DrawingPaletteLayout.buttonDiameter, height: DrawingPaletteLayout.buttonDiameter)
                 .background((tint ?? MapChromeStyle.background).opacity(tint == nil ? 1 : 0.18), in: Circle())
         }
@@ -691,7 +1105,7 @@ private struct DrawingColorSwatch: View {
                 .fill(Color(hex: color.hex) ?? .red)
                 .overlay {
                     Circle()
-                        .stroke(selected ? Color.white : Color.clear, lineWidth: 2)
+                        .stroke(selected ? MapChromeStyle.foreground : Color.clear, lineWidth: 2)
                 }
                 .frame(width: DrawingPaletteLayout.colorSwatchDiameter, height: DrawingPaletteLayout.colorSwatchDiameter)
         }
@@ -750,7 +1164,7 @@ private struct CanvasPickerRowView: View {
     }
 }
 
-private extension DrawingToolMode {
+extension DrawingToolMode {
     static let allCasesForPalette: [DrawingToolMode] = [.hand, .poi, .line, .polygon, .rectangle, .ellipse, .eraser]
 
     var systemImageName: String {

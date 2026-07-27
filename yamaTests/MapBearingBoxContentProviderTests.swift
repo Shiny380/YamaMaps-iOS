@@ -102,7 +102,7 @@ struct MapBearingBoxContentProviderTests {
             MapBearingBoxContentProvider.pendingDEMQueryRequest(
                 bearingBoxState: expandedState,
                 rasterDEMSourceID: "dem-source"
-            ) == MapBearingBoxDEMQueryRequest(
+            ) == MapDEMQueryRequest(
                 sourceID: "dem-source",
                 latitude: -36.4560494,
                 longitude: 148.2636783
@@ -113,10 +113,10 @@ struct MapBearingBoxContentProviderTests {
         #expect(MapBearingBoxContentProvider.pendingDEMQueryRequest(bearingBoxState: MapBearingBoxState(isExpanded: true), rasterDEMSourceID: "dem-source") == nil)
     }
 
-    @Test func placeholderDemServiceReturnsNilUntilQueryingIsImplemented() async {
-        let service = PlaceholderMapBearingBoxDEMQueryService()
-        let elevation = await service.elevationMeters(
-            for: MapBearingBoxDEMQueryRequest(
+    @Test func placeholderDemServiceReturnsNilUntilQueryingIsImplemented() {
+        let service = PlaceholderMapDEMQueryService()
+        let elevation = service.elevationMeters(
+            for: MapDEMQueryRequest(
                 sourceID: "dem-source",
                 latitude: -36.4560494,
                 longitude: 148.2636783

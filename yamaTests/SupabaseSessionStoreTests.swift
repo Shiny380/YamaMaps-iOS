@@ -11,8 +11,10 @@ struct SupabaseSessionStoreTests {
 
         try store.store(key: "sb-test-auth-token", value: value)
         #expect(try store.retrieve(key: "sb-test-auth-token") == value)
+        #expect(try store.contains(key: "sb-test-auth-token"))
 
         try store.remove(key: "sb-test-auth-token")
         #expect(try store.retrieve(key: "sb-test-auth-token") == nil)
+        #expect(try store.contains(key: "sb-test-auth-token") == false)
     }
 }

@@ -22,6 +22,7 @@ struct DrawingHitResult: Equatable, Sendable {
 
 enum DrawingHitTesting {
     static let defaultDrawingHitRadiusPixels = 28.0
+    static let defaultPOIHitRadiusPixels = 36.0
     static let defaultVertexHitRadiusPixels = 30.0
     static let defaultSegmentHitRadiusPixels = 22.0
     static let defaultPuckHitRadiusPixels = 28.0
@@ -29,7 +30,8 @@ enum DrawingHitTesting {
     static func nearestHandleHit(
         tap: ScreenPoint,
         handles: [ProjectedHandle],
-        hitRadiusPixels: Double = defaultVertexHitRadiusPixels
+        hitRadiusPixels: Double = defaultVertexHitRadiusPixels,
+        screenScale: Double = 1
     ) -> DrawingHitResult? {
         let nearest = handles
             .map { handle in
@@ -37,7 +39,8 @@ enum DrawingHitTesting {
             }
             .min(by: { $0.distancePixels < $1.distancePixels })
 
-        guard let nearest, nearest.distancePixels <= hitRadiusPixels else {
+        guard let nearest,
+              nearest.distancePixels <= pointSpaceHitRadius(hitRadiusPixels, screenScale: screenScale) else {
             return nil
         }
         return nearest
@@ -46,30 +49,60 @@ enum DrawingHitTesting {
     static func nearestDrawingBodyHit(
         tap: ScreenPoint,
         drawings: [ProjectedDrawing],
-        hitRadiusPixels: Double = defaultDrawingHitRadiusPixels
+        hitRadiusPixels: Double = defaultDrawingHitRadiusPixels,
+        screenScale: Double = 1
+    ) -> DrawingHitResult? {
+        nearestDrawingBodyHit(
+            tap: tap,
+            drawings: drawings,
+            hitRadiusPixels: hitRadiusPixels,
+            screenScale: screenScale,
+            predicate: { _ in true }
+        )
+    }
+
+    static func preferredDrawingBodyHit(
+        tap: ScreenPoint,
+        drawings: [ProjectedDrawing],
+        hitRadiusPixels: Double = defaultDrawingHitRadiusPixels,
+        screenScale: Double = 1
     ) -> DrawingHitResult? {
         let candidate = drawings
-            .compactMap { projected -> DrawingHitResult? in
+            .compactMap { projected -> (projected: ProjectedDrawing, result: DrawingHitResult, priority: Int)? in
                 guard let distancePixels = nearestDistanceToDrawing(tap: tap, projected: projected) else {
                     return nil
                 }
-                return DrawingHitResult(
-                    target: .drawingBody(drawingID: projected.drawing.id),
-                    distancePixels: distancePixels
+                return (
+                    projected,
+                    DrawingHitResult(
+                        target: .drawingBody(drawingID: projected.drawing.id),
+                        distancePixels: distancePixels
+                    ),
+                    bodyHitPriority(projected.drawing.featureType)
                 )
             }
-            .min(by: { $0.distancePixels < $1.distancePixels })
+            .filter { candidate in
+                candidate.result.distancePixels <= bodyHitRadius(
+                    featureType: candidate.projected.drawing.featureType,
+                    defaultHitRadiusPixels: hitRadiusPixels,
+                    screenScale: screenScale
+                )
+            }
+            .min { lhs, rhs in
+                if lhs.priority == rhs.priority {
+                    return lhs.result.distancePixels < rhs.result.distancePixels
+                }
+                return lhs.priority < rhs.priority
+            }
 
-        guard let candidate, candidate.distancePixels <= hitRadiusPixels else {
-            return nil
-        }
-        return candidate
+        return candidate?.result
     }
 
     static func nearestVertexHit(
         tap: ScreenPoint,
         drawing: ProjectedDrawing,
-        hitRadiusPixels: Double = defaultVertexHitRadiusPixels
+        hitRadiusPixels: Double = defaultVertexHitRadiusPixels,
+        screenScale: Double = 1
     ) -> DrawingHitResult? {
         guard drawing.drawing.featureType != .rectangle,
               drawing.drawing.featureType != .ellipse,
@@ -80,7 +113,7 @@ enum DrawingHitTesting {
         guard let indexedDistance = drawing.points.enumerated()
             .map({ ($0.offset, distance(tap, $0.element)) })
             .min(by: { $0.1 < $1.1 }),
-              indexedDistance.1 <= hitRadiusPixels else {
+              indexedDistance.1 <= pointSpaceHitRadius(hitRadiusPixels, screenScale: screenScale) else {
             return nil
         }
 
@@ -93,13 +126,14 @@ enum DrawingHitTesting {
     static func nearestSegmentHit(
         tap: ScreenPoint,
         drawing: ProjectedDrawing,
-        hitRadiusPixels: Double = defaultSegmentHitRadiusPixels
+        hitRadiusPixels: Double = defaultSegmentHitRadiusPixels,
+        screenScale: Double = 1
     ) -> DrawingHitResult? {
         let segments = screenSegments(for: drawing)
         guard let nearest = segments.enumerated()
             .map({ ($0.offset, pointToSegmentDistance(point: tap, start: $0.element.0, end: $0.element.1)) })
             .min(by: { $0.1 < $1.1 }),
-              nearest.1 <= hitRadiusPixels else {
+              nearest.1 <= pointSpaceHitRadius(hitRadiusPixels, screenScale: screenScale) else {
             return nil
         }
 
@@ -112,7 +146,8 @@ enum DrawingHitTesting {
     static func nearestEndpointHit(
         tap: ScreenPoint,
         drawing: ProjectedDrawing,
-        hitRadiusPixels: Double = defaultVertexHitRadiusPixels
+        hitRadiusPixels: Double = defaultVertexHitRadiusPixels,
+        screenScale: Double = 1
     ) -> DrawingHitResult? {
         guard drawing.drawing.featureType == .line, drawing.points.count >= 2 else {
             return nil
@@ -122,7 +157,7 @@ enum DrawingHitTesting {
         guard let nearest = endpoints
             .map({ ($0, distance(tap, drawing.points[$0])) })
             .min(by: { $0.1 < $1.1 }),
-              nearest.1 <= hitRadiusPixels else {
+              nearest.1 <= pointSpaceHitRadius(hitRadiusPixels, screenScale: screenScale) else {
             return nil
         }
 
@@ -135,10 +170,11 @@ enum DrawingHitTesting {
     static func locationPuckHit(
         tap: ScreenPoint,
         puck: ScreenPoint,
-        hitRadiusPixels: Double = defaultPuckHitRadiusPixels
+        hitRadiusPixels: Double = defaultPuckHitRadiusPixels,
+        screenScale: Double = 1
     ) -> DrawingHitResult? {
         let distancePixels = distance(tap, puck)
-        guard distancePixels <= hitRadiusPixels else {
+        guard distancePixels <= pointSpaceHitRadius(hitRadiusPixels, screenScale: screenScale) else {
             return nil
         }
         return DrawingHitResult(target: .locationPuck, distancePixels: distancePixels)
@@ -153,16 +189,47 @@ enum DrawingHitTesting {
         endpointHit ?? vertexHit ?? segmentHit ?? bodyHit
     }
 
+    static func resolvePreferredBrowseHitTarget(
+        tap: ScreenPoint,
+        drawings: [ProjectedDrawing],
+        screenScale: Double = 1
+    ) -> DrawingHitResult? {
+        let endpointHit = drawings
+            .compactMap { nearestEndpointHit(tap: tap, drawing: $0, screenScale: screenScale) }
+            .min(by: { $0.distancePixels < $1.distancePixels })
+        let vertexHit = drawings
+            .compactMap { nearestVertexHit(tap: tap, drawing: $0, screenScale: screenScale) }
+            .min(by: { $0.distancePixels < $1.distancePixels })
+        let segmentHit = drawings
+            .compactMap { nearestSegmentHit(tap: tap, drawing: $0, screenScale: screenScale) }
+            .min(by: { $0.distancePixels < $1.distancePixels })
+        let bodyHit = preferredDrawingBodyHit(tap: tap, drawings: drawings, screenScale: screenScale)
+
+        if let bodyHit,
+           case let .drawingBody(drawingID) = bodyHit.target,
+           drawings.first(where: { $0.drawing.id == drawingID })?.drawing.featureType == .poi {
+            return bodyHit
+        }
+
+        return resolvePreferredHitTarget(
+            endpointHit: endpointHit,
+            vertexHit: vertexHit,
+            segmentHit: segmentHit,
+            bodyHit: bodyHit
+        )
+    }
+
     static func resolvePreferredHitTarget(
         tap: ScreenPoint,
         drawing: ProjectedDrawing,
-        visibleHandleTargets: [ProjectedHandle] = []
+        visibleHandleTargets: [ProjectedHandle] = [],
+        screenScale: Double = 1
     ) -> DrawingHitResult? {
-        let visibleHandleHit = nearestHandleHit(tap: tap, handles: visibleHandleTargets)
-        let endpointHit = nearestEndpointHit(tap: tap, drawing: drawing)
-        let vertexHit = nearestVertexHit(tap: tap, drawing: drawing)
-        let segmentHit = nearestSegmentHit(tap: tap, drawing: drawing)
-        let bodyHit = nearestDrawingBodyHit(tap: tap, drawings: [drawing])
+        let visibleHandleHit = nearestHandleHit(tap: tap, handles: visibleHandleTargets, screenScale: screenScale)
+        let endpointHit = nearestEndpointHit(tap: tap, drawing: drawing, screenScale: screenScale)
+        let vertexHit = nearestVertexHit(tap: tap, drawing: drawing, screenScale: screenScale)
+        let segmentHit = nearestSegmentHit(tap: tap, drawing: drawing, screenScale: screenScale)
+        let bodyHit = preferredDrawingBodyHit(tap: tap, drawings: [drawing], screenScale: screenScale)
 
         if let visibleHandleHit {
             switch visibleHandleHit.target {
@@ -181,6 +248,36 @@ enum DrawingHitTesting {
             segmentHit: segmentHit,
             bodyHit: bodyHit
         )
+    }
+
+    private static func bodyHitPriority(_ featureType: DrawingFeatureType) -> Int {
+        switch featureType {
+        case .poi:
+            return 0
+        case .line:
+            return 1
+        case .polygon, .rectangle, .ellipse:
+            return 2
+        }
+    }
+
+    private static func bodyHitRadius(
+        featureType: DrawingFeatureType,
+        defaultHitRadiusPixels: Double,
+        screenScale: Double
+    ) -> Double {
+        let basePixels: Double
+        switch featureType {
+        case .poi:
+            basePixels = max(defaultHitRadiusPixels, defaultPOIHitRadiusPixels)
+        case .line, .polygon, .rectangle, .ellipse:
+            basePixels = defaultHitRadiusPixels
+        }
+        return pointSpaceHitRadius(basePixels, screenScale: screenScale)
+    }
+
+    private static func pointSpaceHitRadius(_ hitRadiusPixels: Double, screenScale: Double) -> Double {
+        hitRadiusPixels / max(screenScale, 1)
     }
 
     private static func nearestDistanceToDrawing(tap: ScreenPoint, projected: ProjectedDrawing) -> Double? {
@@ -248,6 +345,39 @@ enum DrawingHitTesting {
         let clampedT = max(0, min(1, t))
         let projection = ScreenPoint(x: start.x + (clampedT * dx), y: start.y + (clampedT * dy))
         return distance(point, projection)
+    }
+
+    private static func nearestDrawingBodyHit(
+        tap: ScreenPoint,
+        drawings: [ProjectedDrawing],
+        hitRadiusPixels: Double,
+        screenScale: Double,
+        predicate: (ProjectedDrawing) -> Bool
+    ) -> DrawingHitResult? {
+        let candidate = drawings
+            .filter(predicate)
+            .compactMap { projected -> DrawingHitResult? in
+                guard let distancePixels = nearestDistanceToDrawing(tap: tap, projected: projected) else {
+                    return nil
+                }
+                return DrawingHitResult(
+                    target: .drawingBody(drawingID: projected.drawing.id),
+                    distancePixels: distancePixels
+                )
+            }
+            .min(by: { $0.distancePixels < $1.distancePixels })
+
+        guard let candidate,
+              case let .drawingBody(drawingID) = candidate.target,
+              let featureType = drawings.first(where: { $0.drawing.id == drawingID })?.drawing.featureType,
+              candidate.distancePixels <= bodyHitRadius(
+                featureType: featureType,
+                defaultHitRadiusPixels: hitRadiusPixels,
+                screenScale: screenScale
+              ) else {
+            return nil
+        }
+        return candidate
     }
 
     private static func distance(_ first: ScreenPoint, _ second: ScreenPoint) -> Double {

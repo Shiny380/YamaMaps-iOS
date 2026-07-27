@@ -51,6 +51,7 @@ struct FeedbackDialogView: View {
 
                 Section("About you") {
                     TextField("Name (optional)", text: $name)
+                        .textInputAutocapitalization(.words)
                         .onChange(of: name) { _, _ in clearError() }
 
                     TextField("Email (optional)", text: $email)
@@ -63,6 +64,7 @@ struct FeedbackDialogView: View {
 
                 Section("Feedback") {
                     TextField("What should we know?", text: $feedback, axis: .vertical)
+                        .textInputAutocapitalization(.sentences)
                         .lineLimit(6...10)
                         .onChange(of: feedback) { _, _ in clearError() }
                 }

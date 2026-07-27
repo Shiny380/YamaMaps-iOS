@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-final class MapShellController {
+final class MapShellController: CommunityMapOpenHandling {
     typealias CachedRegionsLoader = () throws -> [MapRegionProvider]?
     typealias RegionsRefresher = () async throws -> RefreshAvailableRegionsResult
     typealias CachedStylesLoader = () throws -> [MapStyle]
@@ -32,9 +32,72 @@ final class MapShellController {
     private let connectionMonitor: ServerConnectionMonitor?
     private let runtimeServerEnvironment: RuntimeServerEnvironment
     private let canvasRepository: CanvasRepository
+    private let authenticatedHTTPClient: SharedAuthenticatedHTTPClient?
+    @ObservationIgnored
+    private var communityLoadTask: Task<Void, Never>?
     private let mapUIPreferencesStore: MapUIPreferencesStore
     private let introSeenStore: IntroSeenStore
     private let nowElapsedRealtimeMilliseconds: ElapsedRealtimeProvider
+
+    @ObservationIgnored
+    private lazy var geoJSONCloudAPI: GeoJSONCloudAPI? = authenticatedHTTPClient.map { client in
+        GeoJSONCloudAPI(client: client)
+    }
+
+    @ObservationIgnored
+    private lazy var publishedGeoJSONAPI: PublishedGeoJSONAPI? = authenticatedHTTPClient.map { client in
+        PublishedGeoJSONAPI(client: client)
+    }
+
+    @ObservationIgnored
+    lazy var geoJSONSyncCoordinator: GeoJSONSyncCoordinator? = {
+        guard let geoJSONCloudAPI else {
+            return nil
+        }
+        return GeoJSONSyncCoordinator(
+            canvasStore: canvasRepository,
+            cloudDataSource: geoJSONCloudAPI,
+            sourceIDReplacer: { [weak self] oldCanvasID, newCanvasID in
+                await self?.drawingCanvasSession.replaceCanvasSourceID(oldCanvasID: oldCanvasID, newCanvasID: newCanvasID)
+            }
+        )
+    }()
+
+    @ObservationIgnored
+    lazy var canvasPublishController: CanvasPublishController? = {
+        guard let geoJSONCloudAPI else {
+            return nil
+        }
+        return CanvasPublishController(
+            canvasStore: canvasRepository,
+            publishDataSource: geoJSONCloudAPI
+        )
+    }()
+
+    @ObservationIgnored
+    lazy var communityScreenModel: CommunityScreenModel? = {
+        guard let publishedGeoJSONAPI else {
+            return nil
+        }
+        let model = CommunityScreenModel(
+            publishedDataSource: publishedGeoJSONAPI,
+            canvasStore: canvasRepository,
+            queueMapOpenRequest: { [communityMapOpenRouter] request in
+                communityMapOpenRouter.queueMapOpenRequest(request)
+            }
+        )
+        model.applyContext(
+            userID: user.id,
+            currentRegionFilter: resolveCurrentCommunityRegionFilter()
+        )
+        if selectedMainMenuTab == .community {
+            communityLoadTask?.cancel()
+            communityLoadTask = Task { [weak model] in
+                await model?.ensureLoaded()
+            }
+        }
+        return model
+    }()
 
     private(set) var regionProviders: [MapRegionProvider] = []
     private(set) var baseMapStyles: [MapStyle] = []
@@ -59,6 +122,7 @@ final class MapShellController {
     private(set) var pendingLibraryOpenRequest: PendingLibraryMapOpenRequest?
     private(set) var pendingLibraryCanvasNavigation: PendingLibraryCanvasNavigation?
     private(set) var pendingExternalOpenRequest: PendingExternalMapOpenRequest?
+    private(set) var pendingCommunityOpenRequest: PendingCommunityMapOpenRequest?
     private(set) var pendingExternalFileOpenState = PendingExternalFileOpenState()
     private(set) var confirmedExternalFileOpenRequest: ExternalFileOpenRequest?
     private(set) var resolvedOpenAction: ResolvedMapSceneOpenAction?
@@ -88,6 +152,7 @@ final class MapShellController {
     private var lastExternalFileOpenAtMilliseconds: Int64 = 0
     private var nextExternalFileOpenRequestID: Int64 = 0
     private var offlineRegionObservationTask: Task<Void, Never>?
+    private let communityMapOpenRouter: CommunityMapOpenRouter
 
     init(
         user: User,
@@ -101,12 +166,14 @@ final class MapShellController {
         refreshRegions: @escaping RegionsRefresher,
         loadCachedStyles: @escaping CachedStylesLoader,
         refreshStyles: @escaping StylesRefresher,
+        authenticatedHTTPClient: SharedAuthenticatedHTTPClient? = nil,
         loadOfflineRegions: @escaping OfflineRegionsLoader = { OfflineRegionBootstrapResult() },
         currentOfflineRegions: @escaping OfflineRegionsSnapshotLoader = { [] },
         observeOfflineRegions: @escaping OfflineRegionsObserver = { AsyncStream { $0.finish() } },
         createOfflineRegion: @escaping OfflineRegionCreator = { _ in [] },
         renameOfflineRegion: @escaping OfflineRegionRenamer = { _, _ in [] },
         deleteOfflineRegion: @escaping OfflineRegionDeleter = { _ in [] },
+        communityMapOpenRouter: CommunityMapOpenRouter = CommunityMapOpenRouter(),
         nowElapsedRealtimeMilliseconds: @escaping ElapsedRealtimeProvider = {
             Int64(ProcessInfo.processInfo.systemUptime * 1_000)
         }
@@ -116,6 +183,7 @@ final class MapShellController {
         self.connectionMonitor = connectionMonitor
         self.runtimeServerEnvironment = runtimeServerEnvironment
         self.canvasRepository = canvasRepository
+        self.authenticatedHTTPClient = authenticatedHTTPClient
         self.mapUIPreferencesStore = mapUIPreferencesStore
         self.introSeenStore = introSeenStore
         self.loadCachedRegions = loadCachedRegions
@@ -128,6 +196,7 @@ final class MapShellController {
         self.createOfflineRegion = createOfflineRegion
         self.renameOfflineRegion = renameOfflineRegion
         self.deleteOfflineRegion = deleteOfflineRegion
+        self.communityMapOpenRouter = communityMapOpenRouter
         self.nowElapsedRealtimeMilliseconds = nowElapsedRealtimeMilliseconds
 
         let restoredSnapshot = (try? mapSessionStore.loadSnapshot()) ?? nil
@@ -162,7 +231,8 @@ final class MapShellController {
     convenience init(
         user: User,
         unauthorizedNotifier: UnauthorizedNotifier,
-        mapSessionStore: (any MapSessionStoring)? = nil
+        mapSessionStore: (any MapSessionStoring)? = nil,
+        communityMapOpenRouter: CommunityMapOpenRouter = CommunityMapOpenRouter()
     ) {
         let resolvedMapSessionStore = mapSessionStore ?? MapSessionStore()
         let runtimeServerEnvironment = RuntimeServerEnvironment.shared
@@ -202,6 +272,7 @@ final class MapShellController {
             refreshStyles: {
                 try await baseMapStylesRepository.refreshStyles()
             },
+            authenticatedHTTPClient: client,
             loadOfflineRegions: {
                 await offlineRegionsRepository.initializeIfNeeded()
                 return await offlineRegionsRepository.currentBootstrapResult()
@@ -227,7 +298,8 @@ final class MapShellController {
                 await offlineRegionsRepository.initializeIfNeeded()
                 try await offlineRegionsRepository.deleteRegion(region)
                 return offlineRegionsRepository.offlineRegions
-            }
+            },
+            communityMapOpenRouter: communityMapOpenRouter
         )
     }
 
@@ -305,6 +377,41 @@ final class MapShellController {
         return availableOnlineRegions.first { $0.id == target.regionID }
     }
 
+    var selectedOfflineRegion: OfflineRegionListItem? {
+        guard case let .offline(target) = selectedTarget else {
+            return nil
+        }
+        return offlineRegions.first { $0.id == target.offlineRegionID }
+    }
+
+    private func resolveCurrentCommunityRegionFilter() -> CommunityRegionFilter? {
+        resolveCommunityRegionFilter(
+            onlineRegion: selectedOnlineRegion,
+            offlineRegion: selectedOfflineRegion
+        )
+    }
+
+    private func scheduleCommunityContextSync(loadIfNeeded: Bool) {
+        guard let model = communityScreenModel else {
+            return
+        }
+
+        model.applyContext(
+            userID: user.id,
+            currentRegionFilter: resolveCurrentCommunityRegionFilter()
+        )
+
+        communityLoadTask?.cancel()
+        guard loadIfNeeded else {
+            communityLoadTask = nil
+            return
+        }
+
+        communityLoadTask = Task { [weak model] in
+            await model?.ensureLoaded()
+        }
+    }
+
     func loadServerDataIfNeeded() async {
         guard !hasLoadedInitialData else {
             return
@@ -315,6 +422,12 @@ final class MapShellController {
 
     func reloadServerData() async {
         await refreshServerData(force: true)
+        flushPendingCommunityMapOpenRequestIfPossible()
+    }
+
+    @discardableResult
+    func flushPendingCommunityMapOpenRequestIfPossible() -> String? {
+        communityMapOpenRouter.flushPendingRequestIfPossible()
     }
 
     func showMainMenu() {
@@ -350,6 +463,7 @@ final class MapShellController {
 
     func refreshOfflineRegions() async {
         offlineRegions = await currentOfflineRegions()
+        scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
     }
 
     private func startOfflineRegionObservation() {
@@ -360,6 +474,7 @@ final class MapShellController {
             }
             for await regions in observeOfflineRegions() {
                 self.offlineRegions = regions
+                self.scheduleCommunityContextSync(loadIfNeeded: self.selectedMainMenuTab == .community)
             }
         }
     }
@@ -380,6 +495,7 @@ final class MapShellController {
 
         do {
             offlineRegions = try await createOfflineRegion(request)
+            scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
         } catch {
             errorMessage = Self.offlineRegionCreateFailureMessage
         }
@@ -433,6 +549,7 @@ final class MapShellController {
     func renameOfflineRegionFromRegions(_ region: OfflineRegionListItem, requestedName: String) async -> Bool {
         do {
             offlineRegions = try await renameOfflineRegion(region, requestedName)
+            scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
             return true
         } catch {
             errorMessage = "Failed to rename offline region"
@@ -443,6 +560,7 @@ final class MapShellController {
     func deleteOfflineRegionFromRegions(_ region: OfflineRegionListItem) async {
         do {
             offlineRegions = try await deleteOfflineRegion(region)
+            scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
             if case let .offline(target) = selectedTarget, target.offlineRegionID == region.id {
                 selectTarget(nil)
             }
@@ -542,6 +660,7 @@ final class MapShellController {
         } else {
             refreshSavedCanvasesForSelectedRegion()
         }
+        scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
         runSceneOpenEffects()
         persistSessionSnapshot()
     }
@@ -551,6 +670,9 @@ final class MapShellController {
             return
         }
         selectedMainMenuTab = tab
+        if tab == .community {
+            scheduleCommunityContextSync(loadIfNeeded: true)
+        }
         persistSessionSnapshot()
     }
 
@@ -754,11 +876,13 @@ final class MapShellController {
         )
         drawingCanvasSession.currentCanvasSourceID = savedCanvas.id
         drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+        drawingCanvasSession.currentCanvasBaseline = CanvasDraftBaseline.fromSavedCanvas(savedCanvas)
         drawingCanvasSession.setDraft(
             drawingCanvasSession.snapshotCurrentDraft(
                 sourceCanvasID: savedCanvas.id,
                 name: savedCanvas.name,
-                notes: savedCanvas.notes
+                notes: savedCanvas.notes,
+                baseline: CanvasDraftBaseline.fromSavedCanvas(savedCanvas)
             ),
             forRegionID: regionID
         )
@@ -797,7 +921,6 @@ final class MapShellController {
     func requestCloseDrawingIfDirty(continueClose: @escaping @Sendable () -> Void) {
         requestCanvasCloseIfDirty(
             drawingCanvasSession: drawingCanvasSession,
-            savedCanvases: savedCanvases,
             setPendingCanvasCloseAction: { [weak self] in self?.pendingCanvasCloseAction = $0 },
             setShowUnsavedCanvasChangesDialog: { [weak self] show in
                 guard let self else { return }
@@ -1131,25 +1254,11 @@ final class MapShellController {
         }
 
         do {
-            let savedCanvas = try canvasRepository.saveCanvas(
-                userID: user.id,
-                regionID: pendingNavigation.currentRegionID,
-                canvasID: drawingCanvasSession.currentCanvasSourceID,
+            _ = try saveActiveCanvas(
                 name: saveDecision.requestedName,
                 notes: drawingCanvasSession.currentCanvasNotes,
-                drawings: drawingCanvasSession.canvasState.snapshotDrawings()
+                overwriteCanvasID: drawingCanvasSession.currentCanvasSourceID
             )
-            drawingCanvasSession.currentCanvasSourceID = savedCanvas.id
-            drawingCanvasSession.currentCanvasInfo = savedCanvas.info
-            drawingCanvasSession.setDraft(
-                drawingCanvasSession.snapshotCurrentDraft(
-                    sourceCanvasID: savedCanvas.id,
-                    name: savedCanvas.name,
-                    notes: savedCanvas.notes
-                ),
-                forRegionID: pendingNavigation.currentRegionID
-            )
-            refreshSavedCanvases(for: activeCanvasRegionID)
             continuePendingLibraryCanvasNavigation(discardCurrentDraft: true)
         } catch {
             libraryNotice = LibraryMessages.failedToSavePlan
@@ -1167,29 +1276,15 @@ final class MapShellController {
         }
 
         do {
-            let savedCanvas = try canvasRepository.saveCanvas(
-                userID: user.id,
-                regionID: pendingNavigation.currentRegionID,
-                canvasID: resolveCanvasIDForSave(
+            _ = try saveActiveCanvas(
+                name: requestedName,
+                notes: drawingCanvasSession.currentCanvasNotes,
+                overwriteCanvasID: resolveCanvasIDForSave(
                     currentCanvasID: drawingCanvasSession.currentCanvasSourceID,
                     currentCanvasName: drawingCanvasSession.currentCanvasName,
                     requestedName: requestedName
-                ),
-                name: requestedName,
-                notes: drawingCanvasSession.currentCanvasNotes,
-                drawings: drawingCanvasSession.canvasState.snapshotDrawings()
+                )
             )
-            drawingCanvasSession.currentCanvasSourceID = savedCanvas.id
-            drawingCanvasSession.currentCanvasInfo = savedCanvas.info
-            drawingCanvasSession.setDraft(
-                drawingCanvasSession.snapshotCurrentDraft(
-                    sourceCanvasID: savedCanvas.id,
-                    name: savedCanvas.name,
-                    notes: savedCanvas.notes
-                ),
-                forRegionID: pendingNavigation.currentRegionID
-            )
-            refreshSavedCanvases(for: activeCanvasRegionID)
             showsLibraryCanvasSaveDialog = false
             continuePendingLibraryCanvasNavigation(discardCurrentDraft: true)
         } catch {
@@ -1300,6 +1395,19 @@ final class MapShellController {
         resolveMapSceneOpenRequestsIfPossible()
     }
 
+    func requestCommunityMapOpen(_ request: PendingCommunityMapOpenRequest) -> String? {
+        let openResult = openRegionByID(request.regionID)
+        guard openResult != .unresolved else {
+            return LibraryMessages.unavailableRegion
+        }
+
+        pendingCommunityOpenRequest = request
+        setMapReturnTab(.community)
+        showMapScreen()
+        resolveMapSceneOpenRequestsIfPossible()
+        return nil
+    }
+
     func consumeResolvedOpenAction() {
         switch resolvedOpenAction {
         case let .openCanvas(payload):
@@ -1314,6 +1422,10 @@ final class MapShellController {
             pendingExternalOpenRequest = nil
         case .openImportedGPX:
             pendingExternalOpenRequest = nil
+        case let .openCommunityCanvas(payload):
+            if pendingCommunityOpenRequest?.requestToken == payload.requestToken {
+                pendingCommunityOpenRequest = nil
+            }
         case nil:
             break
         }
@@ -1413,9 +1525,11 @@ final class MapShellController {
             if regionProviders.isEmpty, let cachedProviders = try? loadCachedRegions() {
                 regionProviders = cachedProviders
                 syncRegionBrowserState()
+                scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
             }
             if offlineRegions.isEmpty {
                 offlineRegions = await loadOfflineRegions().split.visible
+                scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
             }
         }
 
@@ -1437,6 +1551,7 @@ final class MapShellController {
             let result = try await refreshRegions()
             regionProviders = result.providers
             syncRegionBrowserState()
+            scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
             if result.changed {
                 preferredOnlineStyleIDsByRegion = [:]
             }
@@ -1506,11 +1621,32 @@ final class MapShellController {
     }
 
     private func resolveMapSceneOpenRequestsIfPossible() {
-        resolvedOpenAction = resolveMapSceneOpenAction(
+        if let resolvedAction = resolveMapSceneOpenAction(
             libraryRequest: pendingLibraryOpenRequest,
             externalRequest: pendingExternalOpenRequest,
             selectedTarget: selectedTarget
-        )
+        ) {
+            resolvedOpenAction = resolvedAction
+            return
+        }
+
+        if let communityAction = resolvePendingCommunityMapOpenAction(
+            request: pendingCommunityOpenRequest,
+            activeCanvasRegionID: selectedTarget?.canonicalRegionID
+        ) {
+            resolvedOpenAction = .openCommunityCanvas(
+                CommunityCanvasOpenPayload(
+                    requestToken: communityAction.requestToken,
+                    regionID: communityAction.regionID,
+                    title: communityAction.title,
+                    notes: communityAction.notes,
+                    drawings: communityAction.drawings
+                )
+            )
+            return
+        }
+
+        resolvedOpenAction = nil
     }
 
     private func runSceneOpenEffects() {

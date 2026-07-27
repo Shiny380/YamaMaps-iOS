@@ -131,6 +131,13 @@ struct MapSceneLayerSheetState: Equatable, Sendable {
         )
     }
 
+    func mergingPresentationState(from previousState: MapSceneLayerSheetState) -> MapSceneLayerSheetState {
+        let validExpandedGroupIDs = previousState.expandedGroupIDs.filter { groupID in
+            layerGroups.contains(where: { $0.id == groupID })
+        }
+        return copy(expandedGroupIDs: validExpandedGroupIDs)
+    }
+
     private var layerGroupsByID: [String: LayerGroup] {
         Dictionary(uniqueKeysWithValues: layerGroups.map { ($0.id, $0) })
     }

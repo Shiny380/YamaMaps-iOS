@@ -4,7 +4,7 @@ import Testing
 @MainActor
 struct CanvasCloseSupportTests {
     @Test func hasUnsavedCanvasChangesFalseForBlankDraft() {
-        #expect(!hasUnsavedCanvasChanges(drawingCanvasSession: DrawingCanvasSessionState(), savedCanvases: []))
+        #expect(!hasUnsavedCanvasChanges(drawingCanvasSession: DrawingCanvasSessionState()))
     }
 
     @Test func hasUnsavedCanvasChangesFalseWhenDraftMatchesSavedCanvas() {
@@ -16,9 +16,10 @@ struct CanvasCloseSupportTests {
         let session = DrawingCanvasSessionState()
         session.currentCanvasSourceID = savedCanvas.id
         session.currentCanvasInfo = savedCanvas.info
+        session.currentCanvasBaseline = CanvasDraftBaseline.fromSavedCanvas(savedCanvas)
         session.canvasState.loadCanvas(savedDrawings: savedCanvas.drawings)
 
-        #expect(!hasUnsavedCanvasChanges(drawingCanvasSession: session, savedCanvases: [savedCanvas]))
+        #expect(!hasUnsavedCanvasChanges(drawingCanvasSession: session))
     }
 
     @Test func hasUnsavedCanvasChangesTrueWhenDraftInfoChanges() {
@@ -26,8 +27,9 @@ struct CanvasCloseSupportTests {
         let session = DrawingCanvasSessionState()
         session.currentCanvasSourceID = savedCanvas.id
         session.currentCanvasInfo = CanvasInfo(title: "Ridge 2", notes: "notes")
+        session.currentCanvasBaseline = CanvasDraftBaseline.fromSavedCanvas(savedCanvas)
 
-        #expect(hasUnsavedCanvasChanges(drawingCanvasSession: session, savedCanvases: [savedCanvas]))
+        #expect(hasUnsavedCanvasChanges(drawingCanvasSession: session))
     }
 
     @Test func hasUnsavedCanvasChangesTrueWhenAppliedDrawingMetadataChanges() {
@@ -35,10 +37,11 @@ struct CanvasCloseSupportTests {
         let session = DrawingCanvasSessionState()
         session.currentCanvasSourceID = savedCanvas.id
         session.currentCanvasInfo = savedCanvas.info
+        session.currentCanvasBaseline = CanvasDraftBaseline.fromSavedCanvas(savedCanvas)
         session.canvasState.loadCanvas(savedDrawings: savedCanvas.drawings)
         session.canvasState.updateDrawingInfo(drawingID: "7", title: "Lookout", notes: "Great view")
 
-        #expect(hasUnsavedCanvasChanges(drawingCanvasSession: session, savedCanvases: [savedCanvas]))
+        #expect(hasUnsavedCanvasChanges(drawingCanvasSession: session))
     }
 
     @Test func requestCanvasCloseIfDirtyDefersWhenDraftDirty() {
@@ -50,7 +53,6 @@ struct CanvasCloseSupportTests {
 
         requestCanvasCloseIfDirty(
             drawingCanvasSession: session,
-            savedCanvases: [],
             setPendingCanvasCloseAction: { pendingAction = $0 },
             setShowUnsavedCanvasChangesDialog: { showDialog = $0 },
             continueClose: { continued = true }
@@ -68,7 +70,6 @@ struct CanvasCloseSupportTests {
 
         requestCanvasCloseIfDirty(
             drawingCanvasSession: DrawingCanvasSessionState(),
-            savedCanvases: [],
             setPendingCanvasCloseAction: { pendingAction = $0 },
             setShowUnsavedCanvasChangesDialog: { showDialog = $0 },
             continueClose: { continued = true }
@@ -217,9 +218,11 @@ struct CanvasCloseSupportTests {
 
         #expect(session.currentCanvasSourceID == savedCanvas.id)
         #expect(session.currentCanvasInfo == savedCanvas.info)
+        #expect(session.currentCanvasBaseline == CanvasDraftBaseline.fromSavedCanvas(savedCanvas))
         #expect(session.canvasState.drawings == savedCanvas.drawings)
         #expect(session.draft(forRegionID: "region-1")?.sourceCanvasID == savedCanvas.id)
         #expect(session.draft(forRegionID: "region-1")?.info == savedCanvas.info)
+        #expect(session.draft(forRegionID: "region-1")?.baseline == CanvasDraftBaseline.fromSavedCanvas(savedCanvas))
     }
 
     @Test func applyDraftCanvasInfoToSessionUpdatesActiveSessionAndDraft() {
@@ -259,7 +262,9 @@ struct CanvasCloseSupportTests {
         )
 
         #expect(session.currentCanvasSourceID == nil)
+        #expect(session.currentCanvasBaseline == .empty)
         #expect(session.draft(forRegionID: "region-1")?.sourceCanvasID == nil)
+        #expect(session.draft(forRegionID: "region-1")?.baseline == .empty)
         #expect(session.draft(forRegionID: "region-1")?.drawings == [sampleDrawing(id: "7")])
     }
 
@@ -285,7 +290,9 @@ struct CanvasCloseSupportTests {
         )
 
         #expect(session.currentCanvasInfo == updatedCanvas.info)
+        #expect(session.currentCanvasBaseline == CanvasDraftBaseline.fromSavedCanvas(updatedCanvas))
         #expect(session.draft(forRegionID: "region-1")?.info == updatedCanvas.info)
+        #expect(session.draft(forRegionID: "region-1")?.baseline == CanvasDraftBaseline.fromSavedCanvas(updatedCanvas))
     }
 
     private func savedCanvas(

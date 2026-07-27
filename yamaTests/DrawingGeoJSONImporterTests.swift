@@ -145,6 +145,63 @@ struct DrawingGeoJSONImporterTests {
         #expect(drawing.color == DrawingColor.fromHex("#123ABC"))
         #expect(drawing.info == CanvasInfo(title: "Lookout", notes: "North ridge"))
     }
+
+    @Test func importRemotePrivateGeoJSONUsesFallbackRegionID() throws {
+        let payload = try DrawingGeoJSONBridge.importRemotePrivateGeoJSON(
+            geoJSONMissingRegionID(),
+            fallbackRegionID: "region-fallback"
+        )
+
+        #expect(payload.regionID == "region-fallback")
+        #expect(payload.canvasName == "Cloud trail")
+    }
+
+    @Test func importPublishedGeoJSONUsesDefaultNameWhenMetadataNameMissing() throws {
+        let payload = try DrawingGeoJSONBridge.importPublishedGeoJSON(
+            geoJSONMissingRegionIDAndName(),
+            fallbackRegionID: "region-published"
+        )
+
+        #expect(payload.regionID == "region-published")
+        #expect(payload.canvasName == "Imported canvas")
+    }
+}
+
+private func geoJSONMissingRegionID() -> String {
+    """
+    {
+      "type": "FeatureCollection",
+      "metadata": { "canvasName": "Cloud trail", "notes": "synced" },
+      "features": [
+        {
+          "type": "Feature",
+          "id": "line-1",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [[145.0, -37.0], [145.1, -37.1]]
+          },
+          "properties": { "mode": "LINE", "colorHex": "#FF3B30" }
+        }
+      ]
+    }
+    """
+}
+
+private func geoJSONMissingRegionIDAndName() -> String {
+    """
+    {
+      "type": "FeatureCollection",
+      "metadata": {},
+      "features": [
+        {
+          "type": "Feature",
+          "id": "poi-1",
+          "geometry": { "type": "Point", "coordinates": [145.0, -37.0] },
+          "properties": { "mode": "POI", "colorHex": "#FF3B30" }
+        }
+      ]
+    }
+    """
 }
 
 private func importMetadata() -> ExportableCanvasMetadata {
