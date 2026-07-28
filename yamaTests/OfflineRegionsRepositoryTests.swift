@@ -220,6 +220,27 @@ struct OfflineRegionsRepositoryTests {
         #expect(updatedMetadata.styleID == "terrain")
     }
 
+    @Test func deleteRegionCancelsProgressObservationBeforeDeletingPack() async throws {
+        let manager = OfflineRegionsRepositoryStubNativeOfflinePackManager(
+            packs: [
+                NativeOfflinePackRecord(
+                    nativePackID: "native-visible",
+                    metadataJSON: #"{"region_id":"visible-1","source_region_id":"source-1","user_label":"Visible","is_hidden":false,"bounds":{"latN":2.0,"lonE":3.0,"latS":1.0,"lonW":0.0}}"#
+                )
+            ],
+            statuses: [:]
+        )
+        let repository = OfflineRegionsRepository(manager: manager)
+
+        await repository.initializeIfNeeded()
+        await manager.waitForProgressSubscription(nativePackID: "native-visible")
+        let region = try #require(repository.offlineRegions.first)
+
+        try await repository.deleteRegion(region)
+
+        #expect(await manager.deleteObservedTerminatedProgress(nativePackID: "native-visible") == true)
+    }
+
     @Test func deleteRegionCascadesHiddenDefaultWhenLastVisibleSiblingIsRemoved() async throws {
         let manager = OfflineRegionsRepositoryStubNativeOfflinePackManager(
             packs: [
@@ -256,7 +277,9 @@ struct OfflineRegionsRepositoryTests {
     private(set) var activatedNativePackIDs: [String] = []
     private(set) var metadataUpdateRequests: [(nativePackID: String, metadataJSON: String)] = []
     private(set) var deletedNativePackIDs: [String] = []
+    private(set) var deleteObservedTerminatedProgressByPackID: [String: Bool] = [:]
     private var progressContinuations: [String: AsyncStream<NativeOfflinePackStatus>.Continuation] = [:]
+    private var terminatedProgressPackIDs: Set<String> = []
 
     init(packs: [NativeOfflinePackRecord], statuses: [String: NativeOfflinePackStatus]) {
         self.packs = packs
@@ -274,6 +297,11 @@ struct OfflineRegionsRepositoryTests {
 
     nonisolated func progressUpdates(for nativePackID: String) -> AsyncStream<NativeOfflinePackStatus> {
         AsyncStream { continuation in
+            continuation.onTermination = { @Sendable _ in
+                Task {
+                    await self.markProgressTerminated(for: nativePackID)
+                }
+            }
             Task {
                 await self.storeProgressContinuation(continuation, for: nativePackID)
             }
@@ -297,16 +325,24 @@ struct OfflineRegionsRepositoryTests {
         progressContinuations[nativePackID]?.yield(status)
     }
 
+    func markProgressTerminated(for nativePackID: String) {
+        terminatedProgressPackIDs.insert(nativePackID)
+        progressContinuations.removeValue(forKey: nativePackID)
+    }
+
     func activatePack(nativePackID: String) async {
         activatedNativePackIDs.append(nativePackID)
     }
 
     func createPack(_ request: NativeOfflinePackCreateRequest) async throws -> NativeOfflinePackRecord {
         createRequests.append(request)
+        let nativePackID = request.nativePackID
+        let metadataJSON = request.metadataJSON
+        let styleURI = request.styleURI
         return NativeOfflinePackRecord(
-            nativePackID: request.nativePackID,
-            metadataJSON: request.metadataJSON,
-            styleURI: request.styleURI
+            nativePackID: nativePackID,
+            metadataJSON: metadataJSON,
+            styleURI: styleURI
         )
     }
 
@@ -314,7 +350,15 @@ struct OfflineRegionsRepositoryTests {
         metadataUpdateRequests.append((nativePackID: nativePackID, metadataJSON: metadataJSON))
     }
 
+    func deleteObservedTerminatedProgress(nativePackID: String) -> Bool {
+        deleteObservedTerminatedProgressByPackID[nativePackID] ?? false
+    }
+
     func deletePack(nativePackID: String) async throws {
+        for _ in 0..<50 where !terminatedProgressPackIDs.contains(nativePackID) {
+            await Task.yield()
+        }
+        deleteObservedTerminatedProgressByPackID[nativePackID] = terminatedProgressPackIDs.contains(nativePackID)
         deletedNativePackIDs.append(nativePackID)
     }
 }

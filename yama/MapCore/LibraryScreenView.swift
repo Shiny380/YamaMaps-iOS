@@ -247,6 +247,7 @@ struct LibraryScreenView: View {
             onRecordingDeleteRequested: deleteRecording
         )
         .navigationTitle("Library")
+        .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Import") {

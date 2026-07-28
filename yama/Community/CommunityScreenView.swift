@@ -22,27 +22,23 @@ struct CommunityScreenView: View {
                     systemImage: "person.3",
                     description: Text("Sign in to browse community plans.")
                 )
-            } else if model.isInitialLoading && model.items.isEmpty {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let loadErrorMessage = model.loadErrorMessage, model.items.isEmpty {
-                ContentUnavailableView(
-                    "Couldn't load community plans",
-                    systemImage: "wifi.exclamationmark",
-                    description: Text(loadErrorMessage)
-                )
-            } else if !model.hasLoadedOnce {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if model.items.isEmpty {
-                ContentUnavailableView(
-                    "No community plans",
-                    systemImage: "person.3.sequence",
-                    description: Text(buildCommunityEmptyMessage(hasRegionFilter: model.effectiveRegionFilter != nil))
-                )
             } else {
                 List {
-                    if let loadErrorMessage = model.loadErrorMessage {
+                    if !model.signedOut && !model.isContextLoading {
+                        Section {
+                            CommunitySearchHeaderView(model: model)
+                                .listRowInsets(EdgeInsets())
+                                .listRowBackground(Color.clear)
+                                .listSectionSeparator(.hidden)
+
+                            CommunityActiveFiltersView(model: model)
+                                .listRowInsets(EdgeInsets())
+                                .listRowBackground(Color.clear)
+                                .listSectionSeparator(.hidden)
+                        }
+                    }
+
+                    if let loadErrorMessage = model.loadErrorMessage, !model.items.isEmpty {
                         Section {
                             Text(loadErrorMessage)
                                 .font(.footnote)
@@ -50,38 +46,77 @@ struct CommunityScreenView: View {
                         }
                     }
 
-                    Section {
-                        ForEach(model.items) { item in
-                            CommunityPlanRowView(
-                                item: item,
-                                canSaveToLocal: canSavePublishedDocumentToLocal(
-                                    slug: item.slug,
-                                    ownedPublishedSlugs: model.ownedPublishedSlugs
-                                ),
-                                isActionInProgress: model.activeActionSlug == item.slug,
-                                onOpen: {
-                                    model.beginOpenPublishedDocumentOnMap(slug: item.slug)
-                                },
-                                onInfo: {
-                                    model.openInfoSheet(slug: item.slug)
-                                },
-                                onSaveLocal: {
-                                    Task { await model.savePublishedDocumentToLocal(slug: item.slug) }
-                                },
-                                onReport: {
-                                    model.showReportSheet(slug: item.slug, title: item.displayTitle)
-                                }
-                            )
-                            .task {
-                                await model.loadMoreIfNeeded(currentItem: item)
+                    if model.isInitialLoading && model.items.isEmpty {
+                        Section {
+                            CommunityCenteredStateRow {
+                                ProgressView()
                             }
                         }
-
-                        if model.isLoadingMore {
-                            HStack {
-                                Spacer()
+                    } else if let loadErrorMessage = model.loadErrorMessage, model.items.isEmpty {
+                        Section {
+                            CommunityCenteredStateRow {
+                                ContentUnavailableView(
+                                    "Couldn't load community plans",
+                                    systemImage: "wifi.exclamationmark",
+                                    description: Text(loadErrorMessage)
+                                )
+                            }
+                        }
+                    } else if !model.hasLoadedOnce {
+                        Section {
+                            CommunityCenteredStateRow {
                                 ProgressView()
-                                Spacer()
+                            }
+                        }
+                    } else if model.items.isEmpty {
+                        Section {
+                            CommunityCenteredStateRow {
+                                ContentUnavailableView(
+                                    "No community plans",
+                                    systemImage: "person.3.sequence",
+                                    description: Text(
+                                        buildCommunityEmptyMessage(
+                                            hasSearchQuery: !model.trimmedTitleQuery.isEmpty,
+                                            hasRegionFilter: model.effectiveRegionFilter != nil
+                                        )
+                                    )
+                                )
+                            }
+                        }
+                    } else {
+                        Section {
+                            ForEach(model.items) { item in
+                                CommunityPlanRowView(
+                                    item: item,
+                                    canSaveToLocal: canSavePublishedDocumentToLocal(
+                                        slug: item.slug,
+                                        ownedPublishedSlugs: model.ownedPublishedSlugs
+                                    ),
+                                    isActionInProgress: model.activeActionSlug == item.slug,
+                                    onOpen: {
+                                        model.beginOpenPublishedDocumentOnMap(slug: item.slug)
+                                    },
+                                    onInfo: {
+                                        model.openInfoSheet(slug: item.slug)
+                                    },
+                                    onSaveLocal: {
+                                        Task { await model.savePublishedDocumentToLocal(slug: item.slug) }
+                                    },
+                                    onReport: {
+                                        model.showReportSheet(slug: item.slug, title: item.displayTitle)
+                                    }
+                                )
+                                .task {
+                                    await model.loadMoreIfNeeded(currentItem: item)
+                                }
+                            }
+
+                            if model.isLoadingMore {
+                                HStack {
+                                    Spacer()
+                                    ProgressView()
+                                    Spacer()
+                                }
                             }
                         }
                     }
@@ -93,21 +128,18 @@ struct CommunityScreenView: View {
             }
         }
         .navigationTitle("Community")
-        .searchable(
-            text: Binding(
-                get: { model.titleQuery },
-                set: { model.updateTitleQuery($0) }
-            ),
-            prompt: "Search title"
-        )
-        .safeAreaInset(edge: .top) {
-            CommunityFilterBarView(
-                regionFilter: model.currentRegionFilter,
-                useRegionFilter: Binding(
-                    get: { model.useRegionFilter },
-                    set: { model.updateUseRegionFilter($0) }
-                )
-            )
+        .navigationBarTitleDisplayMode(.large)
+        .sheet(isPresented: Binding(
+            get: { model.isFilterSheetPresented },
+            set: { isPresented in
+                if isPresented {
+                    model.presentFilterSheet()
+                } else {
+                    model.dismissFilterSheet()
+                }
+            }
+        )) {
+            CommunityFilterSheetView(model: model)
         }
         .sheet(item: Binding(
             get: { model.infoSheetState },
@@ -134,24 +166,154 @@ struct CommunityScreenView: View {
     }
 }
 
-private struct CommunityFilterBarView: View {
-    let regionFilter: CommunityRegionFilter?
-    let useRegionFilter: Binding<Bool>
+private struct CommunityCenteredStateRow<Content: View>: View {
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
-        if let regionFilter {
-            Toggle(isOn: useRegionFilter) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Use current region")
-                        .font(.subheadline.weight(.medium))
-                    Text(regionFilter.label)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        VStack {
+            content()
+                .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity, minHeight: 280)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+    }
+}
+
+private struct CommunitySearchHeaderView: View {
+    @Bindable var model: CommunityScreenModel
+
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+
+                TextField("Search title", text: Binding(
+                    get: { model.titleQuery },
+                    set: { model.updateTitleQuery($0) }
+                ))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+
+                if !model.trimmedTitleQuery.isEmpty {
+                    Button {
+                        model.updateTitleQuery("")
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(.thinMaterial)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            Button {
+                model.presentFilterSheet()
+            } label: {
+                Image(systemName: model.hasActiveFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                    .font(.title3)
+                    .frame(width: 32, height: 32)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Community filters")
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .background(.bar)
+    }
+}
+
+private struct CommunityActiveFiltersView: View {
+    @Bindable var model: CommunityScreenModel
+
+    private var chips: [String] {
+        var values: [String] = []
+        if !model.trimmedTitleQuery.isEmpty {
+            values.append("Search: \(model.trimmedTitleQuery)")
+        }
+        if let regionFilter = model.effectiveRegionFilter {
+            values.append("Region: \(regionFilter.label)")
+        }
+        return values
+    }
+
+    var body: some View {
+        if !chips.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(chips, id: \.self) { chip in
+                        Button {
+                            model.presentFilterSheet()
+                        } label: {
+                            Label(chip, systemImage: "line.3.horizontal.decrease.circle")
+                                .font(.caption)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(.thinMaterial, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button("Clear") {
+                        model.clearFilters()
+                    }
+                    .font(.caption.weight(.medium))
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            }
+        }
+    }
+}
+
+private struct CommunityFilterSheetView: View {
+    @Bindable var model: CommunityScreenModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Region") {
+                    Toggle(
+                        "Use current region",
+                        isOn: Binding(
+                            get: { model.useRegionFilter && model.currentRegionFilter != nil },
+                            set: { model.updateUseRegionFilter($0) }
+                        )
+                    )
+                    .disabled(model.currentRegionFilter == nil)
+
+                    if let regionFilter = model.currentRegionFilter {
+                        Text(regionFilter.label)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("No active region available.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if model.hasActiveFilters {
+                    Section {
+                        Button("Clear all filters") {
+                            model.clearFilters()
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Filters")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") {
+                        model.dismissFilterSheet()
+                        dismiss()
+                    }
+                }
+            }
         }
     }
 }

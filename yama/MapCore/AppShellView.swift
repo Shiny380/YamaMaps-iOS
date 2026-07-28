@@ -77,7 +77,7 @@ private struct AppShellRouteHostView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        Group {
             switch controller.activeShellRoute {
             case .mainMenu:
                 MainMenuShellView(
@@ -86,7 +86,9 @@ private struct AppShellRouteHostView: View {
                     onSignOut: onSignOut
                 )
             case .map:
-                MapScreenRouteView(controller: controller)
+                NavigationStack {
+                    MapScreenRouteView(controller: controller)
+                }
             }
         }
         .task(id: pendingExternalOpenURL) {
@@ -207,7 +209,9 @@ private struct MainMenuShellView: View {
                 systemImage: MainMenuTab.regions.presentation.systemImage,
                 value: MainMenuTab.regions
             ) {
-                RegionsScreenView(controller: controller)
+                MainMenuNavigationContainer {
+                    RegionsScreenView(controller: controller)
+                }
             }
 
             Tab(
@@ -215,7 +219,9 @@ private struct MainMenuShellView: View {
                 systemImage: MainMenuTab.library.presentation.systemImage,
                 value: MainMenuTab.library
             ) {
-                LibraryScreenView(controller: controller)
+                MainMenuNavigationContainer {
+                    LibraryScreenView(controller: controller)
+                }
             }
 
             Tab(
@@ -223,14 +229,16 @@ private struct MainMenuShellView: View {
                 systemImage: MainMenuTab.community.presentation.systemImage,
                 value: MainMenuTab.community
             ) {
-                if let model = controller.communityScreenModel {
-                    CommunityScreenView(model: model)
-                } else {
-                    PlaceholderFeatureScreen(
-                        title: MainMenuTab.community.presentation.title,
-                        systemImage: MainMenuTab.community.presentation.systemImage,
-                        message: MainMenuTab.community.presentation.placeholderMessage ?? ""
-                    )
+                MainMenuNavigationContainer {
+                    if let model = controller.communityScreenModel {
+                        CommunityScreenView(model: model)
+                    } else {
+                        PlaceholderFeatureScreen(
+                            title: MainMenuTab.community.presentation.title,
+                            systemImage: MainMenuTab.community.presentation.systemImage,
+                            message: MainMenuTab.community.presentation.placeholderMessage ?? ""
+                        )
+                    }
                 }
             }
 
@@ -239,11 +247,13 @@ private struct MainMenuShellView: View {
                 systemImage: MainMenuTab.profile.presentation.systemImage,
                 value: MainMenuTab.profile
             ) {
-                PlaceholderFeatureScreen(
-                    title: MainMenuTab.profile.presentation.title,
-                    systemImage: MainMenuTab.profile.presentation.systemImage,
-                    message: MainMenuTab.profile.presentation.placeholderMessage ?? ""
-                )
+                MainMenuNavigationContainer {
+                    PlaceholderFeatureScreen(
+                        title: MainMenuTab.profile.presentation.title,
+                        systemImage: MainMenuTab.profile.presentation.systemImage,
+                        message: MainMenuTab.profile.presentation.placeholderMessage ?? ""
+                    )
+                }
             }
 
             Tab(
@@ -251,17 +261,30 @@ private struct MainMenuShellView: View {
                 systemImage: MainMenuTab.settings.presentation.systemImage,
                 value: MainMenuTab.settings
             ) {
-                SettingsScreenView(
-                    state: controller.settingsState,
-                    onSubmitFeedback: onSubmitFeedback,
-                    onActionDockSideChange: controller.setActionDockSide,
-                    onActiveColorPresetChange: controller.setActiveColorPreset,
-                    onApplyServerBaseURL: controller.applyDebugServerBaseURLOverride,
-                    onResetServerBaseURL: controller.resetDebugServerBaseURLOverride,
-                    onResetIntroduction: controller.resetIntroduction,
-                    onSignOut: onSignOut
-                )
+                MainMenuNavigationContainer {
+                    SettingsScreenView(
+                        state: controller.settingsState,
+                        onSubmitFeedback: onSubmitFeedback,
+                        onActionDockSideChange: controller.setActionDockSide,
+                        onActiveColorPresetChange: controller.setActiveColorPreset,
+                        onApplyServerBaseURL: controller.applyDebugServerBaseURLOverride,
+                        onResetServerBaseURL: controller.resetDebugServerBaseURLOverride,
+                        onResetIntroduction: controller.resetIntroduction,
+                        onSignOut: onSignOut
+                    )
+                }
             }
+        }
+    }
+}
+
+@MainActor
+private struct MainMenuNavigationContainer<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        NavigationStack {
+            content()
         }
     }
 }
