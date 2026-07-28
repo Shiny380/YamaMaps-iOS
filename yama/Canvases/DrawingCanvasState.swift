@@ -379,15 +379,16 @@ final class DrawingCanvasState {
 
     func loadCanvas(
         savedDrawings: [MapDrawing],
-        historySnapshot: DrawingHistorySnapshot = DrawingHistorySnapshot(),
+        historySnapshot: DrawingHistorySnapshot? = nil,
         selectedTool: DrawingToolMode = .hand
     ) {
+        let resolvedHistorySnapshot = historySnapshot ?? DrawingHistorySnapshot()
         self.selectedTool = selectedTool
         drawings = savedDrawings
         clearActiveStroke()
         clearSelectionState()
-        undoHistory = historySnapshot.undoHistory
-        redoHistory = historySnapshot.redoHistory
+        undoHistory = resolvedHistorySnapshot.undoHistory
+        redoHistory = resolvedHistorySnapshot.redoHistory
     }
 
     func snapshotDrawings() -> [MapDrawing] {

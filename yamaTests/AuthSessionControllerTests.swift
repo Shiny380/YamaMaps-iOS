@@ -77,6 +77,31 @@ struct AuthSessionControllerTests {
         #expect(controller.authState == .signedIn(sessionHealth: .reauthenticationRequired))
     }
 
+    @Test func deferredRestoreWaitsForRefreshAfterExpiredInitialSession() async throws {
+        let storage = SharedInMemoryKeyValueStore()
+        var cachedUserStore = CachedUserStore(storage: storage)
+        let cachedUser = User(id: "cached-user", displayName: "Cached", email: "cached@example.com")
+        try cachedUserStore.saveUser(cachedUser)
+
+        let repository = StubSessionAuthRepository(cachedUser: cachedUser, restoreResult: .deferred)
+        let controller = AuthSessionController(
+            cachedUserStore: CachedUserStore(storage: storage),
+            unauthorizedNotifier: UnauthorizedNotifier(),
+            authRepository: repository,
+            restoreTimeoutMilliseconds: 250
+        )
+
+        await controller.restoreSessionIfNeeded()
+        repository.emitSessionState(.initializing)
+        #expect(controller.authState == .restoring(cachedUser: cachedUser, sessionHealth: .initializing))
+
+        repository.emitSessionState(.authenticated(User(id: "fresh-user", displayName: "Fresh", email: "fresh@example.com")))
+        await waitUntil { controller.authState == .signedIn(sessionHealth: .healthy) }
+
+        #expect(controller.currentUser == User(id: "fresh-user", displayName: "Fresh", email: "fresh@example.com"))
+        #expect(controller.authState == .signedIn(sessionHealth: .healthy))
+    }
+
     @Test func activeNoSessionKeepsUserAndRequiresReauthentication() async {
         let user = User(id: "user-1", displayName: "Taylor", email: "taylor@example.com")
         let repository = StubSessionAuthRepository(cachedUser: nil, restoreResult: .authenticated(user))

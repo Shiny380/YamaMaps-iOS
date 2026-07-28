@@ -111,6 +111,10 @@ final class CommunityScreenModel {
     @ObservationIgnored
     private var searchTask: Task<Void, Never>?
     @ObservationIgnored
+    private var infoSheetTask: Task<Void, Never>?
+    @ObservationIgnored
+    private var infoSheetTaskGeneration = 0
+    @ObservationIgnored
     private var openTask: Task<Void, Never>?
     @ObservationIgnored
     private var openTaskGeneration = 0
@@ -132,6 +136,7 @@ final class CommunityScreenModel {
 
     deinit {
         searchTask?.cancel()
+        infoSheetTask?.cancel()
         openTask?.cancel()
     }
 
@@ -199,6 +204,7 @@ final class CommunityScreenModel {
         }
 
         if userChanged || filterChanged {
+            cancelInfoSheetTask()
             cancelOpenTask()
             needsReload = true
             cachedDetails = [:]
@@ -285,26 +291,17 @@ final class CommunityScreenModel {
     }
 
     func openInfoSheet(slug: String) {
+        cancelInfoSheetTask()
         infoSheetState = CommunityInfoSheetState(slug: slug)
-        Task {
-            do {
-                let detail = try await loadDetail(slug: slug)
-                infoSheetState = CommunityInfoSheetState(
-                    slug: slug,
-                    isLoading: false,
-                    detail: detail
-                )
-            } catch {
-                infoSheetState = CommunityInfoSheetState(
-                    slug: slug,
-                    isLoading: false,
-                    errorMessage: error.localizedDescription
-                )
-            }
+        infoSheetTaskGeneration += 1
+        let generation = infoSheetTaskGeneration
+        infoSheetTask = Task { [weak self] in
+            await self?.runOpenInfoSheet(slug: slug, generation: generation)
         }
     }
 
     func dismissInfoSheet() {
+        cancelInfoSheetTask()
         infoSheetState = nil
     }
 
@@ -451,6 +448,37 @@ final class CommunityScreenModel {
         noticeMessage = nil
     }
 
+    private func runOpenInfoSheet(slug: String, generation: Int) async {
+        do {
+            let detail = try await loadDetail(slug: slug)
+            guard !Task.isCancelled,
+                  infoSheetTaskGeneration == generation,
+                  infoSheetState?.slug == slug else {
+                return
+            }
+            infoSheetState = CommunityInfoSheetState(
+                slug: slug,
+                isLoading: false,
+                detail: detail
+            )
+        } catch {
+            guard !Task.isCancelled,
+                  infoSheetTaskGeneration == generation,
+                  infoSheetState?.slug == slug else {
+                return
+            }
+            infoSheetState = CommunityInfoSheetState(
+                slug: slug,
+                isLoading: false,
+                errorMessage: error.localizedDescription
+            )
+        }
+
+        if infoSheetTaskGeneration == generation {
+            infoSheetTask = nil
+        }
+    }
+
     private func scheduleDebouncedReload() {
         searchTask?.cancel()
         searchTask = Task { [weak self] in
@@ -461,6 +489,12 @@ final class CommunityScreenModel {
             self?.needsReload = true
             await self?.ensureLoaded()
         }
+    }
+
+    private func cancelInfoSheetTask() {
+        infoSheetTaskGeneration += 1
+        infoSheetTask?.cancel()
+        infoSheetTask = nil
     }
 
     private func cancelOpenTask() {
@@ -486,6 +520,7 @@ final class CommunityScreenModel {
 
     private func resetForSignedOutContext() {
         searchTask?.cancel()
+        cancelInfoSheetTask()
         cancelOpenTask()
         items = []
         nextOffset = nil

@@ -22,9 +22,9 @@ protocol RecordingLocationProviding: AnyObject {
 
     func startRecordingUpdates(
         configuration: RecordingLiveUpdateConfiguration,
-        onUpdate: @escaping @Sendable ([MapCurrentLocation]) -> Void,
-        onAvailabilityChange: @escaping @Sendable (Bool) -> Void,
-        onFailure: @escaping @Sendable (Error) -> Void
+        onUpdate: @escaping @MainActor @Sendable ([MapCurrentLocation]) -> Void,
+        onAvailabilityChange: @escaping @MainActor @Sendable (Bool) -> Void,
+        onFailure: @escaping @MainActor @Sendable (Error) -> Void
     ) throws -> any RecordingLocationSubscription
 }
 
@@ -45,7 +45,7 @@ final class RecordingCaptureController: RecordingCaptureControlling {
     init(
         session: RecordingSessionStore,
         locationProvider: any RecordingLocationProviding,
-        configuration: RecordingLiveUpdateConfiguration = RecordingLiveUpdateConfiguration(),
+        configuration: RecordingLiveUpdateConfiguration? = nil,
         elapsedRealtimeMilliseconds: @escaping () -> Int64 = {
             Int64(ProcessInfo.processInfo.systemUptime * 1_000)
         },
@@ -56,7 +56,7 @@ final class RecordingCaptureController: RecordingCaptureControlling {
     ) {
         self.session = session
         self.locationProvider = locationProvider
-        self.configuration = configuration
+        self.configuration = configuration ?? RecordingLiveUpdateConfiguration()
         self.elapsedRealtimeMilliseconds = elapsedRealtimeMilliseconds
         self.nowEpochMilliseconds = nowEpochMilliseconds
         self.hasLocationPermission = hasLocationPermission
@@ -150,22 +150,16 @@ final class RecordingCaptureController: RecordingCaptureControlling {
             locationSubscription = try locationProvider.startRecordingUpdates(
                 configuration: configuration,
                 onUpdate: { [weak self] locations in
-                    Task { @MainActor in
-                        self?.handleLiveLocations(locations)
-                    }
+                    self?.handleLiveLocations(locations)
                 },
                 onAvailabilityChange: { [weak self] isAvailable in
-                    Task { @MainActor in
-                        self?.handleLocationAvailability(isAvailable)
-                    }
+                    self?.handleLocationAvailability(isAvailable)
                 },
                 onFailure: { [weak self] _ in
-                    Task { @MainActor in
-                        self?.pauseForInterruption(
-                            reason: .locationRequestFailed,
-                            message: "Location updates failed to start"
-                        )
-                    }
+                    self?.pauseForInterruption(
+                        reason: .locationRequestFailed,
+                        message: "Location updates failed to start"
+                    )
                 }
             )
             isRunning = true
@@ -178,16 +172,9 @@ final class RecordingCaptureController: RecordingCaptureControlling {
     }
 
     private func handleLiveLocations(_ locations: [MapCurrentLocation]) {
-        do {
-            session.clearRecordingWarning()
-            for location in locations {
-                handleLocation(location)
-            }
-        } catch {
-            pauseForInterruption(
-                reason: .providerCallbackFailed,
-                message: "Location callback failed"
-            )
+        session.clearRecordingWarning()
+        for location in locations {
+            handleLocation(location)
         }
     }
 

@@ -4,7 +4,7 @@ func requestCanvasCloseIfDirty(
     drawingCanvasSession: DrawingCanvasSessionState,
     setPendingCanvasCloseAction: (PendingCanvasCloseAction?) -> Void,
     setShowUnsavedCanvasChangesDialog: (Bool) -> Void,
-    continueClose: @escaping @Sendable () -> Void
+    continueClose: @escaping @MainActor @Sendable () -> Void
 ) {
     if !hasUnsavedCanvasChanges(drawingCanvasSession: drawingCanvasSession) {
         continueClose()
@@ -165,7 +165,7 @@ func handleDrawingActivityCleanup(
 
 func requestNewCanvasWithCloseCheck(
     regionID: String?,
-    requestCanvasCloseIfDirty: (@escaping @Sendable () -> Void) -> Void,
+    requestCanvasCloseIfDirty: (@escaping @MainActor @Sendable () -> Void) -> Void,
     clearTrackedLine: @escaping () -> Void,
     clearActiveCanvas: @escaping () -> Void,
     setRegionDraft: @escaping (String, CanvasDraft) -> Void,
@@ -189,7 +189,7 @@ func requestSavedCanvasOpenWithCloseCheck(
     regionID: String?,
     currentCanvasSourceID: String?,
     savedCanvas: SavedCanvas,
-    requestCanvasCloseIfDirty: (@escaping @Sendable () -> Void) -> Void,
+    requestCanvasCloseIfDirty: (@escaping @MainActor @Sendable () -> Void) -> Void,
     clearTrackedLine: @escaping () -> Void,
     loadCanvas: @escaping (SavedCanvas) -> Void,
     dismissPicker: @escaping () -> Void,

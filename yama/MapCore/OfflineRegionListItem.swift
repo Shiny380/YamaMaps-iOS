@@ -91,6 +91,8 @@ struct OfflineRegionVisibilitySplit: Equatable, Sendable {
         visible = regions.filter(\.isVisibleToUser)
         hidden = regions.filter(\.isHidden)
     }
+
+    static let empty = OfflineRegionVisibilitySplit(regions: [])
 }
 
 private extension String {

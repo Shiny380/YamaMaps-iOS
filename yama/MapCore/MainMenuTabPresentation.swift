@@ -25,7 +25,7 @@ extension MainMenuTab {
             MainMenuTabPresentation(
                 title: "Community",
                 systemImage: "person.3",
-                placeholderMessage: "Community features arrive in a later parity slice."
+                placeholderMessage: nil
             )
         case .profile:
             MainMenuTabPresentation(

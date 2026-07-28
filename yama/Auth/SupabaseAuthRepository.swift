@@ -29,7 +29,10 @@ struct LiveSupabaseAuthClientProvider: SupabaseAuthClientProviding {
     }
 
     func clientOrNil() throws -> (any SupabaseAuthClienting)? {
-        try provider.clientOrNil().map(SupabaseAuthClientAdapter.init)
+        guard let client = try provider.clientOrNil() else {
+            return nil
+        }
+        return SupabaseAuthClientAdapter(client: client)
     }
 
     func requireClient() throws -> any SupabaseAuthClienting {
@@ -179,9 +182,9 @@ final class SupabaseAuthRepository: SupabaseAuthing {
             }
 
             let hasPersistedSession = try sessionStore.contains(key: Self.sessionStorageKey)
-            _ = try? await client.session()
+            let resolvedSession = (try? await client.session()) ?? client.currentSession
 
-            guard client.currentSession != nil else {
+            guard let resolvedSession, !resolvedSession.isExpired else {
                 return hasPersistedSession ? .deferred : .noSession
             }
 
@@ -329,15 +332,15 @@ final class SupabaseAuthRepository: SupabaseAuthing {
 func mapObservedSessionState(_ change: (event: AuthChangeEvent, session: Supabase.Session?)) -> ObservedSessionState {
     switch change.event {
     case .initialSession:
-        if let session = change.session {
-            return .authenticated(mapSupabaseUser(session.user))
+        guard let session = change.session else {
+            return .noSession
         }
-        return .noSession
+        return session.isExpired ? .initializing : .authenticated(mapSupabaseUser(session.user))
     case .signedIn, .tokenRefreshed, .userUpdated, .passwordRecovery, .mfaChallengeVerified:
-        if let session = change.session {
-            return .authenticated(mapSupabaseUser(session.user))
+        guard let session = change.session else {
+            return .initializing
         }
-        return .initializing
+        return session.isExpired ? .initializing : .authenticated(mapSupabaseUser(session.user))
     case .signedOut, .userDeleted:
         return .noSession
     }

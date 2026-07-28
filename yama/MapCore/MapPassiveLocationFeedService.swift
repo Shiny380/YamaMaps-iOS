@@ -39,10 +39,10 @@ final class MapPassiveLocationFeedService {
 
     init(
         provider: any MapPassiveLocationProviding,
-        configuration: MapPassiveLocationFeedConfiguration = MapPassiveLocationFeedConfiguration()
+        configuration: MapPassiveLocationFeedConfiguration? = nil
     ) {
         self.provider = provider
-        self.configuration = configuration
+        self.configuration = configuration ?? MapPassiveLocationFeedConfiguration()
     }
 
     func refresh(

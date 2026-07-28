@@ -134,6 +134,40 @@ struct DrawingHitTestingTests {
         ) == nil)
     }
 
+    @Test func segmentHitUsesTighterScaledRadius() {
+        let drawing = ProjectedDrawing(
+            drawing: MapDrawing(
+                id: "line-2",
+                featureType: .line,
+                points: [GeoPoint(latitude: 0, longitude: 0), GeoPoint(latitude: 0, longitude: 1)]
+            ),
+            points: [ScreenPoint(x: 0, y: 0), ScreenPoint(x: 100, y: 0)]
+        )
+
+        #expect(DrawingHitTesting.nearestSegmentHit(
+            tap: ScreenPoint(x: 50, y: 7),
+            drawing: drawing,
+            screenScale: 3
+        ) == nil)
+    }
+
+    @Test func poiBodyHitUsesTighterScaledRadius() {
+        let poi = ProjectedDrawing(
+            drawing: MapDrawing(
+                id: "poi-2",
+                featureType: .poi,
+                points: [GeoPoint(latitude: 0, longitude: 0)]
+            ),
+            points: [ScreenPoint(x: 40, y: 30)]
+        )
+
+        #expect(DrawingHitTesting.nearestDrawingBodyHit(
+            tap: ScreenPoint(x: 51, y: 30),
+            drawings: [poi],
+            screenScale: 3
+        ) == nil)
+    }
+
     @Test func preferredDrawingBodyHitMatchesAndroidPriorityOrdering() {
         let line = ProjectedDrawing(
             drawing: MapDrawing(

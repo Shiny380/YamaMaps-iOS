@@ -5,15 +5,19 @@ struct PublishedGeoJSONAPI {
     private let client: SharedAuthenticatedHTTPClient
 
     init(
-        endpoints: ServerEndpointBuilder = ServerEndpointBuilder(),
+        endpoints: ServerEndpointBuilder? = nil,
         client: SharedAuthenticatedHTTPClient
     ) {
-        self.endpoints = endpoints
+        self.endpoints = endpoints ?? ServerEndpointBuilder()
         self.client = client
     }
 
+    func listPublishedDocuments() async throws -> GeoJSONPublishedDocumentListResponse {
+        try await listPublishedDocuments(query: try GeoJSONPublishedListQuery(limit: 20, offset: 0))
+    }
+
     func listPublishedDocuments(
-        query: GeoJSONPublishedListQuery = GeoJSONPublishedListQuery()
+        query: GeoJSONPublishedListQuery
     ) async throws -> GeoJSONPublishedDocumentListResponse {
         let response = try await send(
             url: try endpoints.publishedGeoJSONListURL(

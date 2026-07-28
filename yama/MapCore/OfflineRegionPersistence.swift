@@ -54,6 +54,8 @@ protocol NativeOfflinePackManaging: Sendable {
 }
 
 struct NoopNativeOfflinePackManager: NativeOfflinePackManaging {
+    init() {}
+
     func listPacks() async throws -> [NativeOfflinePackRecord] { [] }
     func status(for nativePackID: String) async throws -> NativeOfflinePackStatus? { nil }
     func progressUpdates(for nativePackID: String) -> AsyncStream<NativeOfflinePackStatus> { AsyncStream { $0.finish() } }
@@ -76,25 +78,71 @@ struct OfflineRegionBootstrapResult: Equatable, Sendable {
     let nativePackIDsByRegionID: [String: String]
 
     init(
-        split: OfflineRegionVisibilitySplit = OfflineRegionVisibilitySplit(regions: []),
-        activatedNativePackIDs: [String] = [],
-        skippedNativePackIDs: [String] = [],
-        nativePackIDsByRegionID: [String: String] = [:]
+        split: OfflineRegionVisibilitySplit,
+        activatedNativePackIDs: [String],
+        skippedNativePackIDs: [String],
+        nativePackIDsByRegionID: [String: String]
     ) {
         self.split = split
         self.activatedNativePackIDs = activatedNativePackIDs
         self.skippedNativePackIDs = skippedNativePackIDs
         self.nativePackIDsByRegionID = nativePackIDsByRegionID
     }
+
+    static let empty = OfflineRegionBootstrapResult(
+        split: OfflineRegionVisibilitySplit.empty,
+        activatedNativePackIDs: [],
+        skippedNativePackIDs: [],
+        nativePackIDsByRegionID: [:]
+    )
 }
 
-actor OfflineRegionBootstrapRepository {
+private enum OfflineRegionBootstrapBuilder {
+    static func result(
+        regions: [OfflineRegionListItem],
+        activatedNativePackIDs: [String],
+        skippedNativePackIDs: [String],
+        nativePackIDsByRegionID: [String: String]
+    ) -> OfflineRegionBootstrapResult {
+        OfflineRegionBootstrapResult(
+            split: OfflineRegionVisibilitySplit(regions: regions),
+            activatedNativePackIDs: activatedNativePackIDs,
+            skippedNativePackIDs: skippedNativePackIDs,
+            nativePackIDsByRegionID: nativePackIDsByRegionID
+        )
+    }
+
+    static func item(
+        from pack: NativeOfflinePackRecord,
+        status: NativeOfflinePackStatus?
+    ) -> OfflineRegionListItem? {
+        guard let metadata = decodeOfflineRegionMetadata(pack.metadataJSON) else {
+            return nil
+        }
+
+        return OfflineRegionListItem(
+            id: metadata.regionID ?? pack.nativePackID,
+            userLabel: metadata.userLabel ?? "Unnamed Region",
+            bounds: metadata.bounds ?? RegionBounds(north: 0, east: 0, south: 0, west: 0),
+            sourceRegionID: metadata.sourceRegionID,
+            isDefaultRegion: metadata.isDefaultRegion,
+            isHidden: metadata.isHidden,
+            downloadPercent: status.flatMap(calculateOfflineDownloadPercent),
+            metadataJSON: pack.metadataJSON,
+            styleURI: metadata.url ?? pack.styleURI
+        )
+    }
+}
+
+@MainActor
+final class OfflineRegionBootstrapRepository {
     private let manager: any NativeOfflinePackManaging
-    private var cachedResult = OfflineRegionBootstrapResult()
+    private var cachedResult: OfflineRegionBootstrapResult
     private var initialized = false
 
-    init(manager: any NativeOfflinePackManaging = NoopNativeOfflinePackManager()) {
-        self.manager = manager
+    init(manager: (any NativeOfflinePackManaging)? = nil) {
+        self.manager = manager ?? NoopNativeOfflinePackManager()
+        self.cachedResult = .empty
     }
 
     func initializeIfNeeded() async -> OfflineRegionBootstrapResult {
@@ -110,7 +158,7 @@ actor OfflineRegionBootstrapRepository {
 
         for pack in packs {
             let status = try? await manager.status(for: pack.nativePackID)
-            guard let region = bootstrapOfflineRegionItem(from: pack, status: status ?? nil) else {
+            guard let region = OfflineRegionBootstrapBuilder.item(from: pack, status: status) else {
                 skipped.append(pack.nativePackID)
                 continue
             }
@@ -120,8 +168,8 @@ actor OfflineRegionBootstrapRepository {
             activated.append(pack.nativePackID)
         }
 
-        cachedResult = OfflineRegionBootstrapResult(
-            split: OfflineRegionVisibilitySplit(regions: regions),
+        cachedResult = OfflineRegionBootstrapBuilder.result(
+            regions: regions,
             activatedNativePackIDs: activated,
             skippedNativePackIDs: skipped,
             nativePackIDsByRegionID: nativePackIDsByRegionID
@@ -139,21 +187,7 @@ func bootstrapOfflineRegionItem(
     from pack: NativeOfflinePackRecord,
     status: NativeOfflinePackStatus?
 ) -> OfflineRegionListItem? {
-    guard let metadata = decodeOfflineRegionMetadata(pack.metadataJSON) else {
-        return nil
-    }
-
-    return OfflineRegionListItem(
-        id: metadata.regionID ?? pack.nativePackID,
-        userLabel: metadata.userLabel ?? "Unnamed Region",
-        bounds: metadata.bounds ?? RegionBounds(north: 0, east: 0, south: 0, west: 0),
-        sourceRegionID: metadata.sourceRegionID,
-        isDefaultRegion: metadata.isDefaultRegion,
-        isHidden: metadata.isHidden,
-        downloadPercent: status.flatMap(calculateOfflineDownloadPercent),
-        metadataJSON: pack.metadataJSON,
-        styleURI: metadata.url ?? pack.styleURI
-    )
+    OfflineRegionBootstrapBuilder.item(from: pack, status: status)
 }
 
 func calculateOfflineDownloadPercent(_ status: NativeOfflinePackStatus) -> Int? {

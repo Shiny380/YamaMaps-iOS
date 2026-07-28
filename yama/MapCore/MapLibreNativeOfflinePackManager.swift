@@ -90,33 +90,37 @@ final class MapLibreNativeOfflinePackManager: @unchecked Sendable, NativeOffline
             throw NativeOfflinePackManagerError.packNotFound
         }
         let metadataData = try metadataData(from: metadataJSON)
-
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            Task { @MainActor in
-                pack.setContext(metadataData) { error in
-                    if let error {
-                        continuation.resume(throwing: NativeOfflinePackManagerError.updateFailed(error.localizedDescription))
-                    } else {
-                        continuation.resume(returning: ())
-                    }
-                }
-            }
-        }
+        try await updateContext(metadataData, for: pack)
     }
 
     func deletePack(nativePackID: String) async throws {
         guard let pack = await pack(for: nativePackID) else {
             throw NativeOfflinePackManagerError.packNotFound
         }
+        try await remove(pack: pack)
+    }
 
+    @MainActor
+    private func updateContext(_ metadataData: Data, for pack: MLNOfflinePack) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            Task { @MainActor in
-                self.storage.removePack(pack) { error in
-                    if let error {
-                        continuation.resume(throwing: NativeOfflinePackManagerError.deleteFailed(error.localizedDescription))
-                    } else {
-                        continuation.resume(returning: ())
-                    }
+            pack.setContext(metadataData) { error in
+                if let error {
+                    continuation.resume(throwing: NativeOfflinePackManagerError.updateFailed(error.localizedDescription))
+                } else {
+                    continuation.resume(returning: ())
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func remove(pack: MLNOfflinePack) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            storage.removePack(pack) { error in
+                if let error {
+                    continuation.resume(throwing: NativeOfflinePackManagerError.deleteFailed(error.localizedDescription))
+                } else {
+                    continuation.resume(returning: ())
                 }
             }
         }

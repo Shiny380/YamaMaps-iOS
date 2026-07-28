@@ -77,7 +77,8 @@ final class SupabaseClientProvider: @unchecked Sendable {
                 auth: .init(
                     storage: sessionStore,
                     storageKey: SupabaseAuthRepository.sessionStorageKey,
-                    autoRefreshToken: true
+                    autoRefreshToken: true,
+                    emitLocalSessionAsInitialSession: true
                 )
             )
         )

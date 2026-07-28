@@ -8,12 +8,12 @@ final class MapScreenCanvasCoordinator {
         let drawingCanvasSession: DrawingCanvasSessionState
         let recordingRepository: RecordingGPXRepository
         let onBeginDrawing: () -> Void
-        let onRequestCloseDrawing: (@escaping @Sendable () -> Void) -> Void
+        let onRequestCloseDrawing: (@escaping @MainActor @Sendable () -> Void) -> Void
         let onLoadSavedCanvas: (SavedCanvas) -> Void
-        let onDeleteSavedCanvas: (SavedCanvas) throws -> Void
-        let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) throws -> SavedCanvas?
+        let onDeleteSavedCanvas: (SavedCanvas) async throws -> Void
+        let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?
         let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
-        let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) throws -> SavedCanvas
+        let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
         let onImportGeoJSONCanvas: (ImportedCanvasPayload) throws -> SavedCanvas
         let onOpenRegionByID: (String) -> RegionOpenByIDResult
         let onClearDisplayedRoute: () -> Void
@@ -250,16 +250,18 @@ final class MapScreenCanvasCoordinator {
         guard !requestedName.isEmpty else {
             return
         }
-        do {
-            _ = try dependencies.onSaveActiveCanvas(
-                requestedName,
-                dependencies.drawingCanvasSession.currentCanvasNotes,
-                dependencies.drawingCanvasSession.currentCanvasSourceID
-            )
-            presentationState.isPresentingCanvasSaveDialog = false
-            onShowToast("Saved plan")
-        } catch {
-            onShowToast("Failed to save plan")
+        Task {
+            do {
+                _ = try await dependencies.onSaveActiveCanvas(
+                    requestedName,
+                    dependencies.drawingCanvasSession.currentCanvasNotes,
+                    dependencies.drawingCanvasSession.currentCanvasSourceID
+                )
+                presentationState.isPresentingCanvasSaveDialog = false
+                onShowToast("Saved plan")
+            } catch {
+                onShowToast("Failed to save plan")
+            }
         }
     }
 
@@ -362,15 +364,17 @@ final class MapScreenCanvasCoordinator {
             guard !requestedTitle.isEmpty else {
                 return
             }
-            do {
-                _ = try dependencies.onUpdateSavedCanvasInfo(
-                    savedCanvas,
-                    requestedTitle,
-                    presentationState.infoEditor.notes
-                )
-                dismissCanvasInfoEditor()
-            } catch {
-                onShowToast("Failed to update plan info")
+            Task {
+                do {
+                    _ = try await dependencies.onUpdateSavedCanvasInfo(
+                        savedCanvas,
+                        requestedTitle,
+                        presentationState.infoEditor.notes
+                    )
+                    dismissCanvasInfoEditor()
+                } catch {
+                    onShowToast("Failed to update plan info")
+                }
             }
         case nil:
             break
@@ -562,11 +566,13 @@ final class MapScreenCanvasCoordinator {
     }
 
     func deleteSavedCanvas(_ savedCanvas: SavedCanvas) {
-        do {
-            try dependencies.onDeleteSavedCanvas(savedCanvas)
-            onShowToast("Deleted \(savedCanvas.name)")
-        } catch {
-            onShowToast("Failed to delete plan")
+        Task {
+            do {
+                try await dependencies.onDeleteSavedCanvas(savedCanvas)
+                onShowToast("Deleted \(savedCanvas.name)")
+            } catch {
+                onShowToast("Failed to delete plan")
+            }
         }
     }
 

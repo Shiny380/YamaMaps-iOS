@@ -12,6 +12,9 @@ final class MapScreenRecordingLocationProvider: NSObject, RecordingLocationProvi
 
     var hasLocationPermission = false
     var fallbackLocation: MapCurrentLocation?
+    var authorizationStatus: CLAuthorizationStatus {
+        locationManager.authorizationStatus
+    }
 
     override init() {
         super.init()
@@ -36,9 +39,9 @@ final class MapScreenRecordingLocationProvider: NSObject, RecordingLocationProvi
 
     func startRecordingUpdates(
         configuration: RecordingLiveUpdateConfiguration,
-        onUpdate: @escaping @Sendable ([MapCurrentLocation]) -> Void,
-        onAvailabilityChange: @escaping @Sendable (Bool) -> Void,
-        onFailure: @escaping @Sendable (Error) -> Void
+        onUpdate: @escaping @MainActor @Sendable ([MapCurrentLocation]) -> Void,
+        onAvailabilityChange: @escaping @MainActor @Sendable (Bool) -> Void,
+        onFailure: @escaping @MainActor @Sendable (Error) -> Void
     ) throws -> any RecordingLocationSubscription {
         let subscription = CLLocationManagerRecordingSubscription { [weak self] in
             self?.locationManager.stopUpdatingLocation()
@@ -83,9 +86,9 @@ final class MapScreenRecordingLocationProvider: NSObject, RecordingLocationProvi
 
 private final class CLLocationManagerRecordingSubscription: RecordingLocationSubscription {
     let onStop: () -> Void
-    var onUpdate: (([MapCurrentLocation]) -> Void)?
-    var onAvailabilityChange: ((Bool) -> Void)?
-    var onFailure: ((Error) -> Void)?
+    var onUpdate: (@MainActor @Sendable ([MapCurrentLocation]) -> Void)?
+    var onAvailabilityChange: (@MainActor @Sendable (Bool) -> Void)?
+    var onFailure: (@MainActor @Sendable (Error) -> Void)?
 
     init(onStop: @escaping () -> Void) {
         self.onStop = onStop

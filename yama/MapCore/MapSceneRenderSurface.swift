@@ -511,7 +511,8 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                 mapView.setVisibleCoordinateBounds(
                     bounds.mapLibreCoordinateBounds,
                     edgePadding: regionOpenCameraPadding,
-                    animated: false
+                    animated: false,
+                    completionHandler: nil
                 )
             } else {
                 mapView.setCenter(

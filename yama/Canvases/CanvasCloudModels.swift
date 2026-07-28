@@ -87,12 +87,12 @@ struct SavedCanvasPublishState: Equatable, Sendable, Codable {
     let publishedSlug: String?
     let publishedTitle: String?
     let publishedDescription: String?
-    let publishedVisibility: String?
+    let publishedVisibility: GeoJSONPublishedVisibility?
     let publishedModerationStatus: String?
     let publishedSourceVersion: Int?
     let publishedSizeBytes: Int64?
-    let publishedBbox: [Double]
-    let publishedCentroid: [Double]
+    let publishedBoundingBox: GeoJSONBoundingBox?
+    let publishedCentroid: GeoJSONCoordinate?
     let publishedReportCount: Int?
     let publishedCreatedAt: String?
     let publishedUpdatedAt: String?
@@ -102,12 +102,12 @@ struct SavedCanvasPublishState: Equatable, Sendable, Codable {
         publishedSlug: String? = nil,
         publishedTitle: String? = nil,
         publishedDescription: String? = nil,
-        publishedVisibility: String? = nil,
+        publishedVisibility: GeoJSONPublishedVisibility? = nil,
         publishedModerationStatus: String? = nil,
         publishedSourceVersion: Int? = nil,
         publishedSizeBytes: Int64? = nil,
-        publishedBbox: [Double] = [],
-        publishedCentroid: [Double] = [],
+        publishedBoundingBox: GeoJSONBoundingBox? = nil,
+        publishedCentroid: GeoJSONCoordinate? = nil,
         publishedReportCount: Int? = nil,
         publishedCreatedAt: String? = nil,
         publishedUpdatedAt: String? = nil
@@ -120,7 +120,7 @@ struct SavedCanvasPublishState: Equatable, Sendable, Codable {
         self.publishedModerationStatus = publishedModerationStatus
         self.publishedSourceVersion = publishedSourceVersion
         self.publishedSizeBytes = publishedSizeBytes
-        self.publishedBbox = publishedBbox
+        self.publishedBoundingBox = publishedBoundingBox
         self.publishedCentroid = publishedCentroid
         self.publishedReportCount = publishedReportCount
         self.publishedCreatedAt = publishedCreatedAt

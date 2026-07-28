@@ -1,7 +1,7 @@
 import Foundation
 
 struct PendingCanvasCloseAction: Sendable {
-    let continueClose: @Sendable () -> Void
+    let continueClose: @MainActor @Sendable () -> Void
 }
 
 struct CanvasCloseSaveDecision: Equatable, Sendable {

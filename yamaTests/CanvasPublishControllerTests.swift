@@ -18,7 +18,7 @@ struct CanvasPublishControllerTests {
 
         #expect(updated.publish.publishedDocumentID == "pub-1")
         #expect(updated.publish.publishedSlug == "ridge-line")
-        #expect(updated.publish.publishedVisibility == "public")
+        #expect(updated.publish.publishedVisibility == .public)
         #expect(updated.publish.publishedSizeBytes == 42)
         let stored = try #require(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "canvas-1"))
         #expect(stored.publish == updated.publish)
@@ -110,7 +110,7 @@ struct CanvasPublishControllerTests {
         #expect(updated.publish.publishedDocumentID == "pub-1")
         #expect(updated.publish.publishedSlug == "slug-1")
         #expect(updated.publish.publishedSourceVersion == 3)
-        #expect(updated.publish.publishedVisibility == "unlisted")
+        #expect(updated.publish.publishedVisibility == .unlisted)
         #expect(try store.requireCanvas("canvas-1").publish == updated.publish)
     }
 
