@@ -189,7 +189,14 @@ private func makeCommunityShellController(
         loadCachedStyles: { [] },
         refreshStyles: { [] },
         authenticatedHTTPClient: authenticatedHTTPClient,
-        loadOfflineRegions: { OfflineRegionBootstrapResult(split: OfflineRegionVisibilitySplit(regions: offlineRegions)) },
+        loadOfflineRegions: {
+            OfflineRegionBootstrapResult(
+                split: OfflineRegionVisibilitySplit(regions: offlineRegions),
+                activatedNativePackIDs: [],
+                skippedNativePackIDs: [],
+                nativePackIDsByRegionID: [:]
+            )
+        },
         currentOfflineRegions: { offlineRegions }
     )
 }

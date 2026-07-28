@@ -59,6 +59,9 @@ final class MapShellController: CommunityMapOpenHandling {
             cloudDataSource: geoJSONCloudAPI,
             sourceIDReplacer: { [weak self] oldCanvasID, newCanvasID in
                 await self?.drawingCanvasSession.replaceCanvasSourceID(oldCanvasID: oldCanvasID, newCanvasID: newCanvasID)
+            },
+            onChangeToken: { [weak self] value in
+                self?.geoJSONSyncChangeToken = value
             }
         )
     }()
@@ -127,6 +130,7 @@ final class MapShellController: CommunityMapOpenHandling {
     private(set) var confirmedExternalFileOpenRequest: ExternalFileOpenRequest?
     private(set) var resolvedOpenAction: ResolvedMapSceneOpenAction?
     private(set) var savedCanvases: [SavedCanvas] = []
+    private(set) var geoJSONSyncChangeToken: Int64 = 0
     private(set) var pendingCanvasCloseAction: PendingCanvasCloseAction?
     private(set) var showsLibraryCanvasCloseDialog = false
     private(set) var showsLibraryCanvasSaveDialog = false
@@ -158,34 +162,40 @@ final class MapShellController: CommunityMapOpenHandling {
         user: User,
         mapSessionStore: any MapSessionStoring,
         connectionMonitor: ServerConnectionMonitor? = nil,
-        runtimeServerEnvironment: RuntimeServerEnvironment = .shared,
-        mapUIPreferencesStore: MapUIPreferencesStore = MapUIPreferencesStore(),
-        introSeenStore: IntroSeenStore = IntroSeenStore(),
-        canvasRepository: CanvasRepository = CanvasRepository(),
+        runtimeServerEnvironment: RuntimeServerEnvironment? = nil,
+        mapUIPreferencesStore: MapUIPreferencesStore? = nil,
+        introSeenStore: IntroSeenStore? = nil,
+        canvasRepository: CanvasRepository? = nil,
         loadCachedRegions: @escaping CachedRegionsLoader,
         refreshRegions: @escaping RegionsRefresher,
         loadCachedStyles: @escaping CachedStylesLoader,
         refreshStyles: @escaping StylesRefresher,
         authenticatedHTTPClient: SharedAuthenticatedHTTPClient? = nil,
-        loadOfflineRegions: @escaping OfflineRegionsLoader = { OfflineRegionBootstrapResult() },
+        loadOfflineRegions: @escaping OfflineRegionsLoader = { .empty },
         currentOfflineRegions: @escaping OfflineRegionsSnapshotLoader = { [] },
         observeOfflineRegions: @escaping OfflineRegionsObserver = { AsyncStream { $0.finish() } },
         createOfflineRegion: @escaping OfflineRegionCreator = { _ in [] },
         renameOfflineRegion: @escaping OfflineRegionRenamer = { _, _ in [] },
         deleteOfflineRegion: @escaping OfflineRegionDeleter = { _ in [] },
-        communityMapOpenRouter: CommunityMapOpenRouter = CommunityMapOpenRouter(),
+        communityMapOpenRouter: CommunityMapOpenRouter? = nil,
         nowElapsedRealtimeMilliseconds: @escaping ElapsedRealtimeProvider = {
             Int64(ProcessInfo.processInfo.systemUptime * 1_000)
         }
     ) {
+        let resolvedRuntimeServerEnvironment = runtimeServerEnvironment ?? .shared
+        let resolvedMapUIPreferencesStore = mapUIPreferencesStore ?? MapUIPreferencesStore()
+        let resolvedIntroSeenStore = introSeenStore ?? IntroSeenStore()
+        let resolvedCanvasRepository = canvasRepository ?? CanvasRepository()
+        let resolvedCommunityMapOpenRouter = communityMapOpenRouter ?? CommunityMapOpenRouter()
+
         self.user = user
         self.mapSessionStore = mapSessionStore
         self.connectionMonitor = connectionMonitor
-        self.runtimeServerEnvironment = runtimeServerEnvironment
-        self.canvasRepository = canvasRepository
+        self.runtimeServerEnvironment = resolvedRuntimeServerEnvironment
+        self.canvasRepository = resolvedCanvasRepository
         self.authenticatedHTTPClient = authenticatedHTTPClient
-        self.mapUIPreferencesStore = mapUIPreferencesStore
-        self.introSeenStore = introSeenStore
+        self.mapUIPreferencesStore = resolvedMapUIPreferencesStore
+        self.introSeenStore = resolvedIntroSeenStore
         self.loadCachedRegions = loadCachedRegions
         self.refreshRegions = refreshRegions
         self.loadCachedStyles = loadCachedStyles
@@ -196,7 +206,7 @@ final class MapShellController: CommunityMapOpenHandling {
         self.createOfflineRegion = createOfflineRegion
         self.renameOfflineRegion = renameOfflineRegion
         self.deleteOfflineRegion = deleteOfflineRegion
-        self.communityMapOpenRouter = communityMapOpenRouter
+        self.communityMapOpenRouter = resolvedCommunityMapOpenRouter
         self.nowElapsedRealtimeMilliseconds = nowElapsedRealtimeMilliseconds
 
         let restoredSnapshot = (try? mapSessionStore.loadSnapshot()) ?? nil
@@ -211,19 +221,19 @@ final class MapShellController: CommunityMapOpenHandling {
         self.savedAllowLayeringByKey = restoredSnapshot?.savedAllowLayeringByKey ?? [:]
         self.preferredOnlineStyleIDsByRegion = restoredSnapshot?.preferredOnlineStyleIDsByRegion ?? [:]
 
-        let initialActionDockSide = mapUIPreferencesStore.storedActionDockSide() ?? restoredSnapshot?.actionDockSide ?? .bottomRight
-        let initialActiveColorPreset = mapUIPreferencesStore.storedActiveColorPreset() ?? .teal
-        let initialServerBaseURL = (try? runtimeServerEnvironment.currentServerBaseURLString()) ?? ""
+        let initialActionDockSide = resolvedMapUIPreferencesStore.storedActionDockSide() ?? restoredSnapshot?.actionDockSide ?? .bottomRight
+        let initialActiveColorPreset = resolvedMapUIPreferencesStore.storedActiveColorPreset() ?? .teal
+        let initialServerBaseURL = (try? resolvedRuntimeServerEnvironment.currentServerBaseURLString()) ?? ""
         self.settingsState = SettingsScreenState(
             userID: user.id,
             userEmail: user.email,
             actionDockSide: initialActionDockSide,
             activeColorPreset: initialActiveColorPreset,
             currentServerBaseURL: initialServerBaseURL,
-            showsDebugServerOverride: runtimeServerEnvironment.isRuntimeOverrideEnabled
+            showsDebugServerOverride: resolvedRuntimeServerEnvironment.isRuntimeOverrideEnabled
         )
         self.sceneUIState = MapSceneUIState(actionDockSide: initialActionDockSide)
-        self.showsIntroductionDialog = !introSeenStore.hasSeenIntro(userID: user.id)
+        self.showsIntroductionDialog = !resolvedIntroSeenStore.hasSeenIntro(userID: user.id)
         refreshSavedCanvasesForSelectedRegion()
         startOfflineRegionObservation()
     }
@@ -232,9 +242,10 @@ final class MapShellController: CommunityMapOpenHandling {
         user: User,
         unauthorizedNotifier: UnauthorizedNotifier,
         mapSessionStore: (any MapSessionStoring)? = nil,
-        communityMapOpenRouter: CommunityMapOpenRouter = CommunityMapOpenRouter()
+        communityMapOpenRouter: CommunityMapOpenRouter? = nil
     ) {
         let resolvedMapSessionStore = mapSessionStore ?? MapSessionStore()
+        let resolvedCommunityMapOpenRouter = communityMapOpenRouter ?? CommunityMapOpenRouter()
         let runtimeServerEnvironment = RuntimeServerEnvironment.shared
         let serverBaseURL = (try? runtimeServerEnvironment.currentServerBaseURLString()) ?? ""
         let connectionMonitor = ServerConnectionMonitor(serverBaseURL: serverBaseURL)
@@ -299,7 +310,7 @@ final class MapShellController: CommunityMapOpenHandling {
                 try await offlineRegionsRepository.deleteRegion(region)
                 return offlineRegionsRepository.offlineRegions
             },
-            communityMapOpenRouter: communityMapOpenRouter
+            communityMapOpenRouter: resolvedCommunityMapOpenRouter
         )
     }
 
@@ -860,20 +871,56 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     @discardableResult
-    func saveActiveCanvas(name: String, notes: String? = nil, overwriteCanvasID: String? = nil) throws -> SavedCanvas? {
+    func saveActiveCanvas(name: String, notes: String? = nil, overwriteCanvasID: String? = nil) async throws -> SavedCanvas? {
         guard let regionID = activeCanvasRegionID else {
             return nil
         }
 
         let requestedNotes = notes ?? drawingCanvasSession.currentCanvasNotes
-        let savedCanvas = try canvasRepository.saveCanvas(
-            userID: user.id,
-            regionID: regionID,
-            canvasID: overwriteCanvasID,
-            name: name,
-            notes: requestedNotes,
-            drawings: drawingCanvasSession.canvasState.snapshotDrawings()
+        let drawings = drawingCanvasSession.canvasState.snapshotDrawings()
+        let savedCanvas: SavedCanvas
+        if let coordinator = geoJSONSyncCoordinator {
+            savedCanvas = try await coordinator.saveCanvasAndScheduleSync(
+                userID: user.id,
+                regionID: regionID,
+                canvasID: overwriteCanvasID,
+                name: name,
+                notes: requestedNotes,
+                drawings: drawings
+            )
+        } else {
+            savedCanvas = try canvasRepository.saveCanvas(
+                userID: user.id,
+                regionID: regionID,
+                canvasID: overwriteCanvasID,
+                name: name,
+                notes: requestedNotes,
+                drawings: drawings
+            )
+        }
+        applySavedCanvasAfterSave(savedCanvas, regionID: regionID)
+        return savedCanvas
+    }
+
+    func deleteSavedCanvas(_ savedCanvas: SavedCanvas) async throws {
+        if savedCanvas.syncEnabled, let coordinator = geoJSONSyncCoordinator {
+            _ = try await coordinator.disableSync(
+                userID: user.id,
+                regionID: savedCanvas.regionID,
+                canvasID: savedCanvas.id
+            )
+        }
+        try canvasRepository.deleteCanvas(userID: user.id, regionID: savedCanvas.regionID, canvasID: savedCanvas.id)
+        detachDeletedCanvasFromDrafts(
+            drawingCanvasSession: drawingCanvasSession,
+            activeCanvasRegionID: activeCanvasRegionID,
+            regionID: savedCanvas.regionID,
+            deletedCanvasID: savedCanvas.id
         )
+        refreshSavedCanvasesForSelectedRegion()
+    }
+
+    private func applySavedCanvasAfterSave(_ savedCanvas: SavedCanvas, regionID: String) {
         drawingCanvasSession.currentCanvasSourceID = savedCanvas.id
         drawingCanvasSession.currentCanvasInfo = savedCanvas.info
         drawingCanvasSession.currentCanvasBaseline = CanvasDraftBaseline.fromSavedCanvas(savedCanvas)
@@ -893,18 +940,6 @@ final class MapShellController: CommunityMapOpenHandling {
             regionID: regionID,
             savedCanvas: savedCanvas
         )
-        return savedCanvas
-    }
-
-    func deleteSavedCanvas(_ savedCanvas: SavedCanvas) throws {
-        try canvasRepository.deleteCanvas(userID: user.id, regionID: savedCanvas.regionID, canvasID: savedCanvas.id)
-        detachDeletedCanvasFromDrafts(
-            drawingCanvasSession: drawingCanvasSession,
-            activeCanvasRegionID: activeCanvasRegionID,
-            regionID: savedCanvas.regionID,
-            deletedCanvasID: savedCanvas.id
-        )
-        refreshSavedCanvasesForSelectedRegion()
     }
 
     func beginDrawingForSelectedRegion() {
@@ -918,7 +953,7 @@ final class MapShellController: CommunityMapOpenHandling {
         drawingCanvasSession.loadedCanvasRegionID = activeCanvasRegionID
     }
 
-    func requestCloseDrawingIfDirty(continueClose: @escaping @Sendable () -> Void) {
+    func requestCloseDrawingIfDirty(continueClose: @escaping @MainActor @Sendable () -> Void) {
         requestCanvasCloseIfDirty(
             drawingCanvasSession: drawingCanvasSession,
             setPendingCanvasCloseAction: { [weak self] in self?.pendingCanvasCloseAction = $0 },
@@ -987,15 +1022,27 @@ final class MapShellController: CommunityMapOpenHandling {
         )
     }
 
-    func updateSavedCanvasInfo(_ savedCanvas: SavedCanvas, title: String, notes: String) throws -> SavedCanvas {
-        let updatedCanvas = try canvasRepository.saveCanvas(
-            userID: user.id,
-            regionID: savedCanvas.regionID,
-            canvasID: savedCanvas.id,
-            name: title,
-            notes: notes,
-            drawings: savedCanvas.drawings
-        )
+    func updateSavedCanvasInfo(_ savedCanvas: SavedCanvas, title: String, notes: String) async throws -> SavedCanvas {
+        let updatedCanvas: SavedCanvas
+        if let coordinator = geoJSONSyncCoordinator {
+            updatedCanvas = try await coordinator.saveCanvasAndScheduleSync(
+                userID: user.id,
+                regionID: savedCanvas.regionID,
+                canvasID: savedCanvas.id,
+                name: title,
+                notes: notes,
+                drawings: savedCanvas.drawings
+            )
+        } else {
+            updatedCanvas = try canvasRepository.saveCanvas(
+                userID: user.id,
+                regionID: savedCanvas.regionID,
+                canvasID: savedCanvas.id,
+                name: title,
+                notes: notes,
+                drawings: savedCanvas.drawings
+            )
+        }
         syncSavedCanvasToDrafts(
             drawingCanvasSession: drawingCanvasSession,
             activeCanvasRegionID: activeCanvasRegionID,
@@ -1236,7 +1283,7 @@ final class MapShellController: CommunityMapOpenHandling {
         resetPendingLibraryCanvasNavigationState()
     }
 
-    func confirmPendingLibraryCanvasCloseSave() {
+    func confirmPendingLibraryCanvasCloseSave() async {
         guard let pendingNavigation = pendingLibraryCanvasNavigation else {
             return
         }
@@ -1254,7 +1301,7 @@ final class MapShellController: CommunityMapOpenHandling {
         }
 
         do {
-            _ = try saveActiveCanvas(
+            _ = try await saveActiveCanvas(
                 name: saveDecision.requestedName,
                 notes: drawingCanvasSession.currentCanvasNotes,
                 overwriteCanvasID: drawingCanvasSession.currentCanvasSourceID
@@ -1265,8 +1312,8 @@ final class MapShellController: CommunityMapOpenHandling {
         }
     }
 
-    func savePendingLibraryCanvasNavigation() {
-        guard let pendingNavigation = pendingLibraryCanvasNavigation else {
+    func savePendingLibraryCanvasNavigation() async {
+        guard pendingLibraryCanvasNavigation != nil else {
             return
         }
 
@@ -1276,7 +1323,7 @@ final class MapShellController: CommunityMapOpenHandling {
         }
 
         do {
-            _ = try saveActiveCanvas(
+            _ = try await saveActiveCanvas(
                 name: requestedName,
                 notes: drawingCanvasSession.currentCanvasNotes,
                 overwriteCanvasID: resolveCanvasIDForSave(

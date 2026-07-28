@@ -79,12 +79,17 @@ struct CanvasPersistenceTests {
                     publishedSlug: "ridge-line",
                     publishedTitle: "Ridge line",
                     publishedDescription: "Shared survey",
-                    publishedVisibility: "public",
+                    publishedVisibility: .public,
                     publishedModerationStatus: "approved",
                     publishedSourceVersion: 4,
                     publishedSizeBytes: 1024,
-                    publishedBbox: [148.0, -35.0, 149.0, -34.0],
-                    publishedCentroid: [148.5, -34.5],
+                    publishedBoundingBox: GeoJSONBoundingBox(
+                        minLongitude: 148.0,
+                        minLatitude: -35.0,
+                        maxLongitude: 149.0,
+                        maxLatitude: -34.0
+                    ),
+                    publishedCentroid: GeoJSONCoordinate(longitude: 148.5, latitude: -34.5),
                     publishedReportCount: 2,
                     publishedCreatedAt: "2025-01-01T00:00:00Z",
                     publishedUpdatedAt: "2025-01-02T00:00:00Z"
@@ -98,8 +103,8 @@ struct CanvasPersistenceTests {
         #expect(canvas.cloud.syncStatus == .dirty)
         #expect(canvas.cloud.canRestoreDeletedCloudDocument)
         #expect(canvas.publish.publishedSlug == "ridge-line")
-        #expect(canvas.publish.publishedBbox == [148.0, -35.0, 149.0, -34.0])
-        #expect(canvas.publish.publishedCentroid == [148.5, -34.5])
+        #expect(canvas.publish.publishedBoundingBox?.toList() == [148.0, -35.0, 149.0, -34.0])
+        #expect(canvas.publish.publishedCentroid?.toList() == [148.5, -34.5])
         #expect(canvas.publish.isPublished)
         #expect(encoded.contains("\"cloud\""))
         #expect(encoded.contains("\"publish\""))
@@ -139,8 +144,8 @@ struct CanvasPersistenceTests {
         #expect(canvas.cloud.syncStatus == .localOnly)
         #expect(canvas.cloud.deleteState == .none)
         #expect(canvas.publish.publishedSlug == "partial-slug")
-        #expect(canvas.publish.publishedBbox.isEmpty)
-        #expect(canvas.publish.publishedCentroid.isEmpty)
+        #expect(canvas.publish.publishedBoundingBox == nil)
+        #expect(canvas.publish.publishedCentroid == nil)
     }
 
     @Test func decodeSavedCanvasesReadsDrawingsWithoutInfo() throws {
@@ -346,7 +351,7 @@ struct CanvasPersistenceTests {
             publish: SavedCanvasPublishState(
                 publishedDocumentID: "pub-9",
                 publishedSlug: "full-save",
-                publishedVisibility: "unlisted"
+                publishedVisibility: .unlisted
             )
         )
 

@@ -22,17 +22,17 @@ struct MapScreenView: View {
     let onAllowLayeringChange: (Bool) -> Void
     let onActivityStateChange: (MapActivityState) -> Void
     let onBeginDrawing: () -> Void
-    let onRequestCloseDrawing: (@escaping @Sendable () -> Void) -> Void
+    let onRequestCloseDrawing: (@escaping @MainActor @Sendable () -> Void) -> Void
     let onConfirmPendingCanvasClose: () -> Void
     let onDismissPendingCanvasClose: () -> Void
     let onHidePendingCanvasCloseDialog: () -> Void
     let onSetDrawingCanvasVisible: (Bool) -> Void
     let onSetDisplayedRouteVisible: (Bool) -> Void
     let onLoadSavedCanvas: (SavedCanvas) -> Void
-    let onDeleteSavedCanvas: (SavedCanvas) throws -> Void
-    let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) throws -> SavedCanvas?
+    let onDeleteSavedCanvas: (SavedCanvas) async throws -> Void
+    let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?
     let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
-    let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) throws -> SavedCanvas
+    let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
     let onImportGeoJSONCanvas: (ImportedCanvasPayload) throws -> SavedCanvas
     let pendingExternalFileOpenRequest: ExternalFileOpenRequest?
     let onConsumePendingExternalFileOpenRequest: (String) -> Void
@@ -111,17 +111,17 @@ struct MapScreenView: View {
         onAllowLayeringChange: @escaping (Bool) -> Void,
         onActivityStateChange: @escaping (MapActivityState) -> Void,
         onBeginDrawing: @escaping () -> Void,
-        onRequestCloseDrawing: @escaping (@escaping @Sendable () -> Void) -> Void,
+        onRequestCloseDrawing: @escaping (@escaping @MainActor @Sendable () -> Void) -> Void,
         onConfirmPendingCanvasClose: @escaping () -> Void,
         onDismissPendingCanvasClose: @escaping () -> Void,
         onHidePendingCanvasCloseDialog: @escaping () -> Void,
         onSetDrawingCanvasVisible: @escaping (Bool) -> Void,
         onSetDisplayedRouteVisible: @escaping (Bool) -> Void,
         onLoadSavedCanvas: @escaping (SavedCanvas) -> Void,
-        onDeleteSavedCanvas: @escaping (SavedCanvas) throws -> Void,
-        onSaveActiveCanvas: @escaping (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) throws -> SavedCanvas?,
+        onDeleteSavedCanvas: @escaping (SavedCanvas) async throws -> Void,
+        onSaveActiveCanvas: @escaping (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?,
         onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void,
-        onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) throws -> SavedCanvas,
+        onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas,
         onImportGeoJSONCanvas: @escaping (ImportedCanvasPayload) throws -> SavedCanvas,
         pendingExternalFileOpenRequest: ExternalFileOpenRequest? = nil,
         onConsumePendingExternalFileOpenRequest: @escaping (String) -> Void = { _ in },
@@ -1721,15 +1721,17 @@ struct MapScreenView: View {
         )
 
         if saveDecision.shouldOverwriteCurrent {
-            do {
-                _ = try onSaveActiveCanvas(
-                    saveDecision.requestedName,
-                    drawingCanvasSession.currentCanvasNotes,
-                    drawingCanvasSession.currentCanvasSourceID
-                )
-                onConfirmPendingCanvasClose()
-            } catch {
-                showToast("Failed to save plan")
+            Task {
+                do {
+                    _ = try await onSaveActiveCanvas(
+                        saveDecision.requestedName,
+                        drawingCanvasSession.currentCanvasNotes,
+                        drawingCanvasSession.currentCanvasSourceID
+                    )
+                    onConfirmPendingCanvasClose()
+                } catch {
+                    showToast("Failed to save plan")
+                }
             }
             return
         }
@@ -1755,21 +1757,23 @@ struct MapScreenView: View {
             return
         }
 
-        do {
-            _ = try onSaveActiveCanvas(
-                requestedName,
-                drawingCanvasSession.currentCanvasNotes,
-                resolveCanvasIDForSave(
-                    currentCanvasID: drawingCanvasSession.currentCanvasSourceID,
-                    currentCanvasName: drawingCanvasSession.currentCanvasName,
-                    requestedName: requestedName
+        Task {
+            do {
+                _ = try await onSaveActiveCanvas(
+                    requestedName,
+                    drawingCanvasSession.currentCanvasNotes,
+                    resolveCanvasIDForSave(
+                        currentCanvasID: drawingCanvasSession.currentCanvasSourceID,
+                        currentCanvasName: drawingCanvasSession.currentCanvasName,
+                        requestedName: requestedName
+                    )
                 )
-            )
-            isPresentingCanvasCloseSaveDialog = false
-            canvasCloseSaveName = ""
-            onConfirmPendingCanvasClose()
-        } catch {
-            showToast("Failed to save plan")
+                isPresentingCanvasCloseSaveDialog = false
+                canvasCloseSaveName = ""
+                onConfirmPendingCanvasClose()
+            } catch {
+                showToast("Failed to save plan")
+            }
         }
     }
 

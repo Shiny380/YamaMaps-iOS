@@ -68,7 +68,7 @@ final class SharedRecordingRuntime {
     }
 
     func refreshLocationPermission() -> Bool {
-        let isGranted = Self.isAuthorizedLocationStatus(CLLocationManager.authorizationStatus())
+        let isGranted = Self.isAuthorizedLocationStatus(locationProvider.authorizationStatus)
         locationProvider.hasLocationPermission = isGranted
         return isGranted
     }
@@ -76,7 +76,7 @@ final class SharedRecordingRuntime {
     func refreshNotificationPermission() async -> Bool {
         let isGranted = await withCheckedContinuation { continuation in
             UNUserNotificationCenter.current().getNotificationSettings { settings in
-                continuation.resume(returning: Self.isAuthorizedNotificationStatus(settings.authorizationStatus))
+                continuation.resume(returning: isAuthorizedNotificationStatus(settings.authorizationStatus))
             }
         }
         notificationPermissionState.isGranted = isGranted
@@ -86,10 +86,10 @@ final class SharedRecordingRuntime {
     private static func isAuthorizedLocationStatus(_ status: CLAuthorizationStatus) -> Bool {
         status == .authorizedAlways || status == .authorizedWhenInUse
     }
+}
 
-    private static func isAuthorizedNotificationStatus(_ status: UNAuthorizationStatus) -> Bool {
-        authorizedNotificationStatuses.contains(status)
-    }
+private func isAuthorizedNotificationStatus(_ status: UNAuthorizationStatus) -> Bool {
+    authorizedNotificationStatuses.contains(status)
 }
 
 enum RecordingRuntime {

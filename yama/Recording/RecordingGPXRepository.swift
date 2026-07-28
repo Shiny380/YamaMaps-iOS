@@ -288,7 +288,6 @@ struct RecordingGPXRepository {
               let regionMetadata = parsed.recordingRegionMetadata else {
             return nil
         }
-        let points = parsed.flattenedPoints
         let savedAt = parsed.preferredRouteTimeEpochMilliseconds ?? fileTimestamp(for: fileURL) ?? 0
         let updatedAt = max(fileTimestamp(for: fileURL) ?? savedAt, savedAt)
         return SavedRouteRecording(
@@ -363,7 +362,7 @@ struct RecordingGPXRepository {
             regionName: matchedRegion.name,
             regionSlug: slugifyRegionValue(matchedRegion.name.isEmpty ? matchedRegion.id : matchedRegion.name),
             source: Self.importInferredRegionSource,
-            bounds: matchedRegion.bounds.map(RecordingRegionBounds.init)
+            bounds: matchedRegion.bounds.map { RecordingRegionBounds($0) }
         )
     }
 

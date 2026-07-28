@@ -80,7 +80,7 @@ func resolveCurrentRecordingRegionMetadata(
         regionSlug: slugifyRecordingRegion(regionName ?? regionID),
         source: onlineRegion != nil ? "online" : "offline",
         mapOpenKey: currentMapOpenKey?.rawValue,
-        bounds: activeRegionBounds.map(RecordingRegionBounds.init)
+        bounds: activeRegionBounds.map { RecordingRegionBounds($0) }
     )
 }
 

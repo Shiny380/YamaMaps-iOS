@@ -19,7 +19,7 @@ enum GeoJSONPrivateDeleteMode: Sendable {
     case softDeletePublished
 }
 
-struct GeoJSONBoundingBox: Equatable, Sendable {
+struct GeoJSONBoundingBox: Equatable, Sendable, Codable {
     let minLongitude: Double
     let minLatitude: Double
     let maxLongitude: Double
@@ -34,7 +34,7 @@ struct GeoJSONBoundingBox: Equatable, Sendable {
 
     func toQueryValue() -> String {
         [minLongitude, minLatitude, maxLongitude, maxLatitude]
-            .map(Self.numberString)
+            .map { Self.numberString($0) }
             .joined(separator: ",")
     }
 
@@ -42,7 +42,7 @@ struct GeoJSONBoundingBox: Equatable, Sendable {
         [minLongitude, minLatitude, maxLongitude, maxLatitude]
     }
 
-    fileprivate init?(jsonValue: Any?) {
+    init?(jsonValue: Any?) {
         guard let values = jsonValue as? [Any], values.count == 4 else {
             return nil
         }
@@ -65,7 +65,7 @@ struct GeoJSONBoundingBox: Equatable, Sendable {
     }
 }
 
-struct GeoJSONCoordinate: Equatable, Sendable {
+struct GeoJSONCoordinate: Equatable, Sendable, Codable {
     let longitude: Double
     let latitude: Double
 
@@ -78,7 +78,7 @@ struct GeoJSONCoordinate: Equatable, Sendable {
         [longitude, latitude]
     }
 
-    fileprivate init?(jsonValue: Any?) {
+    init?(jsonValue: Any?) {
         guard let values = jsonValue as? [Any], values.count == 2 else {
             return nil
         }

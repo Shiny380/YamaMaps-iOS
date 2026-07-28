@@ -161,6 +161,7 @@ struct LibraryScreenView: View {
     @State private var loadFailureMessage: String?
     @State private var content = LibraryLoadedContent.empty
     @State private var toastMessage: String?
+    @State private var lastHandledGeoJSONSyncChangeToken: Int64 = 0
     @State private var canvasInfoEditor = LibraryCanvasInfoEditorState()
     @State private var pendingDisableSyncDialog: LibraryCanvasActionDialogState?
     @State private var pendingDeleteCanvasDialog: LibraryCanvasActionDialogState?
@@ -281,6 +282,15 @@ struct LibraryScreenView: View {
             showToast(notice)
             controller.consumeLibraryNotice()
         }
+        .task(id: controller.geoJSONSyncChangeToken) {
+            let token = controller.geoJSONSyncChangeToken
+            guard token > 0,
+                  token != lastHandledGeoJSONSyncChangeToken else {
+                return
+            }
+            lastHandledGeoJSONSyncChangeToken = token
+            await reloadLibrary()
+        }
         .sheet(isPresented: $canvasInfoEditor.isPresenting) {
             if let savedCanvas = canvasInfoEditor.savedCanvas {
                 LibraryCanvasInfoSheetView(
@@ -330,7 +340,9 @@ struct LibraryScreenView: View {
             CanvasSaveDialogView(
                 canvasName: libraryCanvasSaveName,
                 onDismiss: controller.dismissPendingLibraryCanvasNavigation,
-                onConfirm: controller.savePendingLibraryCanvasNavigation
+                onConfirm: {
+                    Task { await controller.savePendingLibraryCanvasNavigation() }
+                }
             )
             .presentationDetents([.height(220)])
             .presentationDragIndicator(.visible)
@@ -343,7 +355,7 @@ struct LibraryScreenView: View {
                 controller.continuePendingLibraryCanvasNavigation(discardCurrentDraft: true)
             }
             Button("Save") {
-                controller.confirmPendingLibraryCanvasCloseSave()
+                Task { await controller.confirmPendingLibraryCanvasCloseSave() }
             }
         } message: {
             Text("Current draft has unsaved changes. Save before closing it?")
@@ -723,19 +735,7 @@ struct LibraryScreenView: View {
     private func confirmDeleteCanvas(_ savedCanvas: SavedCanvas) async {
         pendingDeleteCanvasDialog = nil
         do {
-            if let coordinator = controller.geoJSONSyncCoordinator, savedCanvas.syncEnabled {
-                _ = try await coordinator.disableSync(
-                    userID: controller.user.id,
-                    regionID: savedCanvas.regionID,
-                    canvasID: savedCanvas.id
-                )
-            }
-            let repository = CanvasRepository()
-            try repository.deleteCanvas(
-                userID: controller.user.id,
-                regionID: savedCanvas.regionID,
-                canvasID: savedCanvas.id
-            )
+            try await controller.deleteSavedCanvas(savedCanvas)
             if canvasInfoEditor.savedCanvas?.id == savedCanvas.id {
                 dismissCanvasInfoEditor()
             }
@@ -1043,7 +1043,7 @@ private struct LibraryCanvasInfoSheetView: View {
         [
             savedCanvas.publish.publishedTitle ?? "",
             savedCanvas.publish.publishedDescription ?? "",
-            savedCanvas.publish.publishedVisibility ?? "",
+            savedCanvas.publish.publishedVisibility?.rawValue ?? "",
             savedCanvas.publish.publishedUpdatedAt ?? "",
             savedCanvas.publish.publishedSourceVersion.map(String.init) ?? "",
             savedCanvas.publish.publishedModerationStatus ?? ""
@@ -1144,13 +1144,13 @@ private struct LibraryCanvasInfoSheetView: View {
         }
         return trimmedTitle != (savedCanvas.publish.publishedTitle ?? "") ||
             editablePublishedDescription != (savedCanvas.publish.publishedDescription ?? "") ||
-            editablePublishedVisibility.rawValue != (savedCanvas.publish.publishedVisibility ?? "")
+            editablePublishedVisibility != savedCanvas.publish.publishedVisibility
     }
 
     private func syncPublishEditorState() {
         editablePublishedTitle = savedCanvas.publish.publishedTitle ?? ""
         editablePublishedDescription = savedCanvas.publish.publishedDescription ?? ""
-        editablePublishedVisibility = savedCanvas.publish.publishedVisibility == GeoJSONPublishedVisibility.unlisted.rawValue ? .unlisted : .public
+        editablePublishedVisibility = savedCanvas.publish.publishedVisibility ?? .public
     }
 
     private func refreshPublishStatus() async {
@@ -1319,9 +1319,7 @@ private struct LibraryPublishedMetadataSummaryView: View {
         libraryPublishSummaryRow(label: "Description", value: savedCanvas.publish.publishedDescription, emptyValue: "No description")
         libraryPublishSummaryRow(
             label: "Visibility",
-            value: savedCanvas.publish.publishedVisibility.flatMap { rawValue in
-                GeoJSONPublishedVisibility(rawValue: rawValue).map(libraryPublishVisibilityTitle)
-            },
+            value: savedCanvas.publish.publishedVisibility.map(libraryPublishVisibilityTitle),
             emptyValue: "Unknown"
         )
     }

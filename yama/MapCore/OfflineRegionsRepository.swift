@@ -55,14 +55,16 @@ final class OfflineRegionsRepository {
     private(set) var initialized = false
 
     init(
-        manager: any NativeOfflinePackManaging = NoopNativeOfflinePackManager(),
-        endpoints: ServerEndpointBuilder = ServerEndpointBuilder(),
+        manager: (any NativeOfflinePackManaging)? = nil,
+        endpoints: ServerEndpointBuilder? = nil,
         uuidGenerator: @escaping () -> UUID = UUID.init,
         nowProvider: @escaping () -> Date = Date.init
     ) {
-        self.manager = manager
-        self.bootstrapRepository = OfflineRegionBootstrapRepository(manager: manager)
-        self.endpoints = endpoints
+        let resolvedManager = manager ?? NoopNativeOfflinePackManager()
+        let resolvedEndpoints = endpoints ?? ServerEndpointBuilder()
+        self.manager = resolvedManager
+        self.bootstrapRepository = OfflineRegionBootstrapRepository(manager: resolvedManager)
+        self.endpoints = resolvedEndpoints
         self.uuidGenerator = uuidGenerator
         self.nowProvider = nowProvider
     }
@@ -88,7 +90,7 @@ final class OfflineRegionsRepository {
     }
 
     func currentBootstrapResult() async -> OfflineRegionBootstrapResult {
-        await bootstrapRepository.currentResult()
+        bootstrapRepository.currentResult()
     }
 
     func offlineRegionUpdates() -> AsyncStream<[OfflineRegionListItem]> {

@@ -122,7 +122,7 @@ enum DrawingGeoJSONExporter {
             }
             return [
                 "type": "LineString",
-                "coordinates": renderPoints.map(coordinateArray)
+                "coordinates": renderPoints.map { coordinateArray($0) }
             ]
         case .polygon, .rectangle, .ellipse:
             let renderPoints = drawing.geometry.renderPoints()
@@ -131,7 +131,7 @@ enum DrawingGeoJSONExporter {
             }
             return [
                 "type": "Polygon",
-                "coordinates": [closePolygonRing(renderPoints).map(coordinateArray)]
+                "coordinates": [closePolygonRing(renderPoints).map { coordinateArray($0) }]
             ]
         }
     }

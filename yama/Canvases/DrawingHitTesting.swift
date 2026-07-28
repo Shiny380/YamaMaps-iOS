@@ -21,11 +21,11 @@ struct DrawingHitResult: Equatable, Sendable {
 }
 
 enum DrawingHitTesting {
-    static let defaultDrawingHitRadiusPixels = 28.0
-    static let defaultPOIHitRadiusPixels = 36.0
-    static let defaultVertexHitRadiusPixels = 30.0
-    static let defaultSegmentHitRadiusPixels = 22.0
-    static let defaultPuckHitRadiusPixels = 28.0
+    static let defaultDrawingHitRadiusPixels = 22.0
+    static let defaultPOIHitRadiusPixels = 30.0
+    static let defaultVertexHitRadiusPixels = 24.0
+    static let defaultSegmentHitRadiusPixels = 16.0
+    static let defaultPuckHitRadiusPixels = 24.0
 
     static func nearestHandleHit(
         tap: ScreenPoint,

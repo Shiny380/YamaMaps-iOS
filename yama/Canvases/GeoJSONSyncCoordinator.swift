@@ -1,5 +1,42 @@
 import Foundation
 
+actor GeoJSONSyncMutex {
+    private var isLocked = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func lock() async {
+        if !isLocked {
+            isLocked = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    func unlock() {
+        if waiters.isEmpty {
+            isLocked = false
+            return
+        }
+        let continuation = waiters.removeFirst()
+        continuation.resume()
+    }
+}
+
+actor GeoJSONSyncMutexStore {
+    private var mutexes: [String: GeoJSONSyncMutex] = [:]
+
+    func mutex(for key: String) -> GeoJSONSyncMutex {
+        if let mutex = mutexes[key] {
+            return mutex
+        }
+        let mutex = GeoJSONSyncMutex()
+        mutexes[key] = mutex
+        return mutex
+    }
+}
+
 enum GeoJSONSyncConflictAction: Sendable {
     case syncLocal
     case copyAndSync
@@ -111,6 +148,7 @@ final class GeoJSONSyncCoordinator {
     typealias UUIDProvider = @Sendable () -> String
     typealias TaskScheduler = @Sendable (_ operation: @escaping @Sendable () async -> Void) -> Void
     typealias SourceIDReplacer = @Sendable (_ oldCanvasID: String, _ newCanvasID: String) async -> Void
+    typealias ChangeTokenHandler = @MainActor @Sendable (_ value: Int64) -> Void
 
     private let canvasStore: any SavedCanvasStoring
     private let cloudDataSource: any GeoJSONPrivateCloudDataSource
@@ -118,6 +156,8 @@ final class GeoJSONSyncCoordinator {
     private let sourceIDReplacer: SourceIDReplacer
     private let nowProvider: NowProvider
     private let uuidProvider: UUIDProvider
+    private let onChangeToken: ChangeTokenHandler?
+    private let documentMutexStore = GeoJSONSyncMutexStore()
     private var changeToken: Int64 = 0
 
     init(
@@ -130,7 +170,8 @@ final class GeoJSONSyncCoordinator {
         },
         sourceIDReplacer: @escaping SourceIDReplacer = { _, _ in },
         nowProvider: @escaping NowProvider = { Int64(Date().timeIntervalSince1970 * 1_000) },
-        uuidProvider: @escaping UUIDProvider = { UUID().uuidString }
+        uuidProvider: @escaping UUIDProvider = { UUID().uuidString },
+        onChangeToken: ChangeTokenHandler? = nil
     ) {
         self.canvasStore = canvasStore
         self.cloudDataSource = cloudDataSource
@@ -138,6 +179,7 @@ final class GeoJSONSyncCoordinator {
         self.sourceIDReplacer = sourceIDReplacer
         self.nowProvider = nowProvider
         self.uuidProvider = uuidProvider
+        self.onChangeToken = onChangeToken
     }
 
     func changeTokenValue() -> Int64 {
@@ -298,29 +340,53 @@ final class GeoJSONSyncCoordinator {
         guard let canvas = try canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
             return nil
         }
-        let documentID = canvas.cloud.cloudDocumentID?.trimmedNonEmpty ?? canvas.cloud.restorableCloudDocumentID?.trimmedNonEmpty
-        guard let documentID else {
-            return try persistAndReturn(normalizeLocalOnlyCanvas(canvas))
-        }
+        let lockKey = documentLockKey(for: canvas)
 
-        guard let latest = try canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
-            return nil
-        }
-        let latestDocumentID = latest.cloud.cloudDocumentID?.trimmedNonEmpty ?? latest.cloud.restorableCloudDocumentID?.trimmedNonEmpty
-        guard let latestDocumentID else {
-            return try persistAndReturn(normalizeLocalOnlyCanvas(latest))
-        }
+        return try await withDocumentLock(key: lockKey) { [self] in
+            guard let latest = try self.canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
+                return nil
+            }
+            let latestDocumentID = latest.cloud.cloudDocumentID?.trimmedNonEmpty ?? latest.cloud.restorableCloudDocumentID?.trimmedNonEmpty
+            guard let latestDocumentID else {
+                return try self.persistAndReturn(self.normalizeLocalOnlyCanvas(latest))
+            }
 
-        do {
-            try await cloudDataSource.deletePrivateDocument(documentID: latestDocumentID)
-            let deleteResolution = resolveGeoJSONPrivateDeleteResolution(
-                documentID: documentID,
-                hasPublishedSnapshot: latest.publish.isPublished
-            )
-            let updated: SavedCanvas
-            switch deleteResolution.mode {
-            case .fullDelete:
-                updated = normalizeLocalOnlyCanvas(
+            do {
+                try await self.cloudDataSource.deletePrivateDocument(documentID: latestDocumentID)
+                let deleteResolution = resolveGeoJSONPrivateDeleteResolution(
+                    documentID: latestDocumentID,
+                    hasPublishedSnapshot: latest.publish.isPublished
+                )
+                let updated: SavedCanvas
+                switch deleteResolution.mode {
+                case .fullDelete:
+                    updated = self.normalizeLocalOnlyCanvas(
+                        latest.withCloudState {
+                            SavedCanvasCloudState(
+                                syncEnabled: $0.syncEnabled,
+                                cloudDocumentID: $0.cloudDocumentID,
+                                cloudVersion: $0.cloudVersion,
+                                cloudSizeBytes: $0.cloudSizeBytes,
+                                cloudSyncDirty: $0.cloudSyncDirty,
+                                syncStatus: $0.syncStatus,
+                                syncErrorCode: $0.syncErrorCode,
+                                syncErrorMessage: $0.syncErrorMessage,
+                                lastSyncAttemptAtEpochMilliseconds: $0.lastSyncAttemptAtEpochMilliseconds,
+                                lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
+                                deleteState: $0.deleteState,
+                                restorableCloudDocumentID: $0.restorableCloudDocumentID,
+                                deletedAtEpochMilliseconds: self.nowProvider()
+                            )
+                        }
+                    )
+                case .softDeletePublished:
+                    updated = latest.copying(
+                        cloud: self.buildSoftDeletedPublishedCloudState(latest: latest, restorableDocumentID: latestDocumentID)
+                    )
+                }
+                return try self.persistAndReturn(updated)
+            } catch {
+                try self.persistCanvas(
                     latest.withCloudState {
                         SavedCanvasCloudState(
                             syncEnabled: $0.syncEnabled,
@@ -328,44 +394,19 @@ final class GeoJSONSyncCoordinator {
                             cloudVersion: $0.cloudVersion,
                             cloudSizeBytes: $0.cloudSizeBytes,
                             cloudSyncDirty: $0.cloudSyncDirty,
-                            syncStatus: $0.syncStatus,
-                            syncErrorCode: $0.syncErrorCode,
-                            syncErrorMessage: $0.syncErrorMessage,
-                            lastSyncAttemptAtEpochMilliseconds: $0.lastSyncAttemptAtEpochMilliseconds,
+                            syncStatus: .error,
+                            syncErrorCode: error.toSavedCanvasCloudErrorCode(),
+                            syncErrorMessage: error.localizedDescription,
+                            lastSyncAttemptAtEpochMilliseconds: self.nowProvider(),
                             lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
                             deleteState: $0.deleteState,
                             restorableCloudDocumentID: $0.restorableCloudDocumentID,
-                            deletedAtEpochMilliseconds: nowProvider()
+                            deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
                         )
                     }
                 )
-            case .softDeletePublished:
-                updated = latest.copying(
-                    cloud: buildSoftDeletedPublishedCloudState(latest: latest, restorableDocumentID: latestDocumentID)
-                )
+                throw error
             }
-            return try persistAndReturn(updated)
-        } catch {
-            try persistCanvas(
-                latest.withCloudState {
-                    SavedCanvasCloudState(
-                        syncEnabled: $0.syncEnabled,
-                        cloudDocumentID: $0.cloudDocumentID,
-                        cloudVersion: $0.cloudVersion,
-                        cloudSizeBytes: $0.cloudSizeBytes,
-                        cloudSyncDirty: $0.cloudSyncDirty,
-                        syncStatus: .error,
-                        syncErrorCode: error.toSavedCanvasCloudErrorCode(),
-                        syncErrorMessage: error.localizedDescription,
-                        lastSyncAttemptAtEpochMilliseconds: nowProvider(),
-                        lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
-                        deleteState: $0.deleteState,
-                        restorableCloudDocumentID: $0.restorableCloudDocumentID,
-                        deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
-                    )
-                }
-            )
-            throw error
         }
     }
 
@@ -391,41 +432,48 @@ final class GeoJSONSyncCoordinator {
         guard let documentID = canvas.cloud.cloudDocumentID?.trimmedNonEmpty else {
             return canvas
         }
-        guard let remote = try await findRemoteDocument(documentID: documentID) else {
-            return try persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
-        }
 
-        switch action {
-        case .syncLocal, .overwriteLocal:
-            return try await overwriteLocalWithRemote(canvas: canvas, remote: remote)
-        case .copyAndSync:
-            try saveLocalConflictCopy(canvas)
-            return try await overwriteLocalWithRemote(canvas: canvas, remote: remote)
-        case .overwriteCloud:
-            let updated = canvas.withCloudState {
-                SavedCanvasCloudState(
-                    syncEnabled: $0.syncEnabled,
-                    cloudDocumentID: $0.cloudDocumentID,
-                    cloudVersion: $0.cloudVersion,
-                    cloudSizeBytes: $0.cloudSizeBytes,
-                    cloudSyncDirty: true,
-                    syncStatus: .dirty,
-                    syncErrorCode: nil,
-                    syncErrorMessage: nil,
-                    lastSyncAttemptAtEpochMilliseconds: $0.lastSyncAttemptAtEpochMilliseconds,
-                    lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
-                    deleteState: $0.deleteState,
-                    restorableCloudDocumentID: $0.restorableCloudDocumentID,
-                    deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
+        return try await withDocumentLock(key: documentID) { [self] in
+            guard let latestCanvas = try self.canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
+                return nil
+            }
+            guard let latestDocumentID = latestCanvas.cloud.cloudDocumentID?.trimmedNonEmpty else {
+                return latestCanvas
+            }
+            guard let remote = try await self.findRemoteDocument(documentID: latestDocumentID) else {
+                return try self.persistAndReturn(self.convertToRemoteMissingLocalCanvas(latestCanvas))
+            }
+
+            switch action {
+            case .syncLocal, .overwriteLocal:
+                return try await self.overwriteLocalWithRemote(canvas: latestCanvas, remote: remote)
+            case .copyAndSync:
+                try self.saveLocalConflictCopy(latestCanvas)
+                return try await self.overwriteLocalWithRemote(canvas: latestCanvas, remote: remote)
+            case .overwriteCloud:
+                let updated = latestCanvas.withCloudState {
+                    SavedCanvasCloudState(
+                        syncEnabled: $0.syncEnabled,
+                        cloudDocumentID: $0.cloudDocumentID,
+                        cloudVersion: $0.cloudVersion,
+                        cloudSizeBytes: $0.cloudSizeBytes,
+                        cloudSyncDirty: true,
+                        syncStatus: .dirty,
+                        syncErrorCode: nil,
+                        syncErrorMessage: nil,
+                        lastSyncAttemptAtEpochMilliseconds: $0.lastSyncAttemptAtEpochMilliseconds,
+                        lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
+                        deleteState: $0.deleteState,
+                        restorableCloudDocumentID: $0.restorableCloudDocumentID,
+                        deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
+                    )
+                }
+                try self.persistCanvas(updated)
+                return try await self.syncExistingCanvas(
+                    canvas: updated,
+                    ignoreRemoteVersionConflict: true
                 )
             }
-            try persistCanvas(updated)
-            return try await syncCanvas(
-                userID: updated.userID,
-                regionID: updated.regionID,
-                canvasID: updated.id,
-                ignoreRemoteVersionConflict: true
-            )
         }
     }
 
@@ -444,27 +492,30 @@ final class GeoJSONSyncCoordinator {
         canvasID: String,
         ignoreRemoteVersionConflict: Bool = false
     ) async throws -> SavedCanvas? {
-        guard let _ = try canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
+        guard let canvas = try canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
             return nil
         }
-        guard let latestCanvas = try canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
-            return nil
-        }
-        guard latestCanvas.cloud.syncEnabled else {
-            return latestCanvas
-        }
+        let lockKey = documentLockKey(for: canvas)
+        return try await withDocumentLock(key: lockKey) { [self] in
+            guard let latestCanvas = try self.canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
+                return nil
+            }
+            guard latestCanvas.cloud.syncEnabled else {
+                return latestCanvas
+            }
 
-        if latestCanvas.cloud.cloudDocumentID?.trimmedNonEmpty == nil,
-           latestCanvas.cloud.canRestoreDeletedCloudDocument {
-            return try await syncRestoredCanvas(latestCanvas)
+            if latestCanvas.cloud.cloudDocumentID?.trimmedNonEmpty == nil,
+               latestCanvas.cloud.canRestoreDeletedCloudDocument {
+                return try await self.syncRestoredCanvas(latestCanvas)
+            }
+            if latestCanvas.cloud.cloudDocumentID?.trimmedNonEmpty == nil {
+                return try await self.syncNewCanvas(latestCanvas)
+            }
+            return try await self.syncExistingCanvas(
+                canvas: latestCanvas,
+                ignoreRemoteVersionConflict: ignoreRemoteVersionConflict
+            )
         }
-        if latestCanvas.cloud.cloudDocumentID?.trimmedNonEmpty == nil {
-            return try await syncNewCanvas(latestCanvas)
-        }
-        return try await syncExistingCanvas(
-            canvas: latestCanvas,
-            ignoreRemoteVersionConflict: ignoreRemoteVersionConflict
-        )
     }
 
     private func syncNewCanvas(_ canvas: SavedCanvas) async throws -> SavedCanvas {
@@ -916,6 +967,29 @@ final class GeoJSONSyncCoordinator {
 
     private func bumpChangeToken() {
         changeToken += 1
+        onChangeToken?(changeToken)
+    }
+
+    private func documentLockKey(for canvas: SavedCanvas) -> String {
+        canvas.cloud.cloudDocumentID?.trimmedNonEmpty ??
+            canvas.cloud.restorableCloudDocumentID?.trimmedNonEmpty ??
+            canvas.id
+    }
+
+    private func withDocumentLock<T>(
+        key: String,
+        operation: @escaping @MainActor () async throws -> T
+    ) async throws -> T {
+        let mutex = await documentMutexStore.mutex(for: key)
+        await mutex.lock()
+        do {
+            let result = try await operation()
+            await mutex.unlock()
+            return result
+        } catch {
+            await mutex.unlock()
+            throw error
+        }
     }
 
     private func iso8601Timestamp() -> String {
@@ -945,7 +1019,7 @@ private extension SavedCanvas {
                 publishedModerationStatus: publish.publishedModerationStatus,
                 publishedSourceVersion: publish.publishedSourceVersion,
                 publishedSizeBytes: publish.publishedSizeBytes,
-                publishedBbox: publish.publishedBbox,
+                publishedBoundingBox: publish.publishedBoundingBox,
                 publishedCentroid: publish.publishedCentroid,
                 publishedReportCount: publish.publishedReportCount,
                 publishedCreatedAt: publish.publishedCreatedAt,

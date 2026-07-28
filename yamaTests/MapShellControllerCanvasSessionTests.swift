@@ -20,7 +20,7 @@ struct MapShellControllerCanvasSessionTests {
         #expect(controller.sceneInput.currentCanvasName == "Ridge survey")
     }
 
-    @Test func beginDrawingAndSaveActiveCanvasRefreshesSavedList() throws {
+    @Test func beginDrawingAndSaveActiveCanvasRefreshesSavedList() async throws {
         let tempDirectory = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let controller = MapShellController(
@@ -42,7 +42,7 @@ struct MapShellControllerCanvasSessionTests {
         controller.drawingCanvasSession.canvasState.finishStroke()
 
         controller.beginDrawingForSelectedRegion()
-        let savedCanvas = try #require(try controller.saveActiveCanvas(name: "Ridge survey"))
+        let savedCanvas = try #require(try await controller.saveActiveCanvas(name: "Ridge survey"))
 
         #expect(controller.activeCanvasRegionID == "region-1")
         #expect(controller.drawingCanvasSession.loadedCanvasRegionID == "region-1")
@@ -86,7 +86,7 @@ struct MapShellControllerCanvasSessionTests {
         #expect(controller.sceneUIState.activeDialog == nil)
     }
 
-    @Test func deletingSavedCanvasUnlinksActiveDraftAndRefreshesSavedList() throws {
+    @Test func deletingSavedCanvasUnlinksActiveDraftAndRefreshesSavedList() async throws {
         let tempDirectory = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let controller = MapShellController(
@@ -100,10 +100,10 @@ struct MapShellControllerCanvasSessionTests {
         )
         controller.selectTarget(SelectedMapTarget.online(SelectedOnlineMapTarget(regionID: "region-1")!))
         controller.drawingCanvasSession.currentCanvasName = "Ridge"
-        let savedCanvas = try #require(try controller.saveActiveCanvas(name: "Ridge"))
+        let savedCanvas = try #require(try await controller.saveActiveCanvas(name: "Ridge"))
         controller.loadSavedCanvasIntoActiveSession(savedCanvas)
 
-        try controller.deleteSavedCanvas(savedCanvas)
+        try await controller.deleteSavedCanvas(savedCanvas)
 
         #expect(controller.savedCanvases.isEmpty)
         #expect(controller.drawingCanvasSession.currentCanvasSourceID == nil)
@@ -112,7 +112,7 @@ struct MapShellControllerCanvasSessionTests {
         #expect(controller.drawingCanvasSession.draft(forRegionID: "region-1")?.baseline == .empty)
     }
 
-    @Test func updatingSavedCanvasInfoPersistsAndSyncsLinkedDraft() throws {
+    @Test func updatingSavedCanvasInfoPersistsAndSyncsLinkedDraft() async throws {
         let tempDirectory = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let controller = MapShellController(
@@ -126,10 +126,10 @@ struct MapShellControllerCanvasSessionTests {
         )
         controller.selectTarget(SelectedMapTarget.online(SelectedOnlineMapTarget(regionID: "region-1")!))
         controller.drawingCanvasSession.currentCanvasName = "Ridge"
-        let savedCanvas = try #require(try controller.saveActiveCanvas(name: "Ridge"))
+        let savedCanvas = try #require(try await controller.saveActiveCanvas(name: "Ridge"))
         controller.loadSavedCanvasIntoActiveSession(savedCanvas)
 
-        let updatedCanvas = try controller.updateSavedCanvasInfo(savedCanvas, title: "Ridge revised", notes: "updated notes")
+        let updatedCanvas = try await controller.updateSavedCanvasInfo(savedCanvas, title: "Ridge revised", notes: "updated notes")
 
         #expect(updatedCanvas.id == savedCanvas.id)
         #expect(controller.savedCanvases == [updatedCanvas])

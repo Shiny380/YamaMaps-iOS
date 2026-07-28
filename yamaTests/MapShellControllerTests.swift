@@ -252,14 +252,17 @@ struct MapShellControllerTests {
                             bounds: RegionBounds(north: 2, east: 3, south: 1, west: 0),
                             isHidden: true
                         )
-                    ])
+                    ]),
+                    activatedNativePackIDs: [],
+                    skippedNativePackIDs: [],
+                    nativePackIDsByRegionID: [:]
                 )
             }
         )
 
         await controller.loadServerDataIfNeeded()
 
-        #expect(controller.offlineRegions.map(\.id) == ["pack-1"])
+        #expect(controller.offlineRegions.map { $0.id } == ["pack-1"])
     }
 
     @Test func regionBrowserNavigatesProviderAndSubregionHierarchy() async throws {

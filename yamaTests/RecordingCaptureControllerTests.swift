@@ -168,9 +168,9 @@ private final class FakeRecordingLocationProvider: RecordingLocationProviding {
     var startRequestCount = 0
     var stopCount = 0
 
-    private var onUpdate: (([MapCurrentLocation]) -> Void)?
-    private var onAvailabilityChange: ((Bool) -> Void)?
-    private var onFailure: ((Error) -> Void)?
+    private var onUpdate: (@MainActor @Sendable ([MapCurrentLocation]) -> Void)?
+    private var onAvailabilityChange: (@MainActor @Sendable (Bool) -> Void)?
+    private var onFailure: (@MainActor @Sendable (Error) -> Void)?
 
     init(lastKnownLocation: MapCurrentLocation?) {
         self.lastKnownLocationValue = lastKnownLocation
@@ -186,9 +186,9 @@ private final class FakeRecordingLocationProvider: RecordingLocationProviding {
 
     func startRecordingUpdates(
         configuration: RecordingLiveUpdateConfiguration,
-        onUpdate: @escaping @Sendable ([MapCurrentLocation]) -> Void,
-        onAvailabilityChange: @escaping @Sendable (Bool) -> Void,
-        onFailure: @escaping @Sendable (Error) -> Void
+        onUpdate: @escaping @MainActor @Sendable ([MapCurrentLocation]) -> Void,
+        onAvailabilityChange: @escaping @MainActor @Sendable (Bool) -> Void,
+        onFailure: @escaping @MainActor @Sendable (Error) -> Void
     ) throws -> any RecordingLocationSubscription {
         if let startError {
             throw startError

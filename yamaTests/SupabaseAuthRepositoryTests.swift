@@ -42,6 +42,28 @@ struct SupabaseAuthRepositoryTests {
         #expect(restored == .deferred)
     }
 
+    @Test func restoreSessionReturnsDeferredWhenOnlyExpiredStoredSessionExists() async throws {
+        let keychain = SharedInMemoryKeychainStore()
+        try keychain.set(Data("session".utf8), for: SupabaseAuthRepository.sessionStorageKey)
+        let expiredUser = makeSupabaseUser(email: "expired@example.com")
+        let repository = SupabaseAuthRepository(
+            cachedUserStore: CachedUserStore(storage: SharedInMemoryKeyValueStore()),
+            unauthorizedNotifier: UnauthorizedNotifier(),
+            clientProvider: StubSupabaseAuthClientProvider(
+                client: StubSupabaseAuthClient(
+                    currentSession: makeSession(user: expiredUser, expiresInSeconds: -60),
+                    sessionResult: .failure(StubFailure(message: "refresh failed"))
+                )
+            ),
+            sessionStore: SupabaseSessionStore(keychain: keychain),
+            googleCredentialCleaner: StubGoogleCredentialCleaner()
+        )
+
+        let restored = await repository.restoreSession()
+
+        #expect(restored == .deferred)
+    }
+
     @Test func restoreSessionRefreshesAndPersistsCurrentUser() async throws {
         let storage = SharedInMemoryKeyValueStore()
         let sessionUser = makeSupabaseUser(email: "old@example.com")
@@ -279,6 +301,34 @@ struct SupabaseAuthRepositoryTests {
             email: "stream@example.com"
         )))
     }
+
+    @Test func authStateChangesTreatsExpiredInitialSessionAsInitializingUntilRefreshCompletes() async {
+        let user = makeSupabaseUser(email: "expired@example.com")
+        let stream = AsyncStream<(event: AuthChangeEvent, session: Supabase.Session?)> { continuation in
+            continuation.yield((.initialSession, makeSession(user: user, expiresInSeconds: -60)))
+            continuation.yield((.tokenRefreshed, makeSession(user: user, expiresInSeconds: 3600)))
+            continuation.finish()
+        }
+        let repository = SupabaseAuthRepository(
+            cachedUserStore: CachedUserStore(storage: SharedInMemoryKeyValueStore()),
+            unauthorizedNotifier: UnauthorizedNotifier(),
+            clientProvider: StubSupabaseAuthClientProvider(
+                client: StubSupabaseAuthClient(currentSession: nil, authStateStream: stream)
+            ),
+            sessionStore: SupabaseSessionStore(keychain: SharedInMemoryKeychainStore()),
+            googleCredentialCleaner: StubGoogleCredentialCleaner()
+        )
+
+        let observed = await collect(await repository.authStateChanges(), limit: 2)
+
+        #expect(observed.count == 2)
+        #expect(observed[0] == .initializing)
+        #expect(observed[1] == .authenticated(User(
+            id: user.id.uuidString.lowercased(),
+            displayName: nil,
+            email: "expired@example.com"
+        )))
+    }
 }
 
 private func collect<T: Sendable>(
@@ -429,12 +479,16 @@ private func makeSupabaseUser(
     )
 }
 
-private func makeSession(user: Supabase.User, accessToken: String = "access-token") -> Supabase.Session {
+private func makeSession(
+    user: Supabase.User,
+    accessToken: String = "access-token",
+    expiresInSeconds: TimeInterval = 3600
+) -> Supabase.Session {
     Supabase.Session(
         accessToken: accessToken,
         tokenType: "bearer",
-        expiresIn: 3600,
-        expiresAt: Date().addingTimeInterval(3600).timeIntervalSince1970,
+        expiresIn: max(0, expiresInSeconds),
+        expiresAt: Date().addingTimeInterval(expiresInSeconds).timeIntervalSince1970,
         refreshToken: "refresh-token",
         user: user
     )
