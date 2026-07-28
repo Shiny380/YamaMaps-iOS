@@ -317,9 +317,9 @@ final class OfflineRegionsRepository {
         }
         let nativePackID = try nativePackID(for: regionID)
 
+        progressObservationTasks.removeValue(forKey: regionID)?.cancel()
         try await manager.deletePack(nativePackID: nativePackID)
         nativePackIDsByRegionID.removeValue(forKey: regionID)
-        progressObservationTasks.removeValue(forKey: regionID)?.cancel()
         removeRegion(regionID)
 
         guard allowCascade,

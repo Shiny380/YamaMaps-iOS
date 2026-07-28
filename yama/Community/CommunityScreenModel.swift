@@ -87,6 +87,7 @@ enum CommunityLoadState: Equatable, Sendable {
 final class CommunityScreenModel {
     var titleQuery = ""
     var useRegionFilter = false
+    var isFilterSheetPresented = false
     var items: [CommunityListItem] = []
     private(set) var loadState: CommunityLoadState = .idle
     var loadErrorMessage: String?
@@ -177,6 +178,14 @@ final class CommunityScreenModel {
         useRegionFilter ? currentRegionFilter : nil
     }
 
+    var trimmedTitleQuery: String {
+        titleQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var hasActiveFilters: Bool {
+        !trimmedTitleQuery.isEmpty || effectiveRegionFilter != nil
+    }
+
     private var currentUserID: String? {
         sessionState.userID
     }
@@ -232,12 +241,43 @@ final class CommunityScreenModel {
         guard useRegionFilter != enabled else {
             return
         }
+        searchTask?.cancel()
+        searchTask = nil
         useRegionFilter = enabled
         needsReload = true
         Task { await ensureLoaded() }
     }
 
+    func presentFilterSheet() {
+        isFilterSheetPresented = true
+    }
+
+    func dismissFilterSheet() {
+        isFilterSheetPresented = false
+    }
+
+    func clearFilters() {
+        searchTask?.cancel()
+        searchTask = nil
+
+        let normalizedTitleQuery = titleQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hadSearchQuery = !normalizedTitleQuery.isEmpty
+        let hadRegionFilter = useRegionFilter
+
+        titleQuery = ""
+        useRegionFilter = false
+
+        guard hadSearchQuery || hadRegionFilter else {
+            return
+        }
+
+        needsReload = true
+        Task { await ensureLoaded() }
+    }
+
     func refreshList() async {
+        searchTask?.cancel()
+        searchTask = nil
         needsReload = true
         await ensureLoaded(isManualRefresh: true)
     }
@@ -486,6 +526,7 @@ final class CommunityScreenModel {
             guard !Task.isCancelled else {
                 return
             }
+            self?.searchTask = nil
             self?.needsReload = true
             await self?.ensureLoaded()
         }
@@ -531,6 +572,7 @@ final class CommunityScreenModel {
         activeActionSlug = nil
         ownedPublishedSlugs = []
         noticeMessage = nil
+        isFilterSheetPresented = false
         cachedDetails = [:]
         needsReload = false
     }
@@ -553,10 +595,10 @@ final class CommunityScreenModel {
     }
 
     private func reloadList(isManualRefresh: Bool = false) async {
-        searchTask?.cancel()
         cachedDetails = isManualRefresh ? [:] : cachedDetails
         listRequestGeneration += 1
         let requestGeneration = listRequestGeneration
+        let previousLoadState = loadState
 
         if sessionState.isSignedOut {
             resetForSignedOutContext()
@@ -598,11 +640,26 @@ final class CommunityScreenModel {
             guard requestGeneration == listRequestGeneration else {
                 return
             }
+            if isCommunityListCancellationError(error) {
+                loadState = previousLoadState
+                return
+            }
             items = []
             nextOffset = nil
             loadState = .failed
             loadErrorMessage = error.localizedDescription
         }
+    }
+
+    private func isCommunityListCancellationError(_ error: Error) -> Bool {
+        if error is CancellationError {
+            return true
+        }
+        if case let GeoJSONHTTPError.networkFailure(underlying) = error,
+           underlying is CancellationError {
+            return true
+        }
+        return false
     }
 
     private func loadDetail(slug: String) async throws -> GeoJSONPublishedDocumentDetail {

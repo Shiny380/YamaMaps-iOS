@@ -80,8 +80,15 @@ func canSavePublishedDocumentToLocal(
     !ownedPublishedSlugs.contains(slug.trimmingCharacters(in: .whitespacesAndNewlines))
 }
 
-func buildCommunityEmptyMessage(hasRegionFilter: Bool) -> String {
-    hasRegionFilter ? "No community plans matched current filters." : "No community plans matched current search."
+func buildCommunityEmptyMessage(hasSearchQuery: Bool, hasRegionFilter: Bool) -> String {
+    switch (hasSearchQuery, hasRegionFilter) {
+    case (true, true):
+        "No community plans matched current search and filters."
+    case (false, true):
+        "No community plans matched current filters."
+    default:
+        "No community plans matched current search."
+    }
 }
 
 extension GeoJSONPublishedReportReason: CaseIterable {

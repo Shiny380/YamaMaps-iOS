@@ -31,7 +31,7 @@ extension MainMenuTab {
             MainMenuTabPresentation(
                 title: "Profile",
                 systemImage: "person.crop.circle",
-                placeholderMessage: "Profile features arrive in a later parity slice."
+                placeholderMessage: "Profile features coming soon."
             )
         case .settings:
             MainMenuTabPresentation(

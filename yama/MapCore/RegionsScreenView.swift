@@ -39,7 +39,7 @@ struct RegionsScreenView: View {
             }
         }
         .navigationTitle("Regions")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: isShowingRegionInfo) {
             if let selectedRegionInfo {
                 RegionInfoSheet(region: selectedRegionInfo)
