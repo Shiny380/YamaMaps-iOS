@@ -59,7 +59,6 @@ private struct LibraryCanvasInfoEditorState {
     var savedCanvas: SavedCanvas?
     var title = ""
     var notes = ""
-    var isPresentingDismissChanges = false
 
     var target: CanvasInfoEditorTarget? {
         savedCanvas.map(CanvasInfoEditorTarget.savedCanvas)
@@ -85,7 +84,6 @@ private struct LibraryCanvasInfoEditorState {
         savedCanvas = nil
         title = ""
         notes = ""
-        isPresentingDismissChanges = false
     }
 }
 
@@ -292,23 +290,19 @@ struct LibraryScreenView: View {
             lastHandledGeoJSONSyncChangeToken = token
             await reloadLibrary()
         }
-        .sheet(isPresented: $canvasInfoEditor.isPresenting) {
+        .sheet(isPresented: Binding(
+            get: { canvasInfoEditor.isPresenting },
+            set: { if !$0 { requestCanvasInfoDismiss() } }
+        )) {
             if let savedCanvas = canvasInfoEditor.savedCanvas {
                 LibraryCanvasInfoSheetView(
                     savedCanvas: savedCanvas,
                     title: $canvasInfoEditor.title,
                     notes: $canvasInfoEditor.notes,
-                    confirmLabel: canvasInfoConfirmLabel(
-                        target: canvasInfoEditor.target,
-                        currentCanvasName: nil,
-                        currentCanvasNotes: "",
-                        title: canvasInfoEditor.title,
-                        notes: canvasInfoEditor.notes
-                    ),
                     requiresNonBlankTitle: canvasInfoEditor.target?.requiresNonBlankTitle == true,
                     stats: buildCanvasInfoStats(drawings: savedCanvas.drawings),
+                    onCancel: cancelCanvasInfoDismiss,
                     onDismiss: requestCanvasInfoDismiss,
-                    onConfirm: confirmCanvasInfo,
                     onEnableSyncRequested: { Task { await enableCanvasSync(savedCanvas) } },
                     onDisableSyncRequested: { requestDisableCanvasSync(savedCanvas) },
                     onRetrySyncRequested: { Task { await retryCanvasSync(savedCanvas) } },
@@ -400,18 +394,6 @@ struct LibraryScreenView: View {
             }
         } message: { state in
             Text(state.prompt.message)
-        }
-        .alert("Save changes?", isPresented: $canvasInfoEditor.isPresentingDismissChanges) {
-            Button("Cancel", role: .cancel) {}
-            Button("Discard", role: .destructive) {
-                dismissCanvasInfoEditor()
-            }
-            Button("Save") {
-                confirmCanvasInfo()
-            }
-            .disabled(!canConfirmCanvasInfo(target: canvasInfoEditor.target, title: canvasInfoEditor.title))
-        } message: {
-            Text("Canvas info has unsaved changes. Save before closing?")
         }
         .alert("Save changes?", isPresented: $isPresentingRecordingInfoDismissChanges) {
             Button("Cancel", role: .cancel) {}
@@ -572,17 +554,21 @@ struct LibraryScreenView: View {
     }
 
     private func requestCanvasInfoDismiss() {
-        if hasCanvasInfoChanges(
+        guard hasCanvasInfoChanges(
             target: canvasInfoEditor.target,
             currentCanvasName: nil,
             currentCanvasNotes: "",
             title: canvasInfoEditor.title,
             notes: canvasInfoEditor.notes
-        ) {
-            canvasInfoEditor.isPresentingDismissChanges = true
-        } else {
+        ) else {
             dismissCanvasInfoEditor()
+            return
         }
+        confirmCanvasInfo()
+    }
+
+    private func cancelCanvasInfoDismiss() {
+        dismissCanvasInfoEditor()
     }
 
     private func dismissCanvasInfoEditor() {
@@ -991,11 +977,10 @@ private struct LibraryCanvasInfoSheetView: View {
     let savedCanvas: SavedCanvas
     @Binding var title: String
     @Binding var notes: String
-    let confirmLabel: String
     let requiresNonBlankTitle: Bool
     let stats: [CanvasInfoStatItem]
+    let onCancel: () -> Void
     let onDismiss: () -> Void
-    let onConfirm: () -> Void
     let onEnableSyncRequested: () -> Void
     let onDisableSyncRequested: () -> Void
     let onRetrySyncRequested: () -> Void
@@ -1097,10 +1082,10 @@ private struct LibraryCanvasInfoSheetView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", action: onDismiss)
+                    Button("Cancel", action: onCancel)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(confirmLabel, action: onConfirm)
+                    Button("Done", action: onDismiss)
                         .disabled(isTitleMissing)
                 }
             }
@@ -1298,17 +1283,33 @@ private struct LibraryCanvasSyncSectionView: View {
 }
 
 private struct LibraryPublishedMetadataEditorView: View {
+    private enum Field {
+        case title
+        case description
+    }
+
     @Binding var title: String
     @Binding var description: String
     @Binding var visibility: GeoJSONPublishedVisibility
+    @FocusState private var focusedField: Field?
 
     var body: some View {
         Text("Published copy")
             .font(.subheadline.weight(.semibold))
         TextField("Published title", text: $title)
+            .focused($focusedField, equals: .title)
         TextField("Published description", text: $description, axis: .vertical)
+            .focused($focusedField, equals: .description)
             .lineLimit(3, reservesSpace: true)
         LibraryPublishVisibilitySelector(selection: $visibility)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        focusedField = nil
+                    }
+                }
+            }
     }
 }
 
@@ -1480,12 +1481,20 @@ private struct LibraryPublishVisibilitySelector: View {
 @ViewBuilder
 private func libraryPublishSummaryRow(label: String, value: String?, emptyValue: String) -> some View {
     LabeledContent(label) {
-        Text(value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? value! : emptyValue)
-            .multilineTextAlignment(.trailing)
+        SelectableTextView(
+            text: value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? value! : emptyValue,
+            textAlignment: .right
+        )
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 
 private struct LibraryInitialPublishDialog: View {
+    private enum Field {
+        case title
+        case description
+    }
+
     let initialTitle: String
     let initialDescription: String
     let enabled: Bool
@@ -1495,6 +1504,7 @@ private struct LibraryInitialPublishDialog: View {
     @State private var title: String
     @State private var description: String
     @State private var visibility: GeoJSONPublishedVisibility = .public
+    @FocusState private var focusedField: Field?
 
     init(
         initialTitle: String,
@@ -1516,13 +1526,22 @@ private struct LibraryInitialPublishDialog: View {
         NavigationStack {
             Form {
                 TextField("Title", text: $title)
+                    .focused($focusedField, equals: .title)
                 TextField("Description", text: $description, axis: .vertical)
+                    .focused($focusedField, equals: .description)
                     .lineLimit(3, reservesSpace: true)
                 LibraryPublishVisibilitySelector(selection: $visibility)
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Publish plan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        focusedField = nil
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", action: onDismiss)
                 }

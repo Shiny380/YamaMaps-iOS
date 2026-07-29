@@ -53,7 +53,9 @@ struct MapScreenView: View {
 
     @State private var recordingRuntime = RecordingRuntime.shared
     @State private var authorizationController = MapLocationAuthorizationController()
+    @State private var compassController = MapCompassController()
     @State private var locationInteractionState = MapLocationInteractionState()
+    @State private var compassHeadingDegrees = 0.0
     @State private var observedCamera: SavedMapCamera?
     @State private var requestedCamera: SavedMapCamera?
     @State private var pendingProgrammaticCamera: SavedMapCamera?
@@ -312,7 +314,7 @@ struct MapScreenView: View {
             locationState: locationInteractionState.locationState,
             bearingBoxState: MapBearingBoxState(
                 isExpanded: isBearingBoxExpanded,
-                compassHeadingDegrees: input.bearingBoxState.compassHeadingDegrees,
+                compassHeadingDegrees: compassHeadingDegrees,
                 camera: bearingBoxCamera ?? observedCamera ?? requestedCamera ?? input.initialCamera,
                 mapElevationMeters: mapCrosshairElevationMeters
             ),
@@ -570,6 +572,7 @@ struct MapScreenView: View {
                 onSetDisplayedRouteVisible: onSetDisplayedRouteVisible,
                 onOpenCanvasPicker: canvasCoordinator.openCanvasPicker,
                 onOpenCanvasInfo: canvasCoordinator.openCanvasInfoEditor,
+                onOpenCanvasInfoReadOnly: canvasCoordinator.openCanvasInfoReadOnly,
                 onSaveCanvas: canvasCoordinator.openCanvasSaveDialog,
                 onExportCanvas: canvasCoordinator.openCanvasExport,
                 onUndoCanvas: { drawingCanvasState.undo() },
@@ -733,7 +736,8 @@ struct MapScreenView: View {
             Text("This feature is coming soon!\n\nPlan together with real-time collaborative editing.\n\nIf you're excited to try this, send some feedback in the settings page.")
         }
         .mapScreenCanvasPresentations(
-            coordinator: canvasCoordinator
+            coordinator: canvasCoordinator,
+            actionDockSide: input.uiState.actionDockSide
         )
         .mapScreenCanvasEffects(
             coordinator: canvasCoordinator,
@@ -803,13 +807,18 @@ struct MapScreenView: View {
         }
         .onDisappear {
             authorizationController.onStatusChange = nil
+            compassController.onHeadingChange = nil
+            compassController.onAvailabilityChange = nil
+            compassController.stopUpdatingHeading()
         }
         .onChange(of: scenePhase) { _, phase in
-            guard phase == .active else {
-                return
+            if phase == .active {
+                syncCompassUpdates()
+                syncDisplayedSavedRecordingWithRouteDisplay()
+                syncRecordingInfoEditorRestoration()
+            } else {
+                compassController.stopUpdatingHeading()
             }
-            syncDisplayedSavedRecordingWithRouteDisplay()
-            syncRecordingInfoEditorRestoration()
         }
         .onChange(of: input.selectedTarget) { _, _ in
             resetCameraStateForNewMapInput()
@@ -838,6 +847,14 @@ struct MapScreenView: View {
         authorizationController.onStatusChange = { status in
             handleAuthorizationChange(status)
         }
+        compassController.onHeadingChange = { heading in
+            compassHeadingDegrees = heading
+        }
+        compassController.onAvailabilityChange = { isAvailable in
+            if !isAvailable {
+                compassHeadingDegrees = 0
+            }
+        }
         if observedCamera == nil {
             observedCamera = input.initialCamera
         }
@@ -846,6 +863,7 @@ struct MapScreenView: View {
         }
         let seededPermission = MapLocationPermissionState(authorizationStatus: authorizationController.authorizationStatus)
         syncRecordingLocationContext(hasLocationPermission: seededPermission.isAuthorized)
+        syncCompassUpdates(for: seededPermission)
         locationInteractionState = locationInteractionState.updatingLocationState(
             locationInteractionState.locationState.updatingPermission(seededPermission)
         )
@@ -1482,6 +1500,7 @@ struct MapScreenView: View {
 
     private func handleAuthorizationChange(_ status: CLAuthorizationStatus) {
         let permission = MapLocationPermissionState(authorizationStatus: status)
+        syncCompassUpdates(for: permission)
         syncRecordingLocationContext(hasLocationPermission: permission.isAuthorized)
         apply(
             MapLocationInteractionPolicy.resolveAuthorizationChange(
@@ -1513,6 +1532,20 @@ struct MapScreenView: View {
                 )
             }
         }
+    }
+
+    private func syncCompassUpdates(for permission: MapLocationPermissionState? = nil) {
+        let resolvedPermission = permission ?? locationInteractionState.locationState.permission
+        guard scenePhase == .active else {
+            compassController.stopUpdatingHeading()
+            return
+        }
+        guard resolvedPermission.isAuthorized else {
+            compassController.stopUpdatingHeading()
+            compassHeadingDegrees = 0
+            return
+        }
+        compassController.startUpdatingHeading()
     }
 
     private func handleLocationButtonTap() {
@@ -1933,6 +1966,7 @@ private struct MapScreenChromeView: View {
     let onSetDisplayedRouteVisible: (Bool) -> Void
     let onOpenCanvasPicker: () -> Void
     let onOpenCanvasInfo: () -> Void
+    let onOpenCanvasInfoReadOnly: () -> Void
     let onSaveCanvas: () -> Void
     let onExportCanvas: () -> Void
     let onUndoCanvas: () -> Void
@@ -2122,58 +2156,78 @@ private struct MapScreenChromeView: View {
             onLocationTap: onLocationTap
         )
 
-        if shouldShowDrawingPalette(
-            activityState: input.uiState.activityState,
-            isActionDockExpanded: actionDockState.isExpanded
-        ) {
-            drawingDockAccessoryRow(dock: dock)
-        } else if shouldShowBrowseSelectedDrawingPalette(
-            activityState: input.uiState.activityState,
-            isActionDockExpanded: actionDockState.isExpanded,
-            isDrawingCanvasVisible: input.uiState.isDrawingCanvasVisible,
-            selectedDrawing: selectedDrawing
-        ), let selectedDrawing {
-            dockAccessoryRow(dock: dock) {
-                BrowseSelectedDrawingPaletteView(
-                    drawing: selectedDrawing,
-                    selectedPoiDistanceDisplay: selectedPoiDistanceDisplay,
-                    canTrackSelectedLine: selectedDrawing.isTrackableLineDrawing,
-                    isTrackingSelectedLine: isTrackingSelectedDrawing(
-                        selectedDrawing: selectedDrawing,
-                        trackedLineTarget: trackedLineTarget
-                    ),
-                    onShowStats: onShowSelectedDrawingStats,
-                    onTrackSelectedLine: onTrackSelectedDrawing
-                )
+        ZStack(alignment: chromePlacement.actionDockSide.actionAreaAlignment) {
+            if actionDockState.isExpanded {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        isActionDockExpanded = false
+                    }
             }
-        } else if input.uiState.activityState == .record && !actionDockState.isExpanded {
-            dockAccessoryRow(dock: dock) {
-                RecordingPaletteView(
-                    snapshot: recordingSnapshot,
-                    recordedDurationMilliseconds: recordedDurationMilliseconds,
-                    stats: recordingStats,
-                    onStartOrResume: onStartOrResumeRecording,
-                    onPause: onPauseRecording,
-                    onCancel: onCancelRecording,
-                    onSave: onSaveRecording,
-                    onClose: onCloseRecording
-                )
+
+            if shouldShowDrawingPalette(
+                activityState: input.uiState.activityState,
+                isActionDockExpanded: actionDockState.isExpanded
+            ) {
+                drawingDockAccessoryRow(dock: dock)
+            } else if shouldShowBrowseSelectedDrawingPalette(
+                activityState: input.uiState.activityState,
+                isActionDockExpanded: actionDockState.isExpanded,
+                isDrawingCanvasVisible: input.uiState.isDrawingCanvasVisible,
+                selectedDrawing: selectedDrawing
+            ), let selectedDrawing {
+                dockAccessoryRow(dock: dock) {
+                    BrowseSelectedDrawingPaletteView(
+                        drawing: selectedDrawing,
+                        selectedPoiDistanceDisplay: selectedPoiDistanceDisplay,
+                        canTrackSelectedLine: selectedDrawing.isTrackableLineDrawing,
+                        isTrackingSelectedLine: isTrackingSelectedDrawing(
+                            selectedDrawing: selectedDrawing,
+                            trackedLineTarget: trackedLineTarget
+                        ),
+                        onShowStats: onShowSelectedDrawingStats,
+                        onTrackSelectedLine: onTrackSelectedDrawing
+                    )
+                }
+            } else if shouldShowNormalModeCanvasInfoPalette(
+                activityState: input.uiState.activityState,
+                isActionDockExpanded: actionDockState.isExpanded,
+                isDrawingCanvasVisible: input.uiState.isDrawingCanvasVisible,
+                hasCanvasContent: drawingCanvasState.hasCanvasContent,
+                selectedDrawing: selectedDrawing
+            ) {
+                dockAccessoryRow(dock: dock) {
+                    NormalModeCanvasInfoPaletteView(onOpenInfo: onOpenCanvasInfoReadOnly)
+                }
+            } else if input.uiState.activityState == .record && !actionDockState.isExpanded {
+                dockAccessoryRow(dock: dock) {
+                    RecordingPaletteView(
+                        snapshot: recordingSnapshot,
+                        recordedDurationMilliseconds: recordedDurationMilliseconds,
+                        stats: recordingStats,
+                        onStartOrResume: onStartOrResumeRecording,
+                        onPause: onPauseRecording,
+                        onCancel: onCancelRecording,
+                        onSave: onSaveRecording,
+                        onClose: onCloseRecording
+                    )
+                }
+            } else if shouldShowSavedRoutePalette(
+                activityState: input.uiState.activityState,
+                isActionDockExpanded: actionDockState.isExpanded,
+                displayedSavedRoute: displayedSavedRecording
+            ), let displayedSavedRecording {
+                dockAccessoryRow(dock: dock) {
+                    SavedRoutePaletteView(
+                        displayedSavedRoute: displayedSavedRecording,
+                        onInfo: onSavedRouteInfoTap,
+                        onTrackRoute: onTrackSavedRouteTap,
+                        onClose: onCloseSavedRouteTap
+                    )
+                }
+            } else {
+                dock
             }
-        } else if shouldShowSavedRoutePalette(
-            activityState: input.uiState.activityState,
-            isActionDockExpanded: actionDockState.isExpanded,
-            displayedSavedRoute: displayedSavedRecording
-        ), let displayedSavedRecording {
-            dockAccessoryRow(dock: dock) {
-                SavedRoutePaletteView(
-                    displayedSavedRoute: displayedSavedRecording,
-                    onInfo: onSavedRouteInfoTap,
-                    onTrackRoute: onTrackSavedRouteTap,
-                    onClose: onCloseSavedRouteTap
-                )
-            }
-        } else {
-            dock
         }
     }
 

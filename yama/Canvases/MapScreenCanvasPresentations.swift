@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MapScreenCanvasPresentationsModifier: ViewModifier {
     let coordinator: MapScreenCanvasCoordinator
+    let actionDockSide: MapActionDockSide
 
     func body(content: Content) -> some View {
         @Bindable var coordinator = coordinator
@@ -63,37 +64,28 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 .presentationDetents([.height(220)])
                 .presentationDragIndicator(.visible)
             }
-            .sheet(isPresented: $coordinator.presentationState.infoEditor.isPresenting) {
+            .sheet(isPresented: Binding(
+                get: { coordinator.presentationState.infoEditor.isPresenting },
+                set: { if !$0 { coordinator.requestCanvasInfoDismiss() } }
+            )) {
                 CanvasInfoEditorView(
-                    confirmLabel: coordinator.resolvedCanvasInfoConfirmLabel(),
+                    actionDockSide: actionDockSide,
+                    isEditable: coordinator.presentationState.infoEditor.isEditable,
                     requiresNonBlankTitle: coordinator.presentationState.infoEditor.target?.requiresNonBlankTitle == true,
                     stats: coordinator.currentCanvasInfoStats(),
                     title: $coordinator.presentationState.infoEditor.title,
                     notes: $coordinator.presentationState.infoEditor.notes,
-                    onDismiss: coordinator.requestCanvasInfoDismiss,
-                    onConfirm: coordinator.confirmCanvasInfo
+                    onCancel: coordinator.cancelCanvasInfoDismiss,
+                    onDismiss: coordinator.requestCanvasInfoDismiss
                 )
             }
             .sheet(isPresented: isShowingDrawingStatsSheet) {
                 DrawingStatsSheetView(
                     sheetState: $coordinator.trackingState.drawingStatsSheetState,
-                    onDismiss: coordinator.dismissDrawingStats,
-                    onConfirm: { title, notes in
-                        coordinator.confirmDrawingStats(title: title, notes: notes)
-                    }
+                    actionDockSide: actionDockSide,
+                    onCancel: coordinator.cancelDrawingStatsDismiss,
+                    onDismiss: coordinator.requestDrawingStatsDismiss
                 )
-            }
-            .alert("Save changes?", isPresented: $coordinator.presentationState.infoEditor.isPresentingDismissChanges) {
-                Button("Cancel", role: .cancel) {}
-                Button("Discard", role: .destructive) {
-                    coordinator.dismissCanvasInfoEditor()
-                }
-                Button("Save") {
-                    coordinator.confirmCanvasInfo()
-                }
-                .disabled(!coordinator.canConfirmCurrentCanvasInfo())
-            } message: {
-                Text("Canvas info has unsaved changes. Save before closing?")
             }
     }
 
@@ -107,18 +99,20 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
     private var isShowingDrawingStatsSheet: Binding<Bool> {
         Binding(
             get: { coordinator.trackingState.drawingStatsSheetState != nil },
-            set: { if !$0 { coordinator.dismissDrawingStats() } }
+            set: { if !$0 { coordinator.requestDrawingStatsDismiss() } }
         )
     }
 }
 
 extension View {
     func mapScreenCanvasPresentations(
-        coordinator: MapScreenCanvasCoordinator
+        coordinator: MapScreenCanvasCoordinator,
+        actionDockSide: MapActionDockSide
     ) -> some View {
         modifier(
             MapScreenCanvasPresentationsModifier(
-                coordinator: coordinator
+                coordinator: coordinator,
+                actionDockSide: actionDockSide
             )
         )
     }

@@ -2,8 +2,8 @@ import Foundation
 
 struct DrawingStatsSheetState: Equatable, Sendable {
     let drawing: MapDrawing
-    let title: String
-    let notes: String
+    var title: String
+    var notes: String
     let isEditable: Bool
     let lineElevationState: DrawingStatsLineElevationState
 

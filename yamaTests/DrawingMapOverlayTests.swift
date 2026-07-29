@@ -81,6 +81,70 @@ struct DrawingMapOverlayTests {
         #expect(result.previousPoint == point(0, 200))
     }
 
+    @Test func polygonActiveStrokeVertexTouchDoesNotBeginTapGesture() {
+        let canvas = DrawingCanvasState()
+        canvas.setTool(.polygon)
+        canvas.startStroke(point: point(0, 0))
+        canvas.appendPoint(point(100, 0))
+        canvas.appendPoint(point(100, 100))
+
+        let resolution = resolveActionDown(for: canvas, touch: ScreenPoint(x: 0, y: 0))
+
+        #expect(resolution.activeStrokeDraggableTarget == .activeStrokeVertex(0))
+        #expect(!shouldBeginDrawTapGesture(selectedTool: .polygon, resolution: resolution, hasSelection: false))
+    }
+
+    @Test func polygonBlankTouchStillBeginsTapGestureToAddPoint() {
+        let canvas = DrawingCanvasState()
+        canvas.setTool(.polygon)
+        canvas.startStroke(point: point(0, 0))
+        canvas.appendPoint(point(100, 0))
+        canvas.appendPoint(point(100, 100))
+
+        let resolution = resolveActionDown(for: canvas, touch: ScreenPoint(x: 300, y: 300))
+
+        #expect(resolution.activeStrokeDraggableTarget == nil)
+        #expect(shouldBeginDrawTapGesture(selectedTool: .polygon, resolution: resolution, hasSelection: false))
+    }
+
+    @Test func rectangleTapSelectsCompletedDrawing() {
+        let canvas = DrawingCanvasState()
+        canvas.loadCanvas(savedDrawings: [polygonDrawing(id: "poly")])
+        canvas.setTool(.rectangle)
+
+        let didSelect = trySelectCompletedDrawingAtTap(
+            canvasState: canvas,
+            touch: ScreenPoint(x: 50, y: 50),
+            viewport: viewport,
+            projector: projector
+        )
+
+        #expect(didSelect)
+        #expect(canvas.selectedDrawingID == "poly")
+        #expect(canvas.selectedTool == .hand)
+    }
+
+    @Test func activeStrokeTapDoesNotSelectCompletedDrawing() {
+        let canvas = DrawingCanvasState()
+        canvas.loadCanvas(savedDrawings: [polygonDrawing(id: "poly")])
+        canvas.setTool(.polygon)
+        canvas.startStroke(point: point(200, 200))
+        canvas.appendPoint(point(220, 220))
+        canvas.appendPoint(point(240, 240))
+
+        let didSelect = trySelectCompletedDrawingAtTap(
+            canvasState: canvas,
+            touch: ScreenPoint(x: 50, y: 50),
+            viewport: viewport,
+            projector: projector
+        )
+
+        #expect(!didSelect)
+        #expect(canvas.selectedDrawingID == nil)
+        #expect(canvas.selectedTool == .polygon)
+        #expect(canvas.activeStroke.count == 3)
+    }
+
     @Test func browseTapSelectsDrawingWithoutStartingContinuation() {
         let canvas = DrawingCanvasState()
         canvas.loadCanvas(savedDrawings: [lineDrawing(id: "line")])

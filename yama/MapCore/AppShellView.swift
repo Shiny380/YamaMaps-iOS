@@ -41,6 +41,7 @@ struct AppShellView: View {
             onSignOut: onSignOut
         )
         .tint(controller.settingsState.activeColorPreset.color)
+        .environment(\.appActiveColor, controller.settingsState.activeColorPreset.color)
         .task {
             communityMapOpenRouter.attachHandler(controller)
             await controller.loadServerDataIfNeeded()
@@ -231,7 +232,10 @@ private struct MainMenuShellView: View {
             ) {
                 MainMenuNavigationContainer {
                     if let model = controller.communityScreenModel {
-                        CommunityScreenView(model: model)
+                        CommunityScreenView(
+                            model: model,
+                            actionDockSide: controller.sceneUIState.actionDockSide
+                        )
                     } else {
                         PlaceholderFeatureScreen(
                             title: MainMenuTab.community.presentation.title,

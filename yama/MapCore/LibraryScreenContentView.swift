@@ -166,7 +166,6 @@ private struct LibraryCanvasRowView: View {
 
     var body: some View {
         LibraryItemRowView(
-            systemImage: "paintbrush",
             title: libraryItemDisplayTitle(row.canvas.name),
             updatedAtEpochMilliseconds: row.updatedAtEpochMilliseconds,
             actionsAccessibilityLabel: "Canvas actions",
@@ -196,7 +195,6 @@ private struct LibraryRecordingRowView: View {
 
     var body: some View {
         LibraryItemRowView(
-            systemImage: "figure.walk",
             title: libraryItemDisplayTitle(row.recording.name),
             updatedAtEpochMilliseconds: row.updatedAtEpochMilliseconds,
             actionsAccessibilityLabel: "Recording actions",
@@ -211,7 +209,6 @@ private struct LibraryRecordingRowView: View {
 }
 
 private struct LibraryItemRowView<Badges: View, MenuContent: View>: View {
-    let systemImage: String
     let title: String
     let updatedAtEpochMilliseconds: Int64
     let actionsAccessibilityLabel: String
@@ -220,7 +217,6 @@ private struct LibraryItemRowView<Badges: View, MenuContent: View>: View {
     @ViewBuilder let menuContent: () -> MenuContent
 
     init(
-        systemImage: String,
         title: String,
         updatedAtEpochMilliseconds: Int64,
         actionsAccessibilityLabel: String,
@@ -228,7 +224,6 @@ private struct LibraryItemRowView<Badges: View, MenuContent: View>: View {
         @ViewBuilder badges: @escaping () -> Badges = { EmptyView() },
         @ViewBuilder menuContent: @escaping () -> MenuContent
     ) {
-        self.systemImage = systemImage
         self.title = title
         self.updatedAtEpochMilliseconds = updatedAtEpochMilliseconds
         self.actionsAccessibilityLabel = actionsAccessibilityLabel
@@ -260,8 +255,6 @@ private struct LibraryItemRowView<Badges: View, MenuContent: View>: View {
 
     private var rowContent: some View {
         HStack(spacing: 12) {
-            Image(systemName: systemImage)
-                .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 6) {
                 Text(title)
                     .foregroundStyle(.primary)

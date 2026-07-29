@@ -3,6 +3,7 @@ import SwiftUI
 @MainActor
 struct CommunityScreenView: View {
     @Bindable var model: CommunityScreenModel
+    let actionDockSide: MapActionDockSide
 
     private var noticeBinding: Binding<Bool> {
         Binding(
@@ -147,6 +148,7 @@ struct CommunityScreenView: View {
         )) { state in
             CommunityInfoSheetView(
                 state: state,
+                actionDockSide: actionDockSide,
                 onRetry: { model.openInfoSheet(slug: state.slug) }
             )
         }
@@ -342,7 +344,7 @@ private struct CommunityPlanRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.displayTitle)
                         .font(.headline)
@@ -355,12 +357,12 @@ private struct CommunityPlanRowView: View {
                             .multilineTextAlignment(.leading)
                     }
                 }
-
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 if isActionInProgress {
                     ProgressView()
                         .controlSize(.small)
+                        .frame(width: 44, height: 44)
                 } else {
                     Menu {
                         ForEach(communityPlanRowMenuActions(canSaveToLocal: canSaveToLocal), id: \.self) { action in
@@ -375,7 +377,9 @@ private struct CommunityPlanRowView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
-                            .font(.title3)
+                            .font(.title2)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -402,6 +406,7 @@ private struct CommunityPlanRowView: View {
 
 private struct CommunityInfoSheetView: View {
     let state: CommunityInfoSheetState
+    let actionDockSide: MapActionDockSide
     let onRetry: () -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -420,11 +425,15 @@ private struct CommunityInfoSheetView: View {
                 } else if let detail = state.detail {
                     List {
                         Section {
-                            Text(detail.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled plan" : detail.title)
-                                .font(.headline)
+                            SelectableTextView(
+                                text: detail.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled plan" : detail.title,
+                                font: .preferredFont(forTextStyle: .headline)
+                            )
                             if !detail.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                Text(detail.description)
-                                    .foregroundStyle(.secondary)
+                                SelectableTextView(
+                                    text: detail.description,
+                                    textColor: .secondaryLabel
+                                )
                             }
                         }
 
@@ -454,11 +463,11 @@ private struct CommunityInfoSheetView: View {
             }
             .navigationTitle("Plan info")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: sheetMainActionToolbarPlacement(for: actionDockSide)) {
                     Button("Done") { dismiss() }
                 }
                 if state.errorMessage != nil {
-                    ToolbarItem(placement: .primaryAction) {
+                    ToolbarItem(placement: sheetAlternateActionToolbarPlacement(for: actionDockSide)) {
                         Button("Retry", action: onRetry)
                     }
                 }
@@ -475,9 +484,12 @@ private struct CommunityMetadataRow: View {
         HStack {
             Text(label)
             Spacer()
-            Text(value)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.trailing)
+            SelectableTextView(
+                text: value,
+                textColor: .secondaryLabel,
+                textAlignment: .right
+            )
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 }
@@ -485,6 +497,7 @@ private struct CommunityMetadataRow: View {
 private struct CommunityReportSheetView: View {
     @Bindable var model: CommunityScreenModel
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var isDetailsFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -507,12 +520,20 @@ private struct CommunityReportSheetView: View {
                             get: { model.reportSheetState?.details ?? state.details },
                             set: { model.updateReportDetails($0) }
                         ))
+                        .focused($isDetailsFocused)
                         .frame(minHeight: 120)
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Report plan")
             .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        isDetailsFocused = false
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
                         model.dismissReportSheet()
