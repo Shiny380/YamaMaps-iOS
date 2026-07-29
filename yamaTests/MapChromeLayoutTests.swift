@@ -8,6 +8,9 @@ struct MapChromeLayoutTests {
         #expect(MapChromeLayout.bearingBoxMinWidth == CGFloat(150))
         #expect(MapChromeLayout.bearingBoxHorizontalPadding == CGFloat(8))
         #expect(MapChromeLayout.bearingBoxVerticalPadding == CGFloat(6))
+        #expect(MapChromeLayout.bearingBoxExpandedVerticalPadding == CGFloat(8))
+        #expect(MapChromeLayout.bearingBoxExpandedSectionSpacing == CGFloat(4))
+        #expect(MapChromeLayout.bearingBoxExpandedLineSpacing == CGFloat(3))
         #expect(MapChromeLayout.bearingBoxCornerRadius == CGFloat(20))
         #expect(MapChromeLayout.bearingBoxBackgroundOpacity == 0.92)
     }

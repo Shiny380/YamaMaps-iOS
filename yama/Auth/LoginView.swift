@@ -31,7 +31,13 @@ private extension View {
 
 @MainActor
 struct LoginView: View {
+    private enum Field {
+        case email
+        case otpCode
+    }
+
     @Bindable var controller: LoginFlowController
+    @FocusState private var focusedField: Field?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -72,6 +78,7 @@ struct LoginView: View {
                 Spacer().frame(height: 16)
 
                 TextField("Email", text: $controller.email)
+                    .focused($focusedField, equals: .email)
                     .textInputAutocapitalization(.never)
                     .textContentType(.emailAddress)
                     .keyboardType(.emailAddress)
@@ -84,6 +91,7 @@ struct LoginView: View {
 
                 if controller.awaitingOtp {
                     TextField("One-time code", text: $controller.otpCode)
+                        .focused($focusedField, equals: .otpCode)
                         .keyboardType(.numberPad)
                         .submitLabel(.done)
                         .loginTextFieldStyle()
@@ -171,6 +179,14 @@ struct LoginView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 24)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    focusedField = nil
+                }
+            }
+        }
         .tint(AppTheme.defaultActiveColor)
     }
 }

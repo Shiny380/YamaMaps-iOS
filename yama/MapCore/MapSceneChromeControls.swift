@@ -14,6 +14,9 @@ enum MapChromeLayout {
     static let bearingBoxMinWidth: CGFloat = 150
     static let bearingBoxHorizontalPadding: CGFloat = 8
     static let bearingBoxVerticalPadding: CGFloat = 6
+    static let bearingBoxExpandedVerticalPadding: CGFloat = 8
+    static let bearingBoxExpandedSectionSpacing: CGFloat = 4
+    static let bearingBoxExpandedLineSpacing: CGFloat = 3
     static let bearingBoxCornerRadius: CGFloat = 20
     static let bearingBoxBackgroundOpacity = 0.92
     static let dockVerticalSpacing: CGFloat = 8
@@ -149,8 +152,8 @@ struct MapBearingBoxPresentationState: Equatable, Sendable {
             locationState: input.locationState
         )
         self.headingLine = content.headingLine
-        self.currentCanvasName = input.uiState.activityState == .draw
-            ? (input.currentCanvasName ?? "New / unsaved canvas")
+        self.currentCanvasName = input.uiState.isDrawingCanvasVisible
+            ? (input.currentCanvasName ?? (input.uiState.activityState == .draw ? "New / unsaved canvas" : nil))
             : nil
         self.lineTrackingDisplay = input.lineTrackingDisplay
         self.isExpanded = bearingBoxState.isExpanded
@@ -256,7 +259,7 @@ struct MapSceneBearingBoxView: View {
     var body: some View {
         let style = resolveMapBearingBoxStyle()
 
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .leading, spacing: state.isExpanded ? MapChromeLayout.bearingBoxExpandedSectionSpacing : 2) {
             Button(action: onExpandedChange) {
                 ZStack {
                     Text(state.headingLine)
@@ -309,7 +312,7 @@ struct MapSceneBearingBoxView: View {
         .frame(minWidth: MapChromeLayout.bearingBoxMinWidth, alignment: .leading)
         .fixedSize(horizontal: true, vertical: false)
         .padding(.horizontal, MapChromeLayout.bearingBoxHorizontalPadding)
-        .padding(.vertical, MapChromeLayout.bearingBoxVerticalPadding)
+        .padding(.vertical, state.isExpanded ? MapChromeLayout.bearingBoxExpandedVerticalPadding : MapChromeLayout.bearingBoxVerticalPadding)
         .background(chromeColor(for: style.backgroundRole).opacity(style.backgroundOpacity), in: RoundedRectangle(cornerRadius: MapChromeLayout.bearingBoxCornerRadius, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: MapChromeLayout.bearingBoxCornerRadius, style: .continuous))
         .accessibilityLabel("Bearing box")
@@ -323,7 +326,7 @@ struct MapSceneBearingBoxView: View {
         toastMessage: String,
         style: MapChromeButtonStyleState
     ) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: MapChromeLayout.bearingBoxExpandedLineSpacing) {
             HStack(alignment: .top, spacing: 8) {
                 Text(label)
                     .font(.caption)

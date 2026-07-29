@@ -43,28 +43,34 @@ final class MapScreenCanvasCoordinator {
         var target: CanvasInfoEditorTarget?
         var title = ""
         var notes = ""
-        var isPresentingDismissChanges = false
+        var isEditable = true
 
-        mutating func openDraft(currentCanvasName: String?, currentCanvasNotes: String) {
+        mutating func openDraft(
+            currentCanvasName: String?,
+            currentCanvasNotes: String,
+            isEditable: Bool = true
+        ) {
             target = .draft
             title = currentCanvasName ?? ""
             notes = currentCanvasNotes
+            self.isEditable = isEditable
             isPresenting = true
         }
 
-        mutating func openSavedCanvas(_ savedCanvas: SavedCanvas) {
+        mutating func openSavedCanvas(_ savedCanvas: SavedCanvas, isEditable: Bool = true) {
             target = .savedCanvas(savedCanvas)
             title = savedCanvas.name
             notes = savedCanvas.notes
+            self.isEditable = isEditable
             isPresenting = true
         }
 
         mutating func dismiss() {
-            isPresentingDismissChanges = false
             isPresenting = false
             target = nil
             title = ""
             notes = ""
+            isEditable = true
         }
     }
 
@@ -272,12 +278,21 @@ final class MapScreenCanvasCoordinator {
         )
     }
 
+    func openCanvasInfoReadOnly() {
+        presentationState.infoEditor.openDraft(
+            currentCanvasName: dependencies.drawingCanvasSession.currentCanvasName,
+            currentCanvasNotes: dependencies.drawingCanvasSession.currentCanvasNotes,
+            isEditable: false
+        )
+    }
+
     func syncCanvasInfoEditorRestoration() {
         guard let restored = restoreCanvasInfoEditor(
             restoreState: makeCanvasInfoEditorRestoreState(
                 target: presentationState.infoEditor.target,
                 title: presentationState.infoEditor.title,
-                notes: presentationState.infoEditor.notes
+                notes: presentationState.infoEditor.notes,
+                isEditable: presentationState.infoEditor.isEditable
             ),
             savedCanvases: context.savedCanvases
         ) else {
@@ -291,16 +306,7 @@ final class MapScreenCanvasCoordinator {
         presentationState.infoEditor.target = restored.target
         presentationState.infoEditor.title = restored.title
         presentationState.infoEditor.notes = restored.notes
-    }
-
-    func resolvedCanvasInfoConfirmLabel() -> String {
-        canvasInfoConfirmLabel(
-            target: presentationState.infoEditor.target,
-            currentCanvasName: dependencies.drawingCanvasSession.currentCanvasName,
-            currentCanvasNotes: dependencies.drawingCanvasSession.currentCanvasNotes,
-            title: presentationState.infoEditor.title,
-            notes: presentationState.infoEditor.notes
-        )
+        presentationState.infoEditor.isEditable = restored.isEditable
     }
 
     func canConfirmCurrentCanvasInfo() -> Bool {
@@ -322,7 +328,10 @@ final class MapScreenCanvasCoordinator {
     }
 
     func currentCanvasInfoHasChanges() -> Bool {
-        hasCanvasInfoChanges(
+        guard presentationState.infoEditor.isEditable else {
+            return false
+        }
+        return hasCanvasInfoChanges(
             target: presentationState.infoEditor.target,
             currentCanvasName: dependencies.drawingCanvasSession.currentCanvasName,
             currentCanvasNotes: dependencies.drawingCanvasSession.currentCanvasNotes,
@@ -332,11 +341,15 @@ final class MapScreenCanvasCoordinator {
     }
 
     func requestCanvasInfoDismiss() {
-        if currentCanvasInfoHasChanges() {
-            presentationState.infoEditor.isPresentingDismissChanges = true
-        } else {
+        guard currentCanvasInfoHasChanges() else {
             dismissCanvasInfoEditor()
+            return
         }
+        confirmCanvasInfo()
+    }
+
+    func cancelCanvasInfoDismiss() {
+        dismissCanvasInfoEditor()
     }
 
     func dismissCanvasInfoEditor() {
@@ -400,6 +413,20 @@ final class MapScreenCanvasCoordinator {
     }
 
     func dismissDrawingStats() {
+        trackingState.drawingStatsSheetState = nil
+    }
+
+    func cancelDrawingStatsDismiss() {
+        trackingState.drawingStatsSheetState = nil
+    }
+
+    func requestDrawingStatsDismiss() {
+        guard let sheetState = trackingState.drawingStatsSheetState else {
+            return
+        }
+        if sheetState.isEditable {
+            confirmDrawingStats(title: sheetState.title, notes: sheetState.notes)
+        }
         trackingState.drawingStatsSheetState = nil
     }
 

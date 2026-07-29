@@ -6,6 +6,7 @@ struct CanvasInfoEditorRestoreState: Equatable, Sendable {
     let savedCanvasRegionID: String?
     let title: String
     let notes: String
+    let isEditable: Bool
 }
 
 enum CanvasInfoEditorRestoreTarget: Equatable, Sendable {
@@ -17,12 +18,14 @@ struct RestoredCanvasInfoEditor: Equatable, Sendable {
     let target: CanvasInfoEditorTarget
     let title: String
     let notes: String
+    let isEditable: Bool
 }
 
 func makeCanvasInfoEditorRestoreState(
     target: CanvasInfoEditorTarget?,
     title: String,
-    notes: String
+    notes: String,
+    isEditable: Bool
 ) -> CanvasInfoEditorRestoreState? {
     switch target {
     case nil:
@@ -33,7 +36,8 @@ func makeCanvasInfoEditorRestoreState(
             savedCanvasID: nil,
             savedCanvasRegionID: nil,
             title: title,
-            notes: notes
+            notes: notes,
+            isEditable: isEditable
         )
     case let .savedCanvas(savedCanvas):
         return CanvasInfoEditorRestoreState(
@@ -41,7 +45,8 @@ func makeCanvasInfoEditorRestoreState(
             savedCanvasID: savedCanvas.id,
             savedCanvasRegionID: savedCanvas.regionID,
             title: title,
-            notes: notes
+            notes: notes,
+            isEditable: isEditable
         )
     }
 }
@@ -59,7 +64,8 @@ func restoreCanvasInfoEditor(
         return RestoredCanvasInfoEditor(
             target: .draft,
             title: restoreState.title,
-            notes: restoreState.notes
+            notes: restoreState.notes,
+            isEditable: restoreState.isEditable
         )
     case .savedCanvas:
         guard let savedCanvas = savedCanvases.first(where: {
@@ -70,7 +76,8 @@ func restoreCanvasInfoEditor(
         return RestoredCanvasInfoEditor(
             target: .savedCanvas(savedCanvas),
             title: restoreState.title,
-            notes: restoreState.notes
+            notes: restoreState.notes,
+            isEditable: restoreState.isEditable
         )
     }
 }

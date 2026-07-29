@@ -42,6 +42,20 @@ func shouldShowBrowseSelectedDrawingPalette(
         && selectedDrawing != nil
 }
 
+func shouldShowNormalModeCanvasInfoPalette(
+    activityState: MapActivityState,
+    isActionDockExpanded: Bool,
+    isDrawingCanvasVisible: Bool,
+    hasCanvasContent: Bool,
+    selectedDrawing: MapDrawing?
+) -> Bool {
+    activityState == .default
+        && !isActionDockExpanded
+        && isDrawingCanvasVisible
+        && hasCanvasContent
+        && selectedDrawing == nil
+}
+
 func buildBrowseSelectedDrawingPreviewStats(
     drawing: MapDrawing,
     selectedPoiDistanceDisplay: String?
@@ -658,9 +672,15 @@ struct CanvasSaveDialogView: View {
 }
 
 struct CanvasInfoDetailsSectionView: View {
+    private enum Field {
+        case title
+        case notes
+    }
+
     @Binding var title: String
     @Binding var notes: String
     let requiresNonBlankTitle: Bool
+    @FocusState private var focusedField: Field?
 
     private var isTitleMissing: Bool {
         requiresNonBlankTitle && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -669,12 +689,22 @@ struct CanvasInfoDetailsSectionView: View {
     var body: some View {
         Section("Details") {
             TextField(canvasInfoTitleFieldLabel(), text: $title)
+                .focused($focusedField, equals: .title)
             TextField("Notes", text: $notes, axis: .vertical)
+                .focused($focusedField, equals: .notes)
                 .lineLimit(4, reservesSpace: true)
             if isTitleMissing {
                 Text(canvasInfoRequiredTitleMessage())
                     .font(.footnote)
                     .foregroundStyle(.red)
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    focusedField = nil
+                }
             }
         }
     }
@@ -690,8 +720,12 @@ struct CanvasInfoStatsSectionView: View {
                     Text(stat.label)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 12)
-                    Text(stat.value)
-                        .multilineTextAlignment(.trailing)
+                    SelectableTextView(
+                        text: stat.value,
+                        textColor: .secondaryLabel,
+                        textAlignment: .right
+                    )
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
         }
@@ -699,38 +733,71 @@ struct CanvasInfoStatsSectionView: View {
 }
 
 struct CanvasInfoEditorView: View {
-    let confirmLabel: String
+    let actionDockSide: MapActionDockSide
+    let isEditable: Bool
     let requiresNonBlankTitle: Bool
     let stats: [CanvasInfoStatItem]
     @Binding var title: String
     @Binding var notes: String
+    let onCancel: () -> Void
     let onDismiss: () -> Void
-    let onConfirm: () -> Void
 
     private var isTitleMissing: Bool {
         requiresNonBlankTitle && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var displayTitle: String {
+        title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "—" : title
+    }
+
+    private var displayNotes: String {
+        notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "—" : notes
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                CanvasInfoDetailsSectionView(
-                    title: $title,
-                    notes: $notes,
-                    requiresNonBlankTitle: requiresNonBlankTitle
-                )
+                if isEditable {
+                    CanvasInfoDetailsSectionView(
+                        title: $title,
+                        notes: $notes,
+                        requiresNonBlankTitle: requiresNonBlankTitle
+                    )
+                } else {
+                    Section("Details") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Title")
+                                .foregroundStyle(.secondary)
+                            SelectableTextView(text: displayTitle)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Notes")
+                                .foregroundStyle(.secondary)
+                            SelectableTextView(text: displayNotes)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
 
                 CanvasInfoStatsSectionView(stats: stats)
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Canvas info")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", action: onDismiss)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(confirmLabel, action: onConfirm)
-                        .disabled(isTitleMissing)
+                if isEditable {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel", action: onCancel)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", action: onDismiss)
+                            .disabled(isTitleMissing)
+                    }
+                } else {
+                    ToolbarItem(placement: sheetMainActionToolbarPlacement(for: actionDockSide)) {
+                        Button("Done", action: onDismiss)
+                    }
                 }
             }
         }
@@ -738,23 +805,53 @@ struct CanvasInfoEditorView: View {
 }
 
 struct DrawingStatsSheetView: View {
+    private enum Field {
+        case title
+        case notes
+    }
+
     @Binding var sheetState: DrawingStatsSheetState?
+    let actionDockSide: MapActionDockSide
+    let onCancel: () -> Void
     let onDismiss: () -> Void
-    let onConfirm: (_ title: String, _ notes: String) -> Void
 
     @State private var title = ""
     @State private var notes = ""
+    @FocusState private var focusedField: Field?
 
     var body: some View {
         NavigationStack {
             Form {
                 if let drawing = sheetState?.drawing {
                     Section("Details") {
-                        TextField("Name", text: $title)
-                            .disabled(sheetState?.isEditable != true)
-                        TextField("Notes", text: $notes, axis: .vertical)
-                            .lineLimit(4, reservesSpace: true)
-                            .disabled(sheetState?.isEditable != true)
+                        if sheetState?.isEditable == true {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Name")
+                                    .foregroundStyle(.secondary)
+                                TextField("Name", text: $title)
+                                    .focused($focusedField, equals: .title)
+                            }
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Notes")
+                                    .foregroundStyle(.secondary)
+                                TextField("Notes", text: $notes, axis: .vertical)
+                                    .focused($focusedField, equals: .notes)
+                                    .lineLimit(4, reservesSpace: true)
+                            }
+                        } else {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Name")
+                                    .foregroundStyle(.secondary)
+                                SelectableTextView(text: title.isEmpty ? "—" : title)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Notes")
+                                    .foregroundStyle(.secondary)
+                                SelectableTextView(text: notes.isEmpty ? "—" : notes)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
                     }
 
                     Section("Drawing") {
@@ -763,9 +860,12 @@ struct DrawingStatsSheetView: View {
                                 Text(stat.label)
                                     .foregroundStyle(.secondary)
                                 Spacer(minLength: 12)
-                                Text(stat.value)
-                                    .multilineTextAlignment(.trailing)
-                                    .textSelection(.enabled)
+                                SelectableTextView(
+                                    text: stat.value,
+                                    textColor: .secondaryLabel,
+                                    textAlignment: .right
+                                )
+                                .frame(maxWidth: .infinity, alignment: .trailing)
                             }
                         }
                     }
@@ -777,20 +877,25 @@ struct DrawingStatsSheetView: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Drawing info")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        focusedField = nil
+                    }
+                }
                 if sheetState?.isEditable == true {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close", action: onDismiss)
+                        Button("Cancel", action: onCancel)
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
-                            onConfirm(title, notes)
-                        }
+                        Button("Done", action: onDismiss)
                     }
                 } else {
-                    ToolbarItem(placement: .confirmationAction) {
+                    ToolbarItem(placement: sheetMainActionToolbarPlacement(for: actionDockSide)) {
                         Button("Done", action: onDismiss)
                     }
                 }
@@ -798,10 +903,24 @@ struct DrawingStatsSheetView: View {
             .onAppear {
                 title = sheetState?.title ?? ""
                 notes = sheetState?.notes ?? ""
+                focusedField = nil
             }
             .onChange(of: sheetState?.drawing.id) { _, _ in
                 title = sheetState?.title ?? ""
                 notes = sheetState?.notes ?? ""
+                focusedField = nil
+            }
+            .onChange(of: title) { _, newValue in
+                guard sheetState?.title != newValue else {
+                    return
+                }
+                sheetState?.title = newValue
+            }
+            .onChange(of: notes) { _, newValue in
+                guard sheetState?.notes != newValue else {
+                    return
+                }
+                sheetState?.notes = newValue
             }
         }
     }
@@ -858,50 +977,16 @@ struct DrawingStatsSheetView: View {
 }
 
 private struct DrawingElevationProfileChart: View {
+    @Environment(\.appActiveColor) private var chartColor
+
     let profile: ElevationProfile
 
     var body: some View {
-        Chart(profile.samples, id: \.distanceMeters) { sample in
-            AreaMark(
-                x: .value("Distance", sample.distanceMeters),
-                yStart: .value("Baseline", chartYDomain.lowerBound),
-                yEnd: .value("Elevation", sample.elevationMeters)
-            )
-            .foregroundStyle(
-                .linearGradient(
-                    colors: [Color.accentColor.opacity(0.3), .clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
-
-            LineMark(
-                x: .value("Distance", sample.distanceMeters),
-                y: .value("Elevation", sample.elevationMeters)
-            )
-            .interpolationMethod(.linear)
-            .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-            .foregroundStyle(Color.accentColor)
-        }
-        .chartYScale(domain: chartYDomain)
-        .chartXAxis(.hidden)
-        .chartYAxis {
-            AxisMarks(position: .leading, values: [chartYDomain.lowerBound, chartYDomain.upperBound]) { value in
-                AxisGridLine().foregroundStyle(.clear)
-                AxisTick().foregroundStyle(.clear)
-                AxisValueLabel {
-                    if let elevationMeters = value.as(Double.self) {
-                        Text(formatDrawingElevationAxisValue(elevationMeters))
-                    }
-                }
-            }
-        }
-        .frame(height: 144)
-        .accessibilityLabel("Elevation profile")
-    }
-
-    private var chartYDomain: ClosedRange<Double> {
-        drawingElevationChartDomain(for: profile.samples)
+        ElevationProfileChartView(
+            profile: profile,
+            color: chartColor,
+            height: 144
+        )
     }
 }
 
@@ -941,6 +1026,22 @@ struct BrowseSelectedDrawingPaletteView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 10)
         .background(MapChromeStyle.background, in: RoundedRectangle(cornerRadius: DrawingPaletteLayout.cornerRadius, style: .continuous))
+    }
+}
+
+struct NormalModeCanvasInfoPaletteView: View {
+    let onOpenInfo: () -> Void
+
+    var body: some View {
+        Button(action: onOpenInfo) {
+            Image(systemName: "info.circle")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(MapChromeStyle.foreground)
+                .frame(width: MapChromeLayout.utilityButtonSize, height: MapChromeLayout.utilityButtonSize)
+                .background(MapChromeStyle.background, in: RoundedRectangle(cornerRadius: DrawingPaletteLayout.cornerRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Canvas info")
     }
 }
 
@@ -1130,9 +1231,6 @@ private struct CanvasPickerRowView: View {
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: 12) {
-                Image(systemName: "folder")
-                    .font(.title3)
-                    .foregroundStyle(.primary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(canvas.name)
                         .font(.headline)
@@ -1204,26 +1302,6 @@ extension DrawingToolMode {
             "Eraser tool"
         }
     }
-}
-
-func drawingElevationChartDomain(for samples: [ElevationProfileSample]) -> ClosedRange<Double> {
-    let elevations = samples.map(\.elevationMeters)
-    guard let minimum = elevations.min(), let maximum = elevations.max() else {
-        return 0...1
-    }
-    if minimum == maximum {
-        return (minimum - 1)...(maximum + 1)
-    }
-    return minimum...maximum
-}
-
-func formatDrawingElevationAxisValue(_ elevationMeters: Double) -> String {
-    let roundedToTenth = (elevationMeters * 10).rounded() / 10
-    let roundedToWholeMeter = roundedToTenth.rounded()
-    if roundedToTenth == roundedToWholeMeter {
-        return String(format: "%.0f", locale: Locale(identifier: "en_US_POSIX"), roundedToWholeMeter)
-    }
-    return String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), roundedToTenth)
 }
 
 private func drawingLineElevationMessage(for reason: DrawingLineElevationFailureReason) -> String {

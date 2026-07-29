@@ -2,6 +2,12 @@ import SwiftUI
 
 @MainActor
 struct FeedbackDialogView: View {
+    private enum Field {
+        case name
+        case email
+        case feedback
+    }
+
     let isUserAvailable: Bool
     let userEmail: String?
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
@@ -13,6 +19,7 @@ struct FeedbackDialogView: View {
     @State private var feedback = ""
     @State private var errorText: String?
     @State private var isSubmitting = false
+    @FocusState private var focusedField: Field?
 
     init(
         isUserAvailable: Bool,
@@ -51,10 +58,12 @@ struct FeedbackDialogView: View {
 
                 Section("About you") {
                     TextField("Name (optional)", text: $name)
+                        .focused($focusedField, equals: .name)
                         .textInputAutocapitalization(.words)
                         .onChange(of: name) { _, _ in clearError() }
 
                     TextField("Email (optional)", text: $email)
+                        .focused($focusedField, equals: .email)
                         .textInputAutocapitalization(.never)
                         .textContentType(.emailAddress)
                         .keyboardType(.emailAddress)
@@ -64,6 +73,7 @@ struct FeedbackDialogView: View {
 
                 Section("Feedback") {
                     TextField("What should we know?", text: $feedback, axis: .vertical)
+                        .focused($focusedField, equals: .feedback)
                         .textInputAutocapitalization(.sentences)
                         .lineLimit(6...10)
                         .onChange(of: feedback) { _, _ in clearError() }
@@ -77,9 +87,16 @@ struct FeedbackDialogView: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Feedback")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        focusedField = nil
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", action: onDismiss)
                         .disabled(isSubmitting)

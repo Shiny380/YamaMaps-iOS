@@ -201,9 +201,6 @@ private struct RecordingPickerRowView: View {
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: 12) {
-                Image(systemName: "record.circle")
-                    .font(.title3)
-                    .foregroundStyle(.primary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(recording.name)
                         .font(.headline)
@@ -259,6 +256,11 @@ struct RecordingSaveDialogView: View {
 }
 
 struct RecordingInfoEditorView: View {
+    private enum Field {
+        case title
+        case notes
+    }
+
     let confirmLabel: String
     let requiresNonBlankTitle: Bool
     @Binding var title: String
@@ -267,13 +269,16 @@ struct RecordingInfoEditorView: View {
     let onLoadStats: () -> Void
     let onDismiss: () -> Void
     let onConfirm: () -> Void
+    @FocusState private var focusedField: Field?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Details") {
                     TextField("Title", text: $title)
+                        .focused($focusedField, equals: .title)
                     TextField("Notes", text: $notes, axis: .vertical)
+                        .focused($focusedField, equals: .notes)
                         .lineLimit(4, reservesSpace: true)
                     if requiresNonBlankTitle,
                        title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -290,9 +295,16 @@ struct RecordingInfoEditorView: View {
                     )
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Activity info")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        focusedField = nil
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", action: onDismiss)
                 }
@@ -384,44 +396,22 @@ struct RouteStatsGridView: View {
 }
 
 private struct ElevationProfileView: View {
+    @Environment(\.appActiveColor) private var chartColor
+
     let profile: ElevationProfile?
 
     var body: some View {
         if let profile, profile.samples.count >= 2 {
-            GeometryReader { geometry in
-                let points = profilePathPoints(size: geometry.size, profile: profile)
-                Path { path in
-                    guard let first = points.first else { return }
-                    path.move(to: first)
-                    for point in points.dropFirst() {
-                        path.addLine(to: point)
-                    }
-                }
-                .stroke(.orange, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-            }
-            .frame(height: 120)
+            ElevationProfileChartView(
+                profile: profile,
+                color: chartColor,
+                height: 120
+            )
         } else {
             Text("No elevation profile")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 120)
-        }
-    }
-
-    private func profilePathPoints(size: CGSize, profile: ElevationProfile) -> [CGPoint] {
-        guard let minElevation = profile.samples.map(\.elevationMeters).min(),
-              let maxElevation = profile.samples.map(\.elevationMeters).max(),
-              let lastDistance = profile.samples.last?.distanceMeters,
-              lastDistance > 0 else {
-            return []
-        }
-
-        let elevationRange = max(maxElevation - minElevation, 1)
-        return profile.samples.map { sample in
-            let x = size.width * CGFloat(sample.distanceMeters / lastDistance)
-            let normalizedElevation = (sample.elevationMeters - minElevation) / elevationRange
-            let y = size.height * CGFloat(1 - normalizedElevation)
-            return CGPoint(x: x, y: y)
         }
     }
 }

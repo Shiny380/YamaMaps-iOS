@@ -26,7 +26,7 @@ struct MapBearingBoxPresentationStateTests {
 
         let state = MapBearingBoxPresentationState(input: input)
 
-        #expect(state.headingLine == "NNE 33.0°")
+        #expect(state.headingLine == "NNE    |    33°")
         #expect(state.currentCanvasName == "New / unsaved canvas")
         #expect(state.lineTrackingDisplay == "start: 1, end: 2, total: 3")
         #expect(state.isExpanded == false)

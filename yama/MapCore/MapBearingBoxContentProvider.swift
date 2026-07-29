@@ -49,8 +49,8 @@ enum MapBearingBoxContentProvider {
 
     static func formatHeadingLine(_ headingDegrees: Double) -> String {
         let normalized = MapBearingBoxState.normalizedHeading(headingDegrees)
-        let degreesText = String(format: "%.1f°", normalized)
-        return "\(cardinalDirection(for: normalized)) \(degreesText)"
+        let degreesText = String(format: "%.0f°", normalized)
+        return "\(cardinalDirection(for: normalized))    |    \(degreesText)"
     }
 
     static func formatMapLine(_ camera: SavedMapCamera?) -> MapBearingBoxLine {

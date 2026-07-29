@@ -4,11 +4,11 @@ import Testing
 
 struct MapBearingBoxContentProviderTests {
     @Test func headingFormattingMatchesAndroidCardinalMapping() {
-        #expect(MapBearingBoxContentProvider.formatHeadingLine(0) == "N 0.0°")
-        #expect(MapBearingBoxContentProvider.formatHeadingLine(11.3) == "NNE 11.3°")
-        #expect(MapBearingBoxContentProvider.formatHeadingLine(90) == "E 90.0°")
-        #expect(MapBearingBoxContentProvider.formatHeadingLine(225) == "SW 225.0°")
-        #expect(MapBearingBoxContentProvider.formatHeadingLine(-10) == "N 350.0°")
+        #expect(MapBearingBoxContentProvider.formatHeadingLine(0) == "N    |    0°")
+        #expect(MapBearingBoxContentProvider.formatHeadingLine(11.3) == "NNE    |    11°")
+        #expect(MapBearingBoxContentProvider.formatHeadingLine(90) == "E    |    90°")
+        #expect(MapBearingBoxContentProvider.formatHeadingLine(225) == "SW    |    225°")
+        #expect(MapBearingBoxContentProvider.formatHeadingLine(-10) == "N    |    350°")
     }
 
     @Test func mapRowUsesBearingBoxCameraAndZoomFormatting() {
@@ -78,7 +78,7 @@ struct MapBearingBoxContentProviderTests {
             )
         )
 
-        #expect(content.headingLine == "W 270.0°")
+        #expect(content.headingLine == "W    |    270°")
         #expect(content.mapLine.text == "-36.45605, 148.26368 (9.13)")
         #expect(content.mapElevationLine == "512.3 m")
         #expect(content.locationLine.text == "-36.55605, 148.36368")

@@ -150,14 +150,17 @@ private struct MapSceneLayerGroupRow: View {
                 }
                 .buttonStyle(.plain)
 
-                Text(group.label)
-                Spacer()
-
                 Button {
                     onVisibilityChange(!group.visible)
                 } label: {
-                    Image(systemName: symbolName)
-                        .foregroundStyle(.tint)
+                    HStack(spacing: 12) {
+                        Text(group.label)
+                        Spacer()
+                        Image(systemName: symbolName)
+                            .foregroundStyle(.tint)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }

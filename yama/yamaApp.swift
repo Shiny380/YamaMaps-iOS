@@ -19,6 +19,7 @@ struct yamaApp: App {
                 onConsumePendingExternalOpenURL: { pendingExternalOpenURL = nil }
             )
                 .tint(AppTheme.defaultActiveColor)
+                .environment(\.appActiveColor, AppTheme.defaultActiveColor)
                 .onOpenURL { url in
                     guard GIDSignIn.sharedInstance.handle(url) == false else {
                         return

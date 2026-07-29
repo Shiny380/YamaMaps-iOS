@@ -42,6 +42,21 @@ func shouldHandleMissedDrawingTouchInOverlay(
     }
 }
 
+func shouldBeginDrawTapGesture(
+    selectedTool: DrawingToolMode,
+    resolution: DrawingActionDownResolution,
+    hasSelection: Bool
+) -> Bool {
+    switch selectedTool {
+    case .hand, .rectangle, .ellipse:
+        return resolution.completedDrawingHit != nil || hasSelection
+    case .poi, .eraser:
+        return true
+    case .line, .polygon:
+        return !resolution.hasDraggableTarget
+    }
+}
+
 func resolveDrawingActionDown(
     canvasState: DrawingCanvasState,
     touch: ScreenPoint,
@@ -244,6 +259,10 @@ func trySelectCompletedDrawingAtTap(
     projector: (GeoPoint) -> ScreenPoint?,
     screenScale: Double = 1
 ) -> Bool {
+    guard !canvasState.hasActiveStroke else {
+        return false
+    }
+
     let projectedDrawings = projectedDrawings(for: canvasState, projector: projector)
     let hit = resolveCompletedDrawingHitTarget(
         touch: touch,
@@ -1097,6 +1116,7 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
     private var mapBearingDegrees = 0.0
     private var activePanState: ActivePanState?
     private var activeLongPressState: ActiveLongPressState?
+    private var suppressNextTap = false
     private var previousInteractionEnabledState: InteractionEnabledState?
 
     func attach(mapView: MLNMapView) {
@@ -1112,6 +1132,9 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
         self.canvasState = canvasState
         self.interactionMode = interactionMode
         self.mapBearingDegrees = mapBearingDegrees
+        if interactionMode != .draw {
+            suppressNextTap = false
+        }
         tapRecognizer?.isEnabled = interactionMode != .disabled
         panRecognizer?.isEnabled = interactionMode == .draw
         longPressRecognizer?.isEnabled = interactionMode == .draw && canvasState.selectedTool == .line
@@ -1200,14 +1223,11 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
         )
 
         if gestureRecognizer === tapRecognizer {
-            switch canvasState.selectedTool {
-            case .hand:
-                return resolution.completedDrawingHit != nil || canvasState.selectedDrawingID != nil
-            case .poi, .line, .polygon, .eraser:
-                return true
-            case .rectangle, .ellipse:
-                return false
-            }
+            return shouldBeginDrawTapGesture(
+                selectedTool: canvasState.selectedTool,
+                resolution: resolution,
+                hasSelection: canvasState.selectedDrawingID != nil
+            )
         }
 
         if gestureRecognizer === longPressRecognizer {
@@ -1253,6 +1273,7 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
         panRecognizer.cancelsTouchesInView = false
         mapView.addGestureRecognizer(panRecognizer)
         self.panRecognizer = panRecognizer
+        tapRecognizer.require(toFail: panRecognizer)
 
         let longPressRecognizer = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
         longPressRecognizer.delegate = self
@@ -1260,6 +1281,19 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
         longPressRecognizer.allowableMovement = 8
         mapView.addGestureRecognizer(longPressRecognizer)
         self.longPressRecognizer = longPressRecognizer
+        tapRecognizer.require(toFail: longPressRecognizer)
+    }
+
+    private func suppressUpcomingTap() {
+        suppressNextTap = true
+    }
+
+    private func consumeSuppressedTap() -> Bool {
+        guard suppressNextTap else {
+            return false
+        }
+        suppressNextTap = false
+        return true
     }
 
     @objc
@@ -1268,6 +1302,10 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
               interactionMode != .disabled,
               let canvasState,
               let mapView else {
+            return
+        }
+
+        if consumeSuppressedTap() {
             return
         }
 
@@ -1324,7 +1362,13 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
                     screenScale: screenScale
                 )
             case .rectangle, .ellipse:
-                break
+                _ = trySelectCompletedDrawingAtTap(
+                    canvasState: canvasState,
+                    touch: touch,
+                    viewport: handleViewport(),
+                    projector: projector,
+                    screenScale: screenScale
+                )
             }
         case .disabled:
             break
@@ -1358,6 +1402,7 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
                     restoreMapInteractions(on: mapView)
                     return
                 }
+                suppressUpcomingTap()
                 beginHandleEditTransactionIfNeeded(canvasState: canvasState, target: target)
                 activePanState = .handleDrag(target: target, lastMapPoint: mapPoint, historyRecorded: false, continuationActivated: false)
             case .eraser:
@@ -1431,6 +1476,9 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
 
     @objc
     private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
+        if recognizer.state == .began {
+            suppressUpcomingTap()
+        }
         guard interactionMode == .draw,
               let canvasState,
               let mapView else {
