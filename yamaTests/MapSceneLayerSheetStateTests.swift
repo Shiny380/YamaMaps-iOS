@@ -45,8 +45,45 @@ struct MapSceneLayerSheetStateTests {
         #expect(merged.expandedGroupIDs == ["roads"])
     }
 
+    @Test func layerGroupPartitionsPreserveInputOrder() {
+        let state = makeState(layerGroups: [
+            LayerGroup(id: "aspect", label: "Aspect", layers: [], avoidOverlap: true),
+            LayerGroup(id: "contour", label: "Contour", layers: []),
+            LayerGroup(id: "hiking", label: "Hiking", layers: []),
+            LayerGroup(id: "hillshade", label: "Hillshade", layers: [], avoidOverlap: true),
+            LayerGroup(id: "skiing", label: "Skiing", layers: []),
+            LayerGroup(id: "slope-angle", label: "Slope Angle", layers: [], avoidOverlap: true)
+        ])
+
+        #expect(state.normalLayerGroups.map(\.id) == ["contour", "hiking", "skiing"])
+        #expect(state.overlapLayerGroups.map(\.id) == ["aspect", "hillshade", "slope-angle"])
+    }
+
+    @Test func lockedProGroupCannotExpandOrMutate() {
+        let lockedGroup = LayerGroup(
+            id: "satellite",
+            label: "Satellite",
+            access: .pro,
+            layers: [],
+            visible: false,
+            opacity: 0.6
+        )
+        let state = makeState(layerGroups: [lockedGroup], entitlements: .free)
+
+        let expanded = state.togglingExpanded(groupID: "satellite")
+        let visibilityUpdated = state.updatingVisibility(groupID: "satellite", isVisible: true)
+        let opacityUpdated = state.updatingOpacity(groupID: "satellite", opacity: 0.2)
+
+        #expect(state.canAccess(lockedGroup) == false)
+        #expect(state.isLocked(lockedGroup) == true)
+        #expect(expanded == state)
+        #expect(visibilityUpdated == state)
+        #expect(opacityUpdated == state)
+    }
+
     private func makeState(
         layerGroups: [LayerGroup],
+        entitlements: UserEntitlements = .free,
         expandedGroupIDs: Set<String> = []
     ) -> MapSceneLayerSheetState {
         MapSceneLayerSheetState(
@@ -68,6 +105,7 @@ struct MapSceneLayerSheetStateTests {
                 uiState: MapSceneUIState(activeSheet: .layers)
             ),
             selectedOnlineRegion: nil,
+            entitlements: entitlements,
             layerGroups: layerGroups,
             allowLayering: false,
             expandedGroupIDs: expandedGroupIDs

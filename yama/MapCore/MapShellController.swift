@@ -23,6 +23,8 @@ final class MapShellController: CommunityMapOpenHandling {
     private let refreshRegions: RegionsRefresher
     private let loadCachedStyles: CachedStylesLoader
     private let refreshStyles: StylesRefresher
+    private let forceRefreshRegions: RegionsRefresher
+    private let forceRefreshStyles: StylesRefresher
     private let loadOfflineRegions: OfflineRegionsLoader
     private let currentOfflineRegions: OfflineRegionsSnapshotLoader
     private let observeOfflineRegions: OfflineRegionsObserver
@@ -33,6 +35,7 @@ final class MapShellController: CommunityMapOpenHandling {
     private let runtimeServerEnvironment: RuntimeServerEnvironment
     private let canvasRepository: CanvasRepository
     private let authenticatedHTTPClient: SharedAuthenticatedHTTPClient?
+    let entitlementsStore: EntitlementsStore
     @ObservationIgnored
     private var communityLoadTask: Task<Void, Never>?
     private let mapUIPreferencesStore: MapUIPreferencesStore
@@ -48,6 +51,7 @@ final class MapShellController: CommunityMapOpenHandling {
     private lazy var publishedGeoJSONAPI: PublishedGeoJSONAPI? = authenticatedHTTPClient.map { client in
         PublishedGeoJSONAPI(client: client)
     }
+
 
     @ObservationIgnored
     lazy var geoJSONSyncCoordinator: GeoJSONSyncCoordinator? = {
@@ -143,6 +147,7 @@ final class MapShellController: CommunityMapOpenHandling {
     private(set) var isCompletingIntroduction = false
     private(set) var externalFileOpenNotice: String?
     private(set) var libraryNotice: String?
+    private(set) var proFeaturePrompt: ProFeaturePrompt?
 
     private var lastMapOpenKey: MapOpenKey?
     private var lastViewedCamera: SavedMapCamera?
@@ -170,7 +175,10 @@ final class MapShellController: CommunityMapOpenHandling {
         refreshRegions: @escaping RegionsRefresher,
         loadCachedStyles: @escaping CachedStylesLoader,
         refreshStyles: @escaping StylesRefresher,
+        forceRefreshRegions: RegionsRefresher? = nil,
+        forceRefreshStyles: StylesRefresher? = nil,
         authenticatedHTTPClient: SharedAuthenticatedHTTPClient? = nil,
+        entitlementsStore: EntitlementsStore? = nil,
         loadOfflineRegions: @escaping OfflineRegionsLoader = { .empty },
         currentOfflineRegions: @escaping OfflineRegionsSnapshotLoader = { [] },
         observeOfflineRegions: @escaping OfflineRegionsObserver = { AsyncStream { $0.finish() } },
@@ -187,6 +195,7 @@ final class MapShellController: CommunityMapOpenHandling {
         let resolvedIntroSeenStore = introSeenStore ?? IntroSeenStore()
         let resolvedCanvasRepository = canvasRepository ?? CanvasRepository()
         let resolvedCommunityMapOpenRouter = communityMapOpenRouter ?? CommunityMapOpenRouter()
+        let resolvedEntitlementsStore = entitlementsStore ?? EntitlementsStore()
 
         self.user = user
         self.mapSessionStore = mapSessionStore
@@ -194,12 +203,15 @@ final class MapShellController: CommunityMapOpenHandling {
         self.runtimeServerEnvironment = resolvedRuntimeServerEnvironment
         self.canvasRepository = resolvedCanvasRepository
         self.authenticatedHTTPClient = authenticatedHTTPClient
+        self.entitlementsStore = resolvedEntitlementsStore
         self.mapUIPreferencesStore = resolvedMapUIPreferencesStore
         self.introSeenStore = resolvedIntroSeenStore
         self.loadCachedRegions = loadCachedRegions
         self.refreshRegions = refreshRegions
         self.loadCachedStyles = loadCachedStyles
         self.refreshStyles = refreshStyles
+        self.forceRefreshRegions = forceRefreshRegions ?? refreshRegions
+        self.forceRefreshStyles = forceRefreshStyles ?? refreshStyles
         self.loadOfflineRegions = loadOfflineRegions
         self.currentOfflineRegions = currentOfflineRegions
         self.observeOfflineRegions = observeOfflineRegions
@@ -282,6 +294,12 @@ final class MapShellController: CommunityMapOpenHandling {
             },
             refreshStyles: {
                 try await baseMapStylesRepository.refreshStyles()
+            },
+            forceRefreshRegions: {
+                try await availableRegionsRepository.refreshRegions(forceRefresh: true)
+            },
+            forceRefreshStyles: {
+                try await baseMapStylesRepository.refreshStyles(forceRefresh: true)
             },
             authenticatedHTTPClient: client,
             loadOfflineRegions: {
@@ -395,6 +413,59 @@ final class MapShellController: CommunityMapOpenHandling {
         return offlineRegions.first { $0.id == target.offlineRegionID }
     }
 
+    var entitlements: UserEntitlements {
+        entitlementsStore.current
+    }
+
+    var hasActiveProEntitlement: Bool {
+        entitlements.hasActivePro
+    }
+
+    func canAccessRegion(_ region: NavRegion) -> Bool {
+        EntitlementPolicy.canOpenRegion(region, entitlements: entitlements)
+    }
+
+    func isRegionLocked(_ region: NavRegion) -> Bool {
+        EntitlementPolicy.isRegionLocked(region, entitlements: entitlements)
+    }
+
+    func canAccessOfflineRegion(_ region: OfflineRegionListItem) -> Bool {
+        guard let sourceRegionID = region.sourceRegionID else {
+            return true
+        }
+        guard let sourceRegion = availableOnlineRegions.first(where: { $0.id == sourceRegionID }) else {
+            return true
+        }
+        return canAccessRegion(sourceRegion)
+    }
+
+    func canAccessLayerGroup(_ group: LayerGroup) -> Bool {
+        EntitlementPolicy.canAccess(group.access, entitlements: entitlements)
+    }
+
+    func isLayerGroupLocked(_ group: LayerGroup) -> Bool {
+        !canAccessLayerGroup(group)
+    }
+
+    func presentProFeaturePrompt(for region: NavRegion) {
+        guard isRegionLocked(region) else {
+            return
+        }
+        proFeaturePrompt = .region(name: region.name)
+    }
+
+    func presentProFeaturePrompt(for layerGroup: LayerGroup) {
+        guard isLayerGroupLocked(layerGroup) else {
+            return
+        }
+        sceneUIState = sceneUIState.clearingPresentation()
+        proFeaturePrompt = .layer(name: layerGroup.label)
+    }
+
+    func dismissProFeaturePrompt() {
+        proFeaturePrompt = nil
+    }
+
     private func resolveCurrentCommunityRegionFilter() -> CommunityRegionFilter? {
         resolveCommunityRegionFilter(
             onlineRegion: selectedOnlineRegion,
@@ -423,17 +494,47 @@ final class MapShellController: CommunityMapOpenHandling {
         }
     }
 
+    private func hydrateCachedServerDataIfNeeded() async {
+        var shouldSyncCommunityContext = false
+
+        if baseMapStyles.isEmpty, let cachedStyles = try? loadCachedStyles() {
+            baseMapStyles = cachedStyles
+        }
+        if regionProviders.isEmpty, let cachedProviders = try? loadCachedRegions() {
+            regionProviders = cachedProviders
+            syncRegionBrowserState()
+            shouldSyncCommunityContext = true
+        }
+        if offlineRegions.isEmpty {
+            offlineRegions = await loadOfflineRegions().split.visible
+            shouldSyncCommunityContext = true
+        }
+
+        if shouldSyncCommunityContext {
+            scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
+        }
+    }
+
     func loadServerDataIfNeeded() async {
         guard !hasLoadedInitialData else {
             return
         }
         hasLoadedInitialData = true
-        await refreshServerData(force: false)
+
+        // Bootstrap from cache for fast paint, then force-refresh mutable server data.
+        await hydrateCachedServerDataIfNeeded()
+        await refreshEntitlements(force: false)
+        await refreshServerData(force: true)
     }
 
     func reloadServerData() async {
+        await refreshEntitlements(force: true)
         await refreshServerData(force: true)
         flushPendingCommunityMapOpenRequestIfPossible()
+    }
+
+    func refreshEntitlementsIfNeeded() async {
+        await refreshEntitlements(force: false)
     }
 
     @discardableResult
@@ -455,7 +556,8 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     func openOnlineRegionFromRegions(_ region: NavRegion) {
-        guard let target = SelectedOnlineMapTarget(regionID: region.id) else {
+        guard canAccessRegion(region),
+              let target = SelectedOnlineMapTarget(regionID: region.id) else {
             return
         }
         setMapReturnTab(selectedMainMenuTab)
@@ -464,7 +566,8 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     func openOfflineRegionFromRegions(_ region: OfflineRegionListItem) {
-        guard let target = region.selectedTarget else {
+        guard canAccessOfflineRegion(region),
+              let target = region.selectedTarget else {
             return
         }
         setMapReturnTab(selectedMainMenuTab)
@@ -617,6 +720,11 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     func handleOnlineRegionTap(_ region: NavRegion) -> OnlineRegionBrowseResult {
+        guard canAccessRegion(region) else {
+            presentProFeaturePrompt(for: region)
+            return .ignored
+        }
+
         switch resolveOnlineRegionClickAction(region) {
         case .ignore:
             return .ignored
@@ -629,6 +737,10 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     func handleRootProviderRegionTap(providerID: String, region: NavRegion) -> OnlineRegionBrowseResult {
+        guard canAccessRegion(region) else {
+            presentProFeaturePrompt(for: region)
+            return .ignored
+        }
         guard let rootNavRegion,
               let providerRegion = rootNavRegion.subRegions.first(where: { $0.id == providerRegionID(providerID) }) else {
             return .ignored
@@ -781,7 +893,8 @@ final class MapShellController: CommunityMapOpenHandling {
         }
 
         let currentGroups = activeStyleBucket.layerGroups
-        guard let targetGroup = currentGroups[groupID] else {
+        guard let targetGroup = currentGroups[groupID],
+              canAccessLayerGroup(targetGroup) else {
             return
         }
 
@@ -803,7 +916,9 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     func updateActiveLayerOpacity(groupID: String, opacity: Double) {
-        guard let layerOverrideKey = currentLayerOverrideKey else {
+        guard let layerOverrideKey = currentLayerOverrideKey,
+              let targetGroup = activeStyleBucket.layerGroups[groupID],
+              canAccessLayerGroup(targetGroup) else {
             return
         }
 
@@ -1485,11 +1600,15 @@ final class MapShellController: CommunityMapOpenHandling {
             return false
         }
 
-        if availableOnlineRegions.contains(where: { $0.id == normalizedRegionID }) {
-            return true
+        if let onlineRegion = availableOnlineRegions.first(where: { $0.id == normalizedRegionID }) {
+            return canAccessRegion(onlineRegion)
         }
 
-        return offlineRegions.contains(where: { $0.sourceRegionID == normalizedRegionID })
+        if let offlineRegion = offlineRegions.first(where: { $0.sourceRegionID == normalizedRegionID }) {
+            return canAccessOfflineRegion(offlineRegion)
+        }
+
+        return false
     }
 
     @discardableResult
@@ -1500,11 +1619,15 @@ final class MapShellController: CommunityMapOpenHandling {
         }
 
         if let onlineRegion = availableOnlineRegions.first(where: { $0.id == normalizedRegionID }) {
+            guard canAccessRegion(onlineRegion) else {
+                return .unresolved
+            }
             openOnlineRegionFromRegions(onlineRegion)
             return .online
         }
 
         if let offlineRegion = offlineRegions.first(where: { $0.sourceRegionID == normalizedRegionID }),
+           canAccessOfflineRegion(offlineRegion),
            let target = offlineRegion.selectedTarget {
             setMapReturnTab(selectedMainMenuTab)
             selectTarget(.offline(target))
@@ -1566,18 +1689,7 @@ final class MapShellController: CommunityMapOpenHandling {
         }
 
         if !force {
-            if baseMapStyles.isEmpty, let cachedStyles = try? loadCachedStyles() {
-                baseMapStyles = cachedStyles
-            }
-            if regionProviders.isEmpty, let cachedProviders = try? loadCachedRegions() {
-                regionProviders = cachedProviders
-                syncRegionBrowserState()
-                scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
-            }
-            if offlineRegions.isEmpty {
-                offlineRegions = await loadOfflineRegions().split.visible
-                scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
-            }
+            await hydrateCachedServerDataIfNeeded()
         }
 
         isLoadingInitial = regionProviders.isEmpty
@@ -1587,15 +1699,15 @@ final class MapShellController: CommunityMapOpenHandling {
         var errors: [String] = []
 
         do {
-            baseMapStyles = try await refreshStyles()
+            baseMapStyles = try await (force ? forceRefreshStyles() : refreshStyles())
         } catch {
-            if baseMapStyles.isEmpty {
+            if force || baseMapStyles.isEmpty {
                 errors.append("Failed to load base map styles")
             }
         }
 
         do {
-            let result = try await refreshRegions()
+            let result = try await (force ? forceRefreshRegions() : refreshRegions())
             regionProviders = result.providers
             syncRegionBrowserState()
             scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
@@ -1603,7 +1715,7 @@ final class MapShellController: CommunityMapOpenHandling {
                 preferredOnlineStyleIDsByRegion = [:]
             }
         } catch {
-            if regionProviders.isEmpty {
+            if force || regionProviders.isEmpty {
                 errors.append("Failed to load available regions")
             }
         }
@@ -1612,9 +1724,47 @@ final class MapShellController: CommunityMapOpenHandling {
         errorMessage = errors.isEmpty ? nil : errors.joined(separator: "\n")
         isLoadingInitial = false
         isRefreshing = false
+        reconcileEntitlementAccess()
         runSceneOpenEffects()
         advancePendingExternalFileOpenGateIfPossible()
         persistSessionSnapshot()
+    }
+
+    private func refreshEntitlements(force: Bool) async {
+        let didChange = force
+            ? await entitlementsStore.refresh()
+            : await entitlementsStore.refreshIfNeeded()
+        guard didChange else {
+            return
+        }
+        reconcileEntitlementAccess()
+        flushPendingCommunityMapOpenRequestIfPossible()
+    }
+
+    private func reconcileEntitlementAccess() {
+        switch selectedTarget {
+        case let .online(target):
+            guard let onlineRegion = availableOnlineRegions.first(where: { $0.id == target.regionID }) else {
+                return
+            }
+            guard !canAccessRegion(onlineRegion) else {
+                return
+            }
+        case let .offline(target):
+            guard let offlineRegion = offlineRegions.first(where: { $0.id == target.offlineRegionID }) else {
+                return
+            }
+            guard !canAccessOfflineRegion(offlineRegion) else {
+                return
+            }
+        case nil:
+            return
+        }
+
+        selectTarget(nil)
+        if activeShellRoute == .map {
+            returnToMainMenuFromMap()
+        }
     }
 
     private func consumePendingRouteDisplayIfPossible() {

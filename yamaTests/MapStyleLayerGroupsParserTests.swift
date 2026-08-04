@@ -63,7 +63,7 @@ struct MapStyleLayerGroupsParserTests {
         #expect(groups["empty"] == nil)
     }
 
-    @Test func parseStyleRuntimePreservesLayerGroupSourceOrder() throws {
+    @Test func parseStyleRuntimeOrdersLayerGroupsByDisplayOrder() throws {
         let styleJSON = #"""
         {
           "sources": {
@@ -74,15 +74,18 @@ struct MapStyleLayerGroupsParserTests {
           "layer-groups": {
             "slope-angle": {
               "label": "Slope Angle",
+              "display_order": 1,
               "layers": ["slope-layer"],
               "avoid_overlap": true
             },
             "aspect": {
               "label": "Aspect",
+              "display_order": 2,
               "layers": ["aspect-layer"]
             },
             "roads": {
               "label": "Roads",
+              "display_order": 3,
               "layers": ["roads-layer"]
             }
           },

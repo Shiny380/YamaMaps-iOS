@@ -100,6 +100,8 @@ private struct RegionsOnlineContentView: View {
                             ForEach(currentRegion.subRegions, id: \.name) { region in
                                 RegionCard(
                                     region: region,
+                                    isEnabled: controller.canAccessRegion(region),
+                                    isLocked: controller.isRegionLocked(region),
                                     onTap: { controller.handleRegionsOnlineRegionTap(region) },
                                     onInfoTap: { onRegionInfoSelected(region) }
                                 )
@@ -108,6 +110,8 @@ private struct RegionsOnlineContentView: View {
                             ForEach(controller.regionProviders, id: \.id) { provider in
                                 ProviderRegionSection(
                                     provider: provider,
+                                    isRegionEnabled: controller.canAccessRegion,
+                                    isRegionLocked: controller.isRegionLocked,
                                     onRegionTap: { region in
                                         controller.handleRegionsRootProviderRegionTap(
                                             providerID: provider.id,
@@ -206,8 +210,11 @@ private struct RegionNavigationHeader: View {
     }
 }
 
+@MainActor
 private struct ProviderRegionSection: View {
     let provider: MapRegionProvider
+    let isRegionEnabled: (NavRegion) -> Bool
+    let isRegionLocked: (NavRegion) -> Bool
     let onRegionTap: (NavRegion) -> Void
     let onRegionInfoTap: (NavRegion) -> Void
 
@@ -220,6 +227,8 @@ private struct ProviderRegionSection: View {
             ForEach(provider.navRegions, id: \.name) { region in
                 RegionCard(
                     region: region,
+                    isEnabled: isRegionEnabled(region),
+                    isLocked: isRegionLocked(region),
                     onTap: { onRegionTap(region) },
                     onInfoTap: { onRegionInfoTap(region) }
                 )
@@ -229,33 +238,55 @@ private struct ProviderRegionSection: View {
     }
 }
 
+@MainActor
 private struct RegionCard: View {
     let region: NavRegion
+    let isEnabled: Bool
+    let isLocked: Bool
     let onTap: () -> Void
     let onInfoTap: () -> Void
-
-    private var isEnabled: Bool {
-        region.available
-    }
 
     private var showsInfoButton: Bool {
         region.subRegions.isEmpty && region.available
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        ZStack(alignment: .trailing) {
             Button(action: onTap) {
-                Text(region.name)
-                    .font(.headline)
-                    .foregroundStyle(isEnabled ? .primary : .secondary)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 20)
-                    .padding(.vertical, 20)
-                    .contentShape(Rectangle())
+                HStack(spacing: 8) {
+                    Text(region.name)
+                        .font(.headline)
+                        .foregroundStyle(isEnabled ? .primary : .secondary)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 8)
+
+                    if !region.available {
+                        Text("Coming soon")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    } else if isLocked {
+                        Text("Pro")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.red)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 20)
+                .padding(.trailing, showsInfoButton ? 56 : 20)
+                .padding(.vertical, 20)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(!isEnabled)
+            .disabled(!region.available)
+            .frame(maxWidth: .infinity)
+            .background(AppTheme.chromeSecondary)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(Color(uiColor: .separator).opacity(0.18), lineWidth: 1)
+            }
+            .opacity(isEnabled ? 1 : 0.6)
 
             if showsInfoButton {
                 Button(action: onInfoTap) {
@@ -266,18 +297,11 @@ private struct RegionCard: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
+                .padding(.trailing, 4)
                 .accessibilityLabel("Region info")
             }
         }
-        .padding(.trailing, showsInfoButton ? 4 : 0)
         .frame(maxWidth: .infinity)
-        .background(AppTheme.chromeSecondary)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color(uiColor: .separator).opacity(0.18), lineWidth: 1)
-        }
-        .opacity(isEnabled ? 1 : 0.6)
     }
 }
 

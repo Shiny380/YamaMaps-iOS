@@ -336,4 +336,51 @@ struct MapStyleLoadCallbackTests {
 
         #expect(updated == nil)
     }
+
+    @Test func matchingCallbackPreservesLockedGroupMetadataWithoutConcreteLayers() {
+        let bucket = StyleStateBucket(
+            selectedStyleID: "terrain",
+            requestedStyleURI: "https://example.com/terrain.json"
+        )
+        let styleJSON = #"""
+        {
+          "sources": {
+            "base": { "type": "vector" }
+          },
+          "layer-groups": {
+            "free": {
+              "label": "Free",
+              "layers": ["free-fill"]
+            },
+            "satellite": {
+              "label": "Satellite",
+              "access": "pro",
+              "layers": ["satellite-fill"]
+            }
+          },
+          "layers": [
+            {
+              "id": "free-fill",
+              "source": "base"
+            }
+          ]
+        }
+        """#
+
+        let updated = applyStyleLoadedCallback(
+            currentBucket: bucket,
+            loadedStyleURI: "https://example.com/terrain.json",
+            loadedStyleJSON: styleJSON,
+            resolvedStyleID: "terrain"
+        )
+
+        #expect(updated?.layerGroups["satellite"] == LayerGroup(
+            id: "satellite",
+            label: "Satellite",
+            access: .pro,
+            layers: [],
+            visible: false,
+            opacity: 0.6
+        ))
+    }
 }

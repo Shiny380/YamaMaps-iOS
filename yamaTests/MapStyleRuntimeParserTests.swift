@@ -311,6 +311,88 @@ struct MapStyleRuntimeParserTests {
 
         #expect(runtime.tileSources["legend-source"]?.legend == nil)
     }
+
+    @Test func ordersLayerGroupsByDisplayOrderWithDeterministicFallbacks() throws {
+        let styleJSON = #"""
+        {
+          "sources": {},
+          "layer-groups": {
+            "alpha": {
+              "label": "Alpha",
+              "display_order": true,
+              "layers": []
+            },
+            "zeta": {
+              "label": "Zeta",
+              "layers": []
+            },
+            "aspect": {
+              "label": "Aspect",
+              "display_order": 2,
+              "layers": []
+            },
+            "skiing": {
+              "label": "Skiing",
+              "display_order": 1,
+              "layers": []
+            },
+            "hiking": {
+              "label": "Hiking",
+              "display_order": 1,
+              "layers": []
+            }
+          },
+          "layers": []
+        }
+        """#
+
+        let runtime = try parseStyleRuntime(styleJSON: styleJSON)
+
+        #expect(runtime.layerGroupOrder == ["hiking", "skiing", "aspect", "alpha", "zeta"])
+    }
+
+    @Test func preservesLockedLayerGroupMetadataWhenConcreteLayersAreFilteredOut() throws {
+        let styleJSON = #"""
+        {
+          "sources": {
+            "base": { "type": "vector" }
+          },
+          "layer-groups": {
+            "free": {
+              "label": "Free",
+              "layers": ["free-fill"]
+            },
+            "pro": {
+              "label": "Pro",
+              "access": "pro",
+              "layers": ["pro-fill", "pro-ref"]
+            }
+          },
+          "layers": [
+            { "id": "free-fill", "source": "base" }
+          ]
+        }
+        """#
+
+        let runtime = try parseStyleRuntime(styleJSON: styleJSON)
+
+        #expect(runtime.layerGroupOrder == ["free", "pro"])
+        #expect(runtime.layerGroups["free"] == LayerGroup(
+            id: "free",
+            label: "Free",
+            layers: [StyleLayer(id: "free-fill")],
+            visible: true,
+            opacity: 0.6
+        ))
+        #expect(runtime.layerGroups["pro"] == LayerGroup(
+            id: "pro",
+            label: "Pro",
+            access: .pro,
+            layers: [],
+            visible: false,
+            opacity: 0.6
+        ))
+    }
 }
 
 private func legendRuntimeStyleJSON(legendJSON: String) -> String {

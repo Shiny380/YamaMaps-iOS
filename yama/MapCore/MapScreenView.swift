@@ -12,6 +12,7 @@ struct MapScreenView: View {
     let rootAvailableRegion: NavRegion?
     let offlineRegions: [OfflineRegionListItem]
     let currentAllowLayering: Bool
+    let entitlements: UserEntitlements
     let selectionColor: Color
     let onBack: () -> Void
     let onPresentSheet: (MapSceneSheet?) -> Void
@@ -20,6 +21,7 @@ struct MapScreenView: View {
     let onLayerVisibilityChange: (String, Bool) -> Void
     let onLayerOpacityChange: (String, Double) -> Void
     let onAllowLayeringChange: (Bool) -> Void
+    let onLockedLayerTap: (LayerGroup) -> Void
     let onActivityStateChange: (MapActivityState) -> Void
     let onBeginDrawing: () -> Void
     let onRequestCloseDrawing: (@escaping @MainActor @Sendable () -> Void) -> Void
@@ -103,6 +105,7 @@ struct MapScreenView: View {
         rootAvailableRegion: NavRegion?,
         offlineRegions: [OfflineRegionListItem],
         currentAllowLayering: Bool,
+        entitlements: UserEntitlements,
         selectionColor: Color,
         onBack: @escaping () -> Void,
         onPresentSheet: @escaping (MapSceneSheet?) -> Void,
@@ -111,6 +114,7 @@ struct MapScreenView: View {
         onLayerVisibilityChange: @escaping (String, Bool) -> Void,
         onLayerOpacityChange: @escaping (String, Double) -> Void,
         onAllowLayeringChange: @escaping (Bool) -> Void,
+        onLockedLayerTap: @escaping (LayerGroup) -> Void,
         onActivityStateChange: @escaping (MapActivityState) -> Void,
         onBeginDrawing: @escaping () -> Void,
         onRequestCloseDrawing: @escaping (@escaping @MainActor @Sendable () -> Void) -> Void,
@@ -145,6 +149,7 @@ struct MapScreenView: View {
         self.rootAvailableRegion = rootAvailableRegion
         self.offlineRegions = offlineRegions
         self.currentAllowLayering = currentAllowLayering
+        self.entitlements = entitlements
         self.selectionColor = selectionColor
         self.onBack = onBack
         self.onPresentSheet = onPresentSheet
@@ -153,6 +158,7 @@ struct MapScreenView: View {
         self.onLayerVisibilityChange = onLayerVisibilityChange
         self.onLayerOpacityChange = onLayerOpacityChange
         self.onAllowLayeringChange = onAllowLayeringChange
+        self.onLockedLayerTap = onLockedLayerTap
         self.onActivityStateChange = onActivityStateChange
         self.onBeginDrawing = onBeginDrawing
         self.onRequestCloseDrawing = onRequestCloseDrawing
@@ -346,6 +352,7 @@ struct MapScreenView: View {
         MapSceneLayerSheetState(
             input: liveInput,
             selectedOnlineRegion: selectedOnlineRegion,
+            entitlements: entitlements,
             layerGroups: liveInput.orderedLayerGroups,
             allowLayering: currentAllowLayering
         )
@@ -613,7 +620,8 @@ struct MapScreenView: View {
                 onBaseMapSelected: onBaseMapSelected,
                 onLayerVisibilityChange: onLayerVisibilityChange,
                 onLayerOpacityChange: onLayerOpacityChange,
-                onAllowLayeringChange: onAllowLayeringChange
+                onAllowLayeringChange: onAllowLayeringChange,
+                onLockedLayerTap: onLockedLayerTap
             )
         }
         .sheet(isPresented: offlineRegionSaveDialogBinding) {

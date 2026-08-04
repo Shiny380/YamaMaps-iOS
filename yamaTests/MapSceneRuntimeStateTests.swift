@@ -132,6 +132,19 @@ struct MapSceneRuntimeStateTests {
         #expect(bucket.orderedLayerGroups.map(\.id) == ["aspect", "hillshade", "slope-angle"])
     }
 
+    @Test func orderedLayerGroupsSortsUnorderedFallbackIDs() {
+        let groups = [
+            "zeta": LayerGroup(id: "zeta", label: "Zeta", layers: []),
+            "aspect": LayerGroup(id: "aspect", label: "Aspect", layers: []),
+            "hiking": LayerGroup(id: "hiking", label: "Hiking", layers: [])
+        ]
+
+        #expect(resolveOrderedLayerGroups(
+            layerGroups: groups,
+            layerGroupOrder: ["hiking"]
+        ).map(\.id) == ["hiking", "aspect", "zeta"])
+    }
+
     @Test func withRequestedStyleKeepsLoadedRuntimeWhenURIIsUnchanged() {
         let bucket = StyleStateBucket(
             selectedStyleID: "terrain",

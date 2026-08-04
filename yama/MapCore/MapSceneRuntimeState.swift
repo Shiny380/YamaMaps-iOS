@@ -111,6 +111,7 @@ struct TileSource: Equatable, Sendable, Codable {
 struct LayerGroup: Equatable, Sendable, Codable {
     let id: String
     let label: String
+    let access: EntitlementAccessLevel
     let isRaster: Bool
     let layers: [StyleLayer]
     let visible: Bool
@@ -120,6 +121,7 @@ struct LayerGroup: Equatable, Sendable, Codable {
     init(
         id: String,
         label: String,
+        access: EntitlementAccessLevel = .free,
         isRaster: Bool = false,
         layers: [StyleLayer],
         visible: Bool = true,
@@ -128,6 +130,7 @@ struct LayerGroup: Equatable, Sendable, Codable {
     ) {
         self.id = id
         self.label = label
+        self.access = access
         self.isRaster = isRaster
         self.layers = layers
         self.visible = visible
@@ -139,6 +142,7 @@ struct LayerGroup: Equatable, Sendable, Codable {
         LayerGroup(
             id: id,
             label: label,
+            access: access,
             isRaster: isRaster,
             layers: layers,
             visible: visible,
@@ -151,6 +155,7 @@ struct LayerGroup: Equatable, Sendable, Codable {
         LayerGroup(
             id: id,
             label: label,
+            access: access,
             isRaster: isRaster,
             layers: layers,
             visible: visible,
@@ -163,6 +168,7 @@ struct LayerGroup: Equatable, Sendable, Codable {
         LayerGroup(
             id: id,
             label: label,
+            access: access,
             isRaster: isRaster,
             layers: layers,
             visible: override.visible ?? visible,
@@ -268,7 +274,10 @@ func resolveOrderedLayerGroups(
         orderedGroups.append(group)
     }
 
-    for (groupID, group) in layerGroups where seenIDs.insert(groupID).inserted {
+    for groupID in layerGroups.keys.sorted() {
+        guard let group = layerGroups[groupID], seenIDs.insert(groupID).inserted else {
+            continue
+        }
         orderedGroups.append(group)
     }
 

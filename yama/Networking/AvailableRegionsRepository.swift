@@ -43,6 +43,29 @@ struct NavRegion: Equatable, Sendable {
     let availableStyleIDs: [String]
     let defaultStyleID: String?
     let info: NavRegionInfo?
+    let access: EntitlementAccessLevel
+
+    init(
+        id: String,
+        name: String,
+        bounds: RegionBounds?,
+        available: Bool,
+        subRegions: [NavRegion],
+        availableStyleIDs: [String],
+        defaultStyleID: String?,
+        info: NavRegionInfo?,
+        access: EntitlementAccessLevel = .free
+    ) {
+        self.id = id
+        self.name = name
+        self.bounds = bounds
+        self.available = available
+        self.subRegions = subRegions
+        self.availableStyleIDs = availableStyleIDs
+        self.defaultStyleID = defaultStyleID
+        self.info = info
+        self.access = access
+    }
 }
 
 struct RefreshAvailableRegionsResult: Equatable, Sendable {
@@ -80,9 +103,19 @@ struct AvailableRegionsRepository {
         return Self.parseProviders(from: Data(snapshot.rawJSON.utf8))
     }
 
-    func refreshRegions() async throws -> RefreshAvailableRegionsResult {
+    func refreshRegions(forceRefresh: Bool = false) async throws -> RefreshAvailableRegionsResult {
+        let headers = forceRefresh
+            ? [
+                "Cache-Control": "no-cache, no-store, max-age=0",
+                "Pragma": "no-cache"
+            ]
+            : [:]
         let response = try await client.send(
-            HTTPRequest(url: try endpoints.availableRegionsURL())
+            HTTPRequest(
+                url: try endpoints.availableRegionsURL(),
+                cachePolicy: forceRefresh ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy,
+                headers: headers
+            )
         )
 
         guard (200..<300).contains(response.statusCode) else {
@@ -233,7 +266,8 @@ struct AvailableRegionsRepository {
             subRegions: subRegions,
             availableStyleIDs: availableStyleIDs,
             defaultStyleID: defaultStyleID.isEmpty ? nil : defaultStyleID,
-            info: info
+            info: info,
+            access: EntitlementAccessLevel(rawServerValue: json["access"] as? String)
         )
     }
 
