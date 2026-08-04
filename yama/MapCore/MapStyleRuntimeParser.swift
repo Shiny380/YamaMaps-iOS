@@ -10,7 +10,7 @@ func parseStyleRuntime(styleJSON: String) throws -> (tileSources: [String: TileS
         return ([:], [:], [])
     }
 
-    let definitions = parseLayerGroupDefinitions(root: root, styleJSON: styleJSON)
+    let definitions = parseLayerGroupDefinitions(root: root)
     var groups = buildInitialLayerGroups(definitions: definitions)
     var sources = parseInitialTileSources(root: root)
     let styleLayers = root["layers"] as? [[String: Any]] ?? []
@@ -54,6 +54,7 @@ func parseStyleRuntime(styleJSON: String) throws -> (tileSources: [String: TileS
             groups[groupID] = LayerGroup(
                 id: group.id,
                 label: group.label,
+                access: group.access,
                 isRaster: source.isRaster,
                 layers: group.layers + [StyleLayer(id: layerID)],
                 visible: visibility == "visible",
@@ -66,19 +67,22 @@ func parseStyleRuntime(styleJSON: String) throws -> (tileSources: [String: TileS
     let retainedSources = sources.filter { _, source in
         !source.layers.isEmpty || source.type == "raster-dem"
     }
-    let retainedGroups = groups.filter { !$0.value.layers.isEmpty }
-    let retainedGroupOrder = definitions.orderedIDs.filter { retainedGroups[$0] != nil }
-    return (retainedSources, retainedGroups, retainedGroupOrder)
+    return (retainedSources, groups, definitions.orderedIDs)
 }
 
 func parseStyleLayerGroups(styleJSON: String) -> [String: LayerGroup] {
-    (try? parseStyleRuntime(styleJSON: styleJSON).layerGroups) ?? [:]
+    guard let groups = try? parseStyleRuntime(styleJSON: styleJSON).layerGroups else {
+        return [:]
+    }
+    return groups.filter { !$0.value.layers.isEmpty }
 }
 
 private struct LayerGroupDefinition {
     let label: String
+    let access: EntitlementAccessLevel
     let layerIDs: [String]
     let avoidOverlap: Bool
+    let displayOrder: Int?
 }
 
 private struct LayerGroupDefinitions {
@@ -86,16 +90,11 @@ private struct LayerGroupDefinitions {
     let orderedIDs: [String]
 }
 
-func parseStyleLayerGroupOrder(styleJSON: String) -> [String] {
-    orderedKeysInNamedObject("layer-groups", json: styleJSON)
-}
-
-private func parseLayerGroupDefinitions(root: [String: Any], styleJSON: String) -> LayerGroupDefinitions {
+private func parseLayerGroupDefinitions(root: [String: Any]) -> LayerGroupDefinitions {
     guard let groupJSONByID = root["layer-groups"] as? [String: Any] else {
         return LayerGroupDefinitions(byID: [:], orderedIDs: [])
     }
 
-    let orderedIDs = parseStyleLayerGroupOrder(styleJSON: styleJSON)
     let definitionsByID = groupJSONByID.reduce(into: [String: LayerGroupDefinition]()) { partial, entry in
         guard let group = entry.value as? [String: Any],
               let label = group["label"] as? String,
@@ -105,214 +104,37 @@ private func parseLayerGroupDefinitions(root: [String: Any], styleJSON: String) 
 
         partial[entry.key] = LayerGroupDefinition(
             label: label,
+            access: EntitlementAccessLevel(rawServerValue: group["access"] as? String),
             layerIDs: rawLayerIDs,
-            avoidOverlap: (group["avoid_overlap"] as? Bool) ?? false
+            avoidOverlap: (group["avoid_overlap"] as? Bool) ?? false,
+            displayOrder: parseLayerGroupDisplayOrder(group["display_order"])
         )
     }
 
-    let retainedOrderedIDs = orderedIDs.filter { definitionsByID[$0] != nil }
-    let unorderedRemainder = definitionsByID.keys.filter { !retainedOrderedIDs.contains($0) }
-    return LayerGroupDefinitions(
-        byID: definitionsByID,
-        orderedIDs: retainedOrderedIDs + unorderedRemainder
-    )
+    let orderedIDs = definitionsByID
+        .map { (id: $0.key, displayOrder: $0.value.displayOrder) }
+        .sorted { lhs, rhs in
+            switch (lhs.displayOrder, rhs.displayOrder) {
+            case let (lhsOrder?, rhsOrder?):
+                lhsOrder == rhsOrder ? lhs.id < rhs.id : lhsOrder < rhsOrder
+            case (.some, .none):
+                true
+            case (.none, .some):
+                false
+            case (.none, .none):
+                lhs.id < rhs.id
+            }
+        }
+        .map(\.id)
+    return LayerGroupDefinitions(byID: definitionsByID, orderedIDs: orderedIDs)
 }
 
-private func orderedKeysInNamedObject(_ objectName: String, json: String) -> [String] {
-    let scanner = JSONKeyOrderScanner(text: json)
-    return scanner.orderedKeys(inObjectNamed: objectName)
-}
-
-private struct JSONKeyOrderScanner {
-    private let characters: [Character]
-
-    init(text: String) {
-        characters = Array(text)
-    }
-
-    func orderedKeys(inObjectNamed objectName: String) -> [String] {
-        var index = 0
-        guard consumeObjectStart(&index) else {
-            return []
-        }
-
-        while true {
-            skipWhitespace(&index)
-            if consumeObjectEnd(&index) {
-                return []
-            }
-            guard let key = parseString(&index) else {
-                return []
-            }
-            skipWhitespace(&index)
-            guard consumeColon(&index) else {
-                return []
-            }
-            skipWhitespace(&index)
-
-            if key == objectName {
-                return parseImmediateObjectKeys(&index)
-            }
-
-            guard skipValue(&index) else {
-                return []
-            }
-            skipWhitespace(&index)
-            if consumeComma(&index) {
-                continue
-            }
-            if consumeObjectEnd(&index) {
-                return []
-            }
-            return []
-        }
-    }
-
-    private func parseImmediateObjectKeys(_ index: inout Int) -> [String] {
-        guard consumeObjectStart(&index) else {
-            return []
-        }
-
-        var keys: [String] = []
-        while true {
-            skipWhitespace(&index)
-            if consumeObjectEnd(&index) {
-                return keys
-            }
-            guard let key = parseString(&index) else {
-                return []
-            }
-            keys.append(key)
-            skipWhitespace(&index)
-            guard consumeColon(&index) else {
-                return []
-            }
-            skipWhitespace(&index)
-            guard skipValue(&index) else {
-                return []
-            }
-            skipWhitespace(&index)
-            if consumeComma(&index) {
-                continue
-            }
-            if consumeObjectEnd(&index) {
-                return keys
-            }
-            return []
-        }
-    }
-
-    private func skipValue(_ index: inout Int) -> Bool {
-        skipWhitespace(&index)
-        guard index < characters.count else {
-            return false
-        }
-
-        switch characters[index] {
-        case "{":
-            index += 1
-            while true {
-                skipWhitespace(&index)
-                if consumeObjectEnd(&index) {
-                    return true
-                }
-                guard parseString(&index) != nil else {
-                    return false
-                }
-                skipWhitespace(&index)
-                guard consumeColon(&index) else {
-                    return false
-                }
-                guard skipValue(&index) else {
-                    return false
-                }
-                skipWhitespace(&index)
-                if consumeComma(&index) {
-                    continue
-                }
-                if consumeObjectEnd(&index) {
-                    return true
-                }
-                return false
-            }
-        case "[":
-            index += 1
-            while true {
-                skipWhitespace(&index)
-                if consumeArrayEnd(&index) {
-                    return true
-                }
-                guard skipValue(&index) else {
-                    return false
-                }
-                skipWhitespace(&index)
-                if consumeComma(&index) {
-                    continue
-                }
-                if consumeArrayEnd(&index) {
-                    return true
-                }
-                return false
-            }
-        case "\"":
-            return parseString(&index) != nil
-        default:
-            while index < characters.count,
-                  ![",", "}", "]"].contains(characters[index]),
-                  !characters[index].isWhitespace {
-                index += 1
-            }
-            return true
-        }
-    }
-
-    private func parseString(_ index: inout Int) -> String? {
-        guard index < characters.count, characters[index] == "\"" else {
-            return nil
-        }
-        index += 1
-
-        var value = ""
-        while index < characters.count {
-            let character = characters[index]
-            if character == "\\" {
-                index += 1
-                guard index < characters.count else {
-                    return nil
-                }
-                value.append(characters[index])
-                index += 1
-                continue
-            }
-            if character == "\"" {
-                index += 1
-                return value
-            }
-            value.append(character)
-            index += 1
-        }
+private func parseLayerGroupDisplayOrder(_ value: Any?) -> Int? {
+    guard let number = value as? NSNumber,
+          CFGetTypeID(number) != CFBooleanGetTypeID() else {
         return nil
     }
-
-    private func skipWhitespace(_ index: inout Int) {
-        while index < characters.count, characters[index].isWhitespace {
-            index += 1
-        }
-    }
-
-    private func consumeObjectStart(_ index: inout Int) -> Bool { consume("{", &index) }
-    private func consumeObjectEnd(_ index: inout Int) -> Bool { consume("}", &index) }
-    private func consumeArrayEnd(_ index: inout Int) -> Bool { consume("]", &index) }
-    private func consumeColon(_ index: inout Int) -> Bool { consume(":", &index) }
-    private func consumeComma(_ index: inout Int) -> Bool { consume(",", &index) }
-
-    private func consume(_ character: Character, _ index: inout Int) -> Bool {
-        guard index < characters.count, characters[index] == character else {
-            return false
-        }
-        index += 1
-        return true
-    }
+    return value as? Int
 }
 
 private func buildInitialLayerGroups(definitions: LayerGroupDefinitions) -> [String: LayerGroup] {
@@ -320,7 +142,9 @@ private func buildInitialLayerGroups(definitions: LayerGroupDefinitions) -> [Str
         partial[entry.key] = LayerGroup(
             id: entry.key,
             label: entry.value.label,
+            access: entry.value.access,
             layers: [],
+            visible: false,
             avoidOverlap: entry.value.avoidOverlap
         )
     }

@@ -7,6 +7,7 @@ struct MapSceneLayerSheetView: View {
     let onLayerVisibilityChange: (String, Bool) -> Void
     let onLayerOpacityChange: (String, Double) -> Void
     let onAllowLayeringChange: (Bool) -> Void
+    let onLockedLayerTap: (LayerGroup) -> Void
 
     @State private var viewState: MapSceneLayerSheetState
 
@@ -16,7 +17,8 @@ struct MapSceneLayerSheetView: View {
         onBaseMapSelected: @escaping (MapStyle) -> Void,
         onLayerVisibilityChange: @escaping (String, Bool) -> Void = { _, _ in },
         onLayerOpacityChange: @escaping (String, Double) -> Void = { _, _ in },
-        onAllowLayeringChange: @escaping (Bool) -> Void = { _ in }
+        onAllowLayeringChange: @escaping (Bool) -> Void = { _ in },
+        onLockedLayerTap: @escaping (LayerGroup) -> Void = { _ in }
     ) {
         self.state = state
         self.onDismiss = onDismiss
@@ -24,6 +26,7 @@ struct MapSceneLayerSheetView: View {
         self.onLayerVisibilityChange = onLayerVisibilityChange
         self.onLayerOpacityChange = onLayerOpacityChange
         self.onAllowLayeringChange = onAllowLayeringChange
+        self.onLockedLayerTap = onLockedLayerTap
         _viewState = State(initialValue: state)
     }
 
@@ -59,22 +62,7 @@ struct MapSceneLayerSheetView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(viewState.normalLayerGroups, id: \.id) { group in
-                            MapSceneLayerGroupRow(
-                                group: group,
-                                isExpanded: viewState.isExpanded(groupID: group.id),
-                                useRadioIcon: false,
-                                onExpansionToggle: {
-                                    viewState = viewState.togglingExpanded(groupID: group.id)
-                                },
-                                onVisibilityChange: { isVisible in
-                                    viewState = viewState.updatingVisibility(groupID: group.id, isVisible: isVisible)
-                                    onLayerVisibilityChange(group.id, isVisible)
-                                },
-                                onOpacityChange: { opacity in
-                                    viewState = viewState.updatingOpacity(groupID: group.id, opacity: opacity)
-                                    onLayerOpacityChange(group.id, opacity)
-                                }
-                            )
+                            layerGroupRow(group: group, useRadioIcon: false)
                         }
 
                         if !viewState.normalLayerGroups.isEmpty && !viewState.overlapLayerGroups.isEmpty {
@@ -82,38 +70,11 @@ struct MapSceneLayerSheetView: View {
                         }
 
                         if viewState.hasOverlapLayerGroups {
-                            Button {
-                                let updatedAllowLayering = !viewState.allowLayering
-                                viewState = viewState.updatingAllowLayering(updatedAllowLayering)
-                                onAllowLayeringChange(updatedAllowLayering)
-                            } label: {
-                                HStack {
-                                    Image(systemName: viewState.allowLayering ? "checkmark.square.fill" : "square")
-                                        .foregroundStyle(.tint)
-                                    Text("Allow layering")
-                                        .foregroundStyle(.primary)
-                                }
-                            }
-                            .buttonStyle(.plain)
+                            allowLayeringControl
                         }
 
                         ForEach(viewState.overlapLayerGroups, id: \.id) { group in
-                            MapSceneLayerGroupRow(
-                                group: group,
-                                isExpanded: viewState.isExpanded(groupID: group.id),
-                                useRadioIcon: !viewState.allowLayering,
-                                onExpansionToggle: {
-                                    viewState = viewState.togglingExpanded(groupID: group.id)
-                                },
-                                onVisibilityChange: { isVisible in
-                                    viewState = viewState.updatingVisibility(groupID: group.id, isVisible: isVisible)
-                                    onLayerVisibilityChange(group.id, isVisible)
-                                },
-                                onOpacityChange: { opacity in
-                                    viewState = viewState.updatingOpacity(groupID: group.id, opacity: opacity)
-                                    onLayerOpacityChange(group.id, opacity)
-                                }
-                            )
+                            layerGroupRow(group: group, useRadioIcon: !viewState.allowLayering)
                         }
                     }
                 }
@@ -131,12 +92,64 @@ struct MapSceneLayerSheetView: View {
             viewState = newState.mergingPresentationState(from: viewState)
         }
     }
+
+    private var allowLayeringControl: some View {
+        Button {
+            let updatedAllowLayering = !viewState.allowLayering
+            viewState = viewState.updatingAllowLayering(updatedAllowLayering)
+            onAllowLayeringChange(updatedAllowLayering)
+        } label: {
+            HStack {
+                Image(systemName: viewState.allowLayering ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(.tint)
+                Text("Allow layering")
+                    .foregroundStyle(.primary)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func layerGroupRow(group: LayerGroup, useRadioIcon: Bool) -> some View {
+        let isEnabled = viewState.canAccess(group)
+        MapSceneLayerGroupRow(
+            group: group,
+            isExpanded: viewState.isExpanded(groupID: group.id) && isEnabled,
+            useRadioIcon: useRadioIcon,
+            isEnabled: isEnabled,
+            isLocked: viewState.isLocked(group),
+            onExpansionToggle: {
+                guard isEnabled else {
+                    onLockedLayerTap(group)
+                    return
+                }
+                viewState = viewState.togglingExpanded(groupID: group.id)
+            },
+            onVisibilityChange: { isVisible in
+                guard isEnabled else {
+                    onLockedLayerTap(group)
+                    return
+                }
+                viewState = viewState.updatingVisibility(groupID: group.id, isVisible: isVisible)
+                onLayerVisibilityChange(group.id, isVisible)
+            },
+            onOpacityChange: { opacity in
+                guard isEnabled else {
+                    return
+                }
+                viewState = viewState.updatingOpacity(groupID: group.id, opacity: opacity)
+                onLayerOpacityChange(group.id, opacity)
+            }
+        )
+    }
 }
 
 private struct MapSceneLayerGroupRow: View {
     let group: LayerGroup
     let isExpanded: Bool
     let useRadioIcon: Bool
+    let isEnabled: Bool
+    let isLocked: Bool
     let onExpansionToggle: () -> Void
     let onVisibilityChange: (Bool) -> Void
     let onOpacityChange: (Double) -> Void
@@ -155,6 +168,12 @@ private struct MapSceneLayerGroupRow: View {
                 } label: {
                     HStack(spacing: 12) {
                         Text(group.label)
+                            .foregroundStyle(isEnabled ? .primary : .secondary)
+                        if isLocked {
+                            Text("Pro")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.red)
+                        }
                         Spacer()
                         Image(systemName: symbolName)
                             .foregroundStyle(.tint)
@@ -164,6 +183,7 @@ private struct MapSceneLayerGroupRow: View {
                 }
                 .buttonStyle(.plain)
             }
+            .opacity(isEnabled ? 1 : 0.6)
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: 4) {
@@ -178,6 +198,7 @@ private struct MapSceneLayerGroupRow: View {
                         in: 0...1,
                         step: 0.05
                     )
+                    .disabled(!isEnabled)
                 }
                 .padding(.leading, 28)
             }
@@ -185,6 +206,9 @@ private struct MapSceneLayerGroupRow: View {
     }
 
     private var symbolName: String {
+        if !isEnabled {
+            return useRadioIcon ? "circle" : "square"
+        }
         if useRadioIcon {
             return group.visible ? "largecircle.fill.circle" : "circle"
         }

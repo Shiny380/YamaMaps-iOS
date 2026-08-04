@@ -30,9 +30,19 @@ struct BaseMapStylesRepository {
         return BaseMapStylesStore.parseStyles(rawJSON: snapshot.rawJSON) ?? []
     }
 
-    func refreshStyles() async throws -> [MapStyle] {
+    func refreshStyles(forceRefresh: Bool = false) async throws -> [MapStyle] {
+        let headers = forceRefresh
+            ? [
+                "Cache-Control": "no-cache, no-store, max-age=0",
+                "Pragma": "no-cache"
+            ]
+            : [:]
         let response = try await client.send(
-            HTTPRequest(url: try endpoints.baseStylesURL(id: "ignored"))
+            HTTPRequest(
+                url: try endpoints.baseStylesURL(id: "ignored"),
+                cachePolicy: forceRefresh ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy,
+                headers: headers
+            )
         )
 
         guard (200..<300).contains(response.statusCode) else {

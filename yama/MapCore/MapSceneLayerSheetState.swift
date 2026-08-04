@@ -8,10 +8,12 @@ struct MapSceneLayerSheetState: Equatable, Sendable {
     let layerGroups: [LayerGroup]
     let allowLayering: Bool
     let expandedGroupIDs: Set<String>
+    let entitlements: UserEntitlements
 
     init(
         input: MapSceneInput,
         selectedOnlineRegion: NavRegion?,
+        entitlements: UserEntitlements,
         layerGroups: [LayerGroup] = [],
         allowLayering: Bool = false,
         expandedGroupIDs: Set<String> = []
@@ -38,7 +40,8 @@ struct MapSceneLayerSheetState: Equatable, Sendable {
             baseMapSelectionEnabled: baseMapSelectionEnabled,
             layerGroups: layerGroups,
             allowLayering: allowLayering,
-            expandedGroupIDs: expandedGroupIDs
+            expandedGroupIDs: expandedGroupIDs,
+            entitlements: entitlements
         )
     }
 
@@ -49,7 +52,8 @@ struct MapSceneLayerSheetState: Equatable, Sendable {
         baseMapSelectionEnabled: Bool,
         layerGroups: [LayerGroup],
         allowLayering: Bool,
-        expandedGroupIDs: Set<String>
+        expandedGroupIDs: Set<String>,
+        entitlements: UserEntitlements
     ) {
         self.isPresented = isPresented
         self.baseMaps = baseMaps
@@ -58,6 +62,7 @@ struct MapSceneLayerSheetState: Equatable, Sendable {
         self.layerGroups = layerGroups
         self.allowLayering = allowLayering
         self.expandedGroupIDs = expandedGroupIDs
+        self.entitlements = entitlements
     }
 
     var normalLayerGroups: [LayerGroup] {
@@ -76,7 +81,19 @@ struct MapSceneLayerSheetState: Equatable, Sendable {
         expandedGroupIDs.contains(groupID)
     }
 
+    func canAccess(_ group: LayerGroup) -> Bool {
+        EntitlementPolicy.canAccess(group.access, entitlements: entitlements)
+    }
+
+    func isLocked(_ group: LayerGroup) -> Bool {
+        !canAccess(group)
+    }
+
     func togglingExpanded(groupID: String) -> MapSceneLayerSheetState {
+        guard let targetGroup = layerGroups.first(where: { $0.id == groupID }),
+              canAccess(targetGroup) else {
+            return self
+        }
         var expandedGroupIDs = expandedGroupIDs
         if expandedGroupIDs.contains(groupID) {
             expandedGroupIDs.remove(groupID)
@@ -87,7 +104,8 @@ struct MapSceneLayerSheetState: Equatable, Sendable {
     }
 
     func updatingVisibility(groupID: String, isVisible: Bool) -> MapSceneLayerSheetState {
-        guard let targetGroup = layerGroups.first(where: { $0.id == groupID }) else {
+        guard let targetGroup = layerGroups.first(where: { $0.id == groupID }),
+              canAccess(targetGroup) else {
             return self
         }
 
@@ -109,6 +127,11 @@ struct MapSceneLayerSheetState: Equatable, Sendable {
     }
 
     func updatingOpacity(groupID: String, opacity: Double) -> MapSceneLayerSheetState {
+        guard let targetGroup = layerGroups.first(where: { $0.id == groupID }),
+              canAccess(targetGroup) else {
+            return self
+        }
+
         let clampedOpacity = min(max(opacity, 0), 1)
         let update = updateLayerGroups(currentGroups: layerGroupsByID, groupID: groupID) { group in
             group.updatingOpacity(clampedOpacity)
@@ -158,7 +181,8 @@ struct MapSceneLayerSheetState: Equatable, Sendable {
             baseMapSelectionEnabled: baseMapSelectionEnabled,
             layerGroups: layerGroups ?? self.layerGroups,
             allowLayering: allowLayering ?? self.allowLayering,
-            expandedGroupIDs: expandedGroupIDs ?? self.expandedGroupIDs
+            expandedGroupIDs: expandedGroupIDs ?? self.expandedGroupIDs,
+            entitlements: entitlements
         )
     }
 }

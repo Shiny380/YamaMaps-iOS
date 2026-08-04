@@ -85,7 +85,7 @@ struct NetworkingParityTests {
 
         #expect(try endpoints.availableRegionsURL().absoluteString == "https://example.com/v1/available_regions")
         #expect(try endpoints.baseStylesURL(id: "ignored").absoluteString == "https://example.com/v1/tiles/styles.json")
-        #expect(try endpoints.styleURL(id: "satellite").absoluteString == "https://example.com/v1/tiles/styles/satellite/style.json")
+        #expect(try endpoints.styleURL(id: "satellite").absoluteString == "https://example.com/v1/be/styles/satellite/style.json")
     }
 
     @Test func endpointBuilderBuildsFilteredStyleURLWithRepeatedOrderedSourceParams() throws {

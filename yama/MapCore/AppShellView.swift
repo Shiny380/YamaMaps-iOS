@@ -2,6 +2,7 @@ import SwiftUI
 
 @MainActor
 struct AppShellView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var controller: MapShellController
     private let communityMapOpenRouter: CommunityMapOpenRouter
     private let pendingExternalOpenURL: URL?
@@ -46,6 +47,14 @@ struct AppShellView: View {
             communityMapOpenRouter.attachHandler(controller)
             await controller.loadServerDataIfNeeded()
             controller.flushPendingCommunityMapOpenRequestIfPossible()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else {
+                return
+            }
+            Task {
+                await controller.refreshEntitlementsIfNeeded()
+            }
         }
         .onDisappear {
             communityMapOpenRouter.detachHandler(controller)
@@ -110,6 +119,14 @@ private struct AppShellRouteHostView: View {
                 onDone: controller.completeIntroduction
             )
         }
+        .sheet(
+            item: Binding(
+                get: { controller.proFeaturePrompt },
+                set: { if $0 == nil { controller.dismissProFeaturePrompt() } }
+            )
+        ) { prompt in
+            ProFeaturePromptView(prompt: prompt, onDismiss: controller.dismissProFeaturePrompt)
+        }
         .alert(
             controller.activeExternalFileOpenRequest.map {
                 "Open \($0.displayName ?? externalFileOpenDisplayLabel($0.kind))?"
@@ -153,6 +170,7 @@ private struct MapScreenRouteView: View {
             rootAvailableRegion: controller.rootNavRegion,
             offlineRegions: controller.offlineRegions,
             currentAllowLayering: controller.currentAllowLayering,
+            entitlements: controller.entitlements,
             selectionColor: controller.settingsState.activeColorPreset.color,
             onBack: controller.returnToMainMenuFromMap,
             onPresentSheet: controller.presentSheet,
@@ -161,6 +179,7 @@ private struct MapScreenRouteView: View {
             onLayerVisibilityChange: controller.updateActiveLayerVisibility,
             onLayerOpacityChange: controller.updateActiveLayerOpacity,
             onAllowLayeringChange: controller.updateActiveAllowLayering,
+            onLockedLayerTap: controller.presentProFeaturePrompt,
             onActivityStateChange: controller.changeActivityState,
             onBeginDrawing: controller.beginDrawingForSelectedRegion,
             onRequestCloseDrawing: controller.requestCloseDrawingIfDirty,

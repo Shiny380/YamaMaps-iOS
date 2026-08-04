@@ -8,20 +8,37 @@ enum HTTPMethod: String, Sendable {
     case delete = "DELETE"
 }
 
+enum HTTPCachePolicy: Equatable, Sendable {
+    case useProtocolCachePolicy
+    case reloadIgnoringLocalCacheData
+
+    var urlRequestValue: URLRequest.CachePolicy {
+        switch self {
+        case .useProtocolCachePolicy:
+            .useProtocolCachePolicy
+        case .reloadIgnoringLocalCacheData:
+            .reloadIgnoringLocalCacheData
+        }
+    }
+}
+
 struct HTTPRequest: Equatable, Sendable {
     let url: URL
     let method: HTTPMethod
+    let cachePolicy: HTTPCachePolicy
     var headers: [String: String]
     var body: Data?
 
     init(
         url: URL,
         method: HTTPMethod = .get,
+        cachePolicy: HTTPCachePolicy = .useProtocolCachePolicy,
         headers: [String: String] = [:],
         body: Data? = nil
     ) {
         self.url = url
         self.method = method
+        self.cachePolicy = cachePolicy
         self.headers = headers
         self.body = body
     }
@@ -50,6 +67,7 @@ struct URLSessionHTTPTransport: HTTPTransporting {
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         var urlRequest = URLRequest(url: request.url)
+        urlRequest.cachePolicy = request.cachePolicy.urlRequestValue
         urlRequest.httpMethod = request.method.rawValue
         urlRequest.httpBody = request.body
         request.headers.forEach { urlRequest.setValue($1, forHTTPHeaderField: $0) }

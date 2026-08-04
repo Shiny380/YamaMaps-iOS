@@ -20,7 +20,7 @@ struct ServerEndpointBuilder {
     }
 
     func styleURL(id: String) throws -> URL {
-        try url(pathSegments: ["tiles", "styles", id, "style.json"])
+        try url(pathSegments: ["be", "styles", id, "style.json"])
     }
 
     func filteredStyleURL(styleID: String, selectedSourceIDs: [String]) throws -> URL {

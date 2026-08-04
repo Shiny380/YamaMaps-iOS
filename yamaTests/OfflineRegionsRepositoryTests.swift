@@ -113,7 +113,7 @@ struct OfflineRegionsRepositoryTests {
                 sourceRegionID: "source-1",
                 sourceRegionName: "Source One",
                 styleID: "terrain",
-                onlineStyleURI: "https://example.com/v1/tiles/styles/terrain/style.json",
+                onlineStyleURI: "https://example.com/v1/be/styles/terrain/style.json",
                 sourceRegionBounds: RegionBounds(north: 10, east: 11, south: 8, west: 7),
                 defaultRegionMinimumZoom: -4,
                 selectedSourceIDs: ["roads", "contours"]
@@ -130,7 +130,7 @@ struct OfflineRegionsRepositoryTests {
         #expect(repository.offlineRegions.map(\.id) == ["123e4567-e89b-12d3-a456-426614174000"])
         let createRequests = await manager.createRequests
         #expect(createRequests.map(\.nativePackID) == ["region-default-source-1", "123e4567-e89b-12d3-a456-426614174000"])
-        #expect(createRequests[0].styleURI == "https://example.com/v1/tiles/styles/terrain/style.json")
+        #expect(createRequests[0].styleURI == "https://example.com/v1/be/styles/terrain/style.json")
         #expect(createRequests[0].minZoom == 0)
         #expect(createRequests[0].maxZoom == 0)
         #expect(createRequests[1].styleURI == "https://example.com/v1/be/filteredstyle/terrain?source=roads&source=contours")

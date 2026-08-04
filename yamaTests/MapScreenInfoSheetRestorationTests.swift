@@ -12,7 +12,8 @@ struct MapScreenInfoSheetRestorationTests {
                 savedCanvasID: savedCanvas.id,
                 savedCanvasRegionID: savedCanvas.regionID,
                 title: "Edited",
-                notes: "Edited notes"
+                notes: "Edited notes",
+                isEditable: true
             ),
             savedCanvases: [savedCanvas]
         )
@@ -29,7 +30,8 @@ struct MapScreenInfoSheetRestorationTests {
                 savedCanvasID: nil,
                 savedCanvasRegionID: nil,
                 title: "Draft title",
-                notes: "Draft notes"
+                notes: "Draft notes",
+                isEditable: true
             ),
             savedCanvases: []
         )

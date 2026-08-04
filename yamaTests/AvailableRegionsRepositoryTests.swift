@@ -50,6 +50,7 @@ struct AvailableRegionsRepositoryTests {
                 "tile_id": "region-1",
                 "name": "Region 1",
                 "bounds": { "north": 1, "east": 2, "south": 3, "west": 4 },
+                "access": "pro",
                 "available_styles": ["satellite", "", "terrain"],
                 "default_style": " terrain ",
                 "info": {
@@ -92,6 +93,7 @@ struct AvailableRegionsRepositoryTests {
         #expect(region.name == "Region 1")
         #expect(region.availableStyleIDs == ["satellite", "terrain"])
         #expect(region.defaultStyleID == "terrain")
+        #expect(region.access == .pro)
         #expect(region.info?.conditionsReport?.url == "https://example.com/report")
         let providerB = providers.first { $0.id == "provider-b" }!
         #expect(providerB.name == "provider-b")

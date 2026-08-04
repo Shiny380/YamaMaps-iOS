@@ -100,6 +100,199 @@ struct MapShellControllerTests {
         #expect(controller.selectedMainMenuTab == .library)
     }
 
+    @Test func loadServerDataIfNeededRefreshesEntitlementsBeforeServerData() async {
+        var events: [String] = []
+        let client = StubEntitlementsSupabaseClient(
+            row: EntitlementsRPCRow(isPro: true, expiresAt: nil, productID: "pro"),
+            onFetch: { events.append("entitlements") }
+        )
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: {
+                events.append("regions")
+                return RefreshAvailableRegionsResult(providers: [], changed: false)
+            },
+            loadCachedStyles: { [] },
+            refreshStyles: {
+                events.append("styles")
+                return []
+            },
+            entitlementsStore: EntitlementsStore(
+                repository: EntitlementsRepository(
+                    clientProvider: StubEntitlementsSupabaseClientProvider(client: client)
+                ),
+                refreshInterval: 0
+            )
+        )
+
+        await controller.loadServerDataIfNeeded()
+
+        #expect(events.first == "entitlements")
+    }
+
+    @Test func openingLockedProRegionDoesNotEnterMapForFreeUser() async {
+        let entitlementsStore = EntitlementsStore(
+            repository: EntitlementsRepository(
+                clientProvider: StubEntitlementsSupabaseClientProvider(
+                    client: StubEntitlementsSupabaseClient(
+                        row: EntitlementsRPCRow(isPro: false, expiresAt: nil, productID: nil)
+                    )
+                )
+            )
+        )
+        await entitlementsStore.refresh()
+        let region = NavRegion(
+            id: "region-pro",
+            name: "Pro Region",
+            bounds: RegionBounds(north: 1, east: 1, south: 0, west: 0),
+            available: true,
+            subRegions: [],
+            availableStyleIDs: [],
+            defaultStyleID: nil,
+            info: nil,
+            access: .pro
+        )
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] },
+            entitlementsStore: entitlementsStore
+        )
+
+        controller.openOnlineRegionFromRegions(region)
+
+        #expect(controller.activeShellRoute == .mainMenu)
+        #expect(controller.selectedTarget == nil)
+        #expect(controller.canAccessRegion(region) == false)
+        #expect(controller.isRegionLocked(region))
+        #expect(controller.handleOnlineRegionTap(region) == .ignored)
+        #expect(controller.proFeaturePrompt == .region(name: "Pro Region"))
+
+        controller.dismissProFeaturePrompt()
+
+        #expect(controller.proFeaturePrompt == nil)
+    }
+
+    @Test func lockedLayerPromptClosesLayersSheet() {
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+        let layer = LayerGroup(id: "satellite", label: "Satellite", access: .pro, layers: [])
+        controller.presentSheet(.layers)
+
+        controller.presentProFeaturePrompt(for: layer)
+
+        #expect(controller.sceneUIState.activeSheet == nil)
+        #expect(controller.proFeaturePrompt == ProFeaturePrompt.layer(name: "Satellite"))
+    }
+
+    @Test func refreshEntitlementsIfNeededClearsSelectedRegionAfterDowngrade() async {
+        let client = StubEntitlementsSupabaseClient(
+            row: EntitlementsRPCRow(isPro: true, expiresAt: nil, productID: "pro")
+        )
+        let store = EntitlementsStore(
+            repository: EntitlementsRepository(
+                clientProvider: StubEntitlementsSupabaseClientProvider(client: client)
+            ),
+            refreshInterval: 0
+        )
+        let region = NavRegion(
+            id: "region-pro",
+            name: "Pro Region",
+            bounds: RegionBounds(north: 1, east: 1, south: 0, west: 0),
+            available: true,
+            subRegions: [],
+            availableStyleIDs: [],
+            defaultStyleID: nil,
+            info: nil,
+            access: .pro
+        )
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: {
+                [MapRegionProvider(id: "provider-1", name: "Provider One", navRegions: [region])]
+            },
+            refreshRegions: {
+                RefreshAvailableRegionsResult(
+                    providers: [MapRegionProvider(id: "provider-1", name: "Provider One", navRegions: [region])],
+                    changed: false
+                )
+            },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] },
+            entitlementsStore: store
+        )
+        await controller.loadServerDataIfNeeded()
+        controller.selectMainMenuTab(.library)
+        controller.openOnlineRegionFromRegions(region)
+        #expect(controller.activeShellRoute == .map)
+        #expect(controller.selectedTarget == .online(SelectedOnlineMapTarget(regionID: "region-pro")!))
+
+        client.row = EntitlementsRPCRow(isPro: false, expiresAt: nil, productID: nil)
+        await controller.refreshEntitlementsIfNeeded()
+
+        #expect(controller.activeShellRoute == .mainMenu)
+        #expect(controller.selectedMainMenuTab == .library)
+        #expect(controller.selectedTarget == nil)
+    }
+
+    @Test func openRegionByIDReturnsUnresolvedForLockedProRegion() async {
+        let entitlementsStore = EntitlementsStore(
+            repository: EntitlementsRepository(
+                clientProvider: StubEntitlementsSupabaseClientProvider(
+                    client: StubEntitlementsSupabaseClient(
+                        row: EntitlementsRPCRow(isPro: false, expiresAt: nil, productID: nil)
+                    )
+                )
+            )
+        )
+        await entitlementsStore.refresh()
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: {
+                [MapRegionProvider(
+                    id: "provider-1",
+                    name: "Provider One",
+                    navRegions: [
+                        NavRegion(
+                            id: "region-pro",
+                            name: "Pro Region",
+                            bounds: RegionBounds(north: 1, east: 1, south: 0, west: 0),
+                            available: true,
+                            subRegions: [],
+                            availableStyleIDs: [],
+                            defaultStyleID: nil,
+                            info: nil,
+                            access: .pro
+                        )
+                    ]
+                )]
+            },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] },
+            entitlementsStore: entitlementsStore
+        )
+        await controller.loadServerDataIfNeeded()
+
+        let result = controller.openRegionByID("region-pro")
+
+        #expect(result == .unresolved)
+        #expect(controller.selectedTarget == nil)
+    }
+
     @Test func restoresMainMenuTabStateFromPersistedSessionSnapshot() throws {
         let store = StubMapSessionStore(
             snapshot: MapSessionSnapshot(
@@ -1846,7 +2039,7 @@ struct MapShellControllerTests {
         #expect(request.sourceRegionID == "region-1")
         #expect(request.sourceRegionName == "Region One")
         #expect(request.styleID == "terrain")
-        #expect(request.onlineStyleURI == "https://example.com/v1/tiles/styles/terrain/style.json")
+        #expect(request.onlineStyleURI == "https://example.com/v1/be/styles/terrain/style.json")
         #expect(request.sourceRegionBounds == RegionBounds(north: 2, east: 3, south: 1, west: 0))
         #expect(request.defaultRegionMinimumZoom == 7)
         #expect(request.selectedSourceIDs == ["roads", "buildings"])
