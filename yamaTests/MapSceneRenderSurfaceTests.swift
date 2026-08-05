@@ -20,6 +20,11 @@ struct MapSceneRenderSurfaceTests {
         #expect(canApplyRegionOpenCameraFit(mapSize: CGSize(width: 320, height: 480)))
     }
 
+    @Test func geometryCameraRequestWaitsForRegionFitZoomLock() {
+        #expect(shouldDeferGeometryCameraRequest(regionFitLockPending: true))
+        #expect(!shouldDeferGeometryCameraRequest(regionFitLockPending: false))
+    }
+
     @Test func offlineSurfaceUsesResolvedOfflineStyleURL() throws {
         let target = try #require(
             SelectedOfflineMapTarget(

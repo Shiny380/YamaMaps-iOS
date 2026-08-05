@@ -334,6 +334,8 @@ func communityPlanRowMenuActions(canSaveToLocal: Bool) -> [CommunityPlanRowMenuA
 }
 
 private struct CommunityPlanRowView: View {
+    @Environment(\.appActiveColor) private var activeColor
+
     let item: CommunityListItem
     let canSaveToLocal: Bool
     let isActionInProgress: Bool
@@ -343,52 +345,51 @@ private struct CommunityPlanRowView: View {
     let onReport: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.displayTitle)
-                        .font(.headline)
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.displayTitle)
+                    .font(.headline)
+                    .multilineTextAlignment(.leading)
+                if !item.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(item.description)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                         .multilineTextAlignment(.leading)
-                    if !item.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text(item.description)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                if isActionInProgress {
-                    ProgressView()
-                        .controlSize(.small)
-                        .frame(width: 44, height: 44)
-                } else {
-                    Menu {
-                        ForEach(communityPlanRowMenuActions(canSaveToLocal: canSaveToLocal), id: \.self) { action in
-                            switch action {
-                            case .report:
-                                Button("Report", action: onReport)
-                            case .saveLocalCopy:
-                                Button("Save local copy", action: onSaveLocal)
-                            case .info:
-                                Button("Info", action: onInfo)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .font(.title2)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                if let updatedAt = formatLibraryPublishedDateTime(item.updatedAt) {
+                    Text(updatedAt)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 4)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let updatedAt = formatLibraryPublishedDateTime(item.updatedAt) {
-                Text(updatedAt)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            if isActionInProgress {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(width: 44, height: 44)
+            } else {
+                Menu {
+                    ForEach(communityPlanRowMenuActions(canSaveToLocal: canSaveToLocal), id: \.self) { action in
+                        switch action {
+                        case .report:
+                            Button("Report", action: onReport)
+                        case .saveLocalCopy:
+                            Button("Save local copy", action: onSaveLocal)
+                        case .info:
+                            Button("Info", action: onInfo)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.title2)
+                        .foregroundStyle(activeColor)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

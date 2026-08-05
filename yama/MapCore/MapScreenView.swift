@@ -35,6 +35,7 @@ struct MapScreenView: View {
     let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?
     let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
     let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
+    let planRegionResolver: PlanRegionResolver
     let onImportGeoJSONCanvas: (ImportedCanvasPayload) throws -> SavedCanvas
     let pendingExternalFileOpenRequest: ExternalFileOpenRequest?
     let onConsumePendingExternalFileOpenRequest: (String) -> Void
@@ -128,6 +129,7 @@ struct MapScreenView: View {
         onSaveActiveCanvas: @escaping (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?,
         onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void,
         onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas,
+        planRegionResolver: PlanRegionResolver,
         onImportGeoJSONCanvas: @escaping (ImportedCanvasPayload) throws -> SavedCanvas,
         pendingExternalFileOpenRequest: ExternalFileOpenRequest? = nil,
         onConsumePendingExternalFileOpenRequest: @escaping (String) -> Void = { _ in },
@@ -172,6 +174,7 @@ struct MapScreenView: View {
         self.onSaveActiveCanvas = onSaveActiveCanvas
         self.onApplyDraftCanvasInfo = onApplyDraftCanvasInfo
         self.onUpdateSavedCanvasInfo = onUpdateSavedCanvasInfo
+        self.planRegionResolver = planRegionResolver
         self.onImportGeoJSONCanvas = onImportGeoJSONCanvas
         self.pendingExternalFileOpenRequest = pendingExternalFileOpenRequest
         self.onConsumePendingExternalFileOpenRequest = onConsumePendingExternalFileOpenRequest
@@ -195,6 +198,7 @@ struct MapScreenView: View {
                 onSaveActiveCanvas: onSaveActiveCanvas,
                 onApplyDraftCanvasInfo: onApplyDraftCanvasInfo,
                 onUpdateSavedCanvasInfo: onUpdateSavedCanvasInfo,
+                planRegionResolver: planRegionResolver,
                 onImportGeoJSONCanvas: onImportGeoJSONCanvas,
                 onOpenRegionByID: onOpenRegionByID,
                 onClearDisplayedRoute: onClearDisplayedRoute,
@@ -588,6 +592,13 @@ struct MapScreenView: View {
                 onCancelActiveShape: { drawingCanvasState.cancelActiveStroke() },
                 onCompleteActiveShape: { drawingCanvasState.finishStroke() },
                 onDeselectSelectedDrawing: { drawingCanvasState.clearSelectionState() },
+                onEditSelectedDrawingTitle: {
+                    canvasCoordinator.openSelectedDrawingStats(
+                        selectedDrawing: canvasCoordinator.selectedDrawing(),
+                        isEditable: true,
+                        focusTitleOnOpen: true
+                    )
+                },
                 onShowSelectedDrawingStats: {
                     canvasCoordinator.openSelectedDrawingStats(
                         selectedDrawing: canvasCoordinator.selectedDrawing(),
@@ -698,6 +709,11 @@ struct MapScreenView: View {
                 title: $recordingInfoTitle,
                 notes: $recordingInfoNotes,
                 statsState: recordingInfoStatsState,
+                hasChanges: hasRecordingInfoChanges(
+                    editor: recordingInfoEditor,
+                    title: recordingInfoTitle,
+                    notes: recordingInfoNotes
+                ),
                 onLoadStats: loadRecordingInfoStats,
                 onDismiss: requestRecordingInfoDismiss,
                 onConfirm: confirmRecordingInfo
@@ -1013,13 +1029,10 @@ struct MapScreenView: View {
                 clearTrackedLine: onClearDisplayedRoute,
                 loadCanvas: {
                     onLoadSavedCanvas($0)
-                    requestGeometryCamera(target: resolveDrawingsGeometryCameraTarget(drawings: $0.drawings))
                 },
                 dismissPicker: {},
                 enterDrawSession: {
-                    if drawingCanvasSession.currentCanvasSourceID == savedCanvas.id {
-                        requestGeometryCamera(target: resolveDrawingsGeometryCameraTarget(drawings: savedCanvas.drawings))
-                    }
+                    requestGeometryCamera(target: resolveDrawingsGeometryCameraTarget(drawings: savedCanvas.drawings))
                     onBeginDrawing()
                     onConsumeResolvedOpenAction()
                 }
@@ -1042,13 +1055,10 @@ struct MapScreenView: View {
                 clearTrackedLine: onClearDisplayedRoute,
                 loadCanvas: {
                     onLoadSavedCanvas($0)
-                    requestGeometryCamera(target: resolveDrawingsGeometryCameraTarget(drawings: $0.drawings))
                 },
                 dismissPicker: {},
                 enterDrawSession: {
-                    if drawingCanvasSession.currentCanvasSourceID == savedCanvas.id {
-                        requestGeometryCamera(target: resolveDrawingsGeometryCameraTarget(drawings: savedCanvas.drawings))
-                    }
+                    requestGeometryCamera(target: resolveDrawingsGeometryCameraTarget(drawings: savedCanvas.drawings))
                     onBeginDrawing()
                     onConsumeResolvedOpenAction()
                 }
@@ -1408,6 +1418,7 @@ struct MapScreenView: View {
                 let outcome = try importGeoJSONCanvas(
                     sourceURL: request.url,
                     activeRegionID: input.selectedTarget?.canonicalRegionID,
+                    planRegionResolver: planRegionResolver,
                     onImportGeoJSONCanvas: onImportGeoJSONCanvas,
                     onOpenRegionByID: onOpenRegionByID
                 )
@@ -1821,7 +1832,7 @@ struct MapScreenView: View {
     private func showToast(_ message: String) {
         toastMessage = message
         Task {
-            try? await Task.sleep(for: .seconds(1.5))
+            try? await Task.sleep(for: .seconds(3))
             guard toastMessage == message else {
                 return
             }
@@ -1983,6 +1994,7 @@ private struct MapScreenChromeView: View {
     let onCancelActiveShape: () -> Void
     let onCompleteActiveShape: () -> Void
     let onDeselectSelectedDrawing: () -> Void
+    let onEditSelectedDrawingTitle: () -> Void
     let onShowSelectedDrawingStats: () -> Void
     let onTrackSelectedDrawing: () -> Void
     let onCloseDrawing: () -> Void
@@ -2025,7 +2037,7 @@ private struct MapScreenChromeView: View {
         ZStack {
             VStack(spacing: 0) {
                 if chromePlacement.showsConnectionBanner {
-                    MapScreenConnectionBanner()
+                    ConnectionStatusBanner(translucent: true)
                         .padding(.horizontal, 16)
                         .padding(.top, 4)
                 }
@@ -2281,6 +2293,7 @@ private struct MapScreenChromeView: View {
             onCancelActiveShape: onCancelActiveShape,
             onCompleteActiveShape: onCompleteActiveShape,
             onDeselectSelectedDrawing: onDeselectSelectedDrawing,
+            onEditSelectedDrawingTitle: onEditSelectedDrawingTitle,
             onShowSelectedDrawingStats: onShowSelectedDrawingStats,
             onTrackSelectedLine: onTrackSelectedDrawing,
             onClose: onCloseDrawing
@@ -2302,16 +2315,5 @@ private struct MapScreenChromeView: View {
                 dock
             }
         }
-    }
-}
-
-private struct MapScreenConnectionBanner: View {
-    var body: some View {
-        Text("Server connection issue")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(MapChromeStyle.foreground)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(MapChromeStyle.background, in: Capsule())
     }
 }

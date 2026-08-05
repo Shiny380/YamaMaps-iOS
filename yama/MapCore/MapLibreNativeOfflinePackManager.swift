@@ -3,26 +3,11 @@ import Foundation
 import CoreLocation
 @preconcurrency import MapLibre
 
-func shouldUseCachedPackSnapshot(
-    hasLoadedFreshPackSnapshot: Bool,
-    cachedPacks: [Any]?
-) -> Bool {
-    hasLoadedFreshPackSnapshot && cachedPacks != nil
-}
-
-func shouldFinishReloadedPackSnapshot(
-    changeKind: NSKeyValueChange?,
-    packs: [Any]?
-) -> Bool {
-    changeKind == .setting && packs != nil
-}
-
 final class MapLibreNativeOfflinePackManager: @unchecked Sendable, NativeOfflinePackManaging {
     private let storage: MLNOfflineStorage
     @MainActor private var deletingPackIDs: Set<String> = []
     @MainActor private var progressSessionsByPackID: [String: [UUID: OfflinePackProgressSession]] = [:]
     @MainActor private var statusRequestsByPackID: [String: [UUID: OfflinePackStatusRequestBox]] = [:]
-    @MainActor private var hasLoadedFreshPackSnapshot = false
 
     init(storage: MLNOfflineStorage = .shared) {
         self.storage = storage
@@ -152,7 +137,6 @@ final class MapLibreNativeOfflinePackManager: @unchecked Sendable, NativeOffline
             }
             try await remove(pack: pack)
             await MainActor.run {
-                hasLoadedFreshPackSnapshot = false
                 finishDeletingPack(withID: normalizedID)
             }
         } catch {
@@ -206,20 +190,10 @@ final class MapLibreNativeOfflinePackManager: @unchecked Sendable, NativeOffline
 
     @MainActor
     private func loadPacks() async -> [MLNOfflinePack] {
-        if shouldUseCachedPackSnapshot(
-            hasLoadedFreshPackSnapshot: hasLoadedFreshPackSnapshot,
-            cachedPacks: storage.packs
-        ), let packs = storage.packs {
+        if let packs = storage.packs {
             return packs
         }
 
-        let packs = await reloadPacks()
-        hasLoadedFreshPackSnapshot = true
-        return packs
-    }
-
-    @MainActor
-    private func reloadPacks() async -> [MLNOfflinePack] {
         let holder = KVOObservationHolder()
         return await withCheckedContinuation { continuation in
             var didResume = false
@@ -234,24 +208,14 @@ final class MapLibreNativeOfflinePackManager: @unchecked Sendable, NativeOffline
 
             holder.observations = [
                 storage.observe(\.packs, options: [.new]) { _, change in
-                    guard shouldFinishReloadedPackSnapshot(
-                        changeKind: change.kind,
-                        packs: self.storage.packs
-                    ), let packs = self.storage.packs else {
+                    guard change.kind == .setting,
+                          let packs = self.storage.packs else {
                         return
                     }
                     finish(packs)
                 }
             ]
 
-            storage.reloadPacks()
-
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                guard let packs = self.storage.packs else {
-                    return
-                }
-                finish(packs)
-            }
         }
     }
 

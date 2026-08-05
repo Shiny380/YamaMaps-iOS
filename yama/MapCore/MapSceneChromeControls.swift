@@ -255,6 +255,7 @@ struct MapSceneBearingBoxView: View {
     let state: MapBearingBoxPresentationState
     let onExpandedChange: () -> Void
     let onToast: (String) -> Void
+    @State private var copyFeedbackID = 0
 
     var body: some View {
         let style = resolveMapBearingBoxStyle()
@@ -316,6 +317,7 @@ struct MapSceneBearingBoxView: View {
         .background(chromeColor(for: style.backgroundRole).opacity(style.backgroundOpacity), in: RoundedRectangle(cornerRadius: MapChromeLayout.bearingBoxCornerRadius, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: MapChromeLayout.bearingBoxCornerRadius, style: .continuous))
         .accessibilityLabel("Bearing box")
+        .sensoryFeedback(.success, trigger: copyFeedbackID)
     }
 
     @ViewBuilder
@@ -338,6 +340,7 @@ struct MapSceneBearingBoxView: View {
                     }
                     UIPasteboard.general.string = copyText
                     onToast(toastMessage)
+                    copyFeedbackID += 1
                 } label: {
                     Text(primaryLine.text)
                         .font(.caption)
@@ -570,14 +573,16 @@ struct MapSceneFreehandStatusChipView: View {
 }
 
 struct MapSceneToastView: View {
+    @Environment(\.appActiveColor) private var activeColor
+
     let message: String
 
     var body: some View {
         Text(message)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(MapChromeStyle.foreground)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(MapChromeStyle.background, in: Capsule())
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(activeColor, in: Capsule())
     }
 }

@@ -60,6 +60,10 @@ func canApplyRegionOpenCameraFit(mapSize: CGSize) -> Bool {
     mapSize.width > 0 && mapSize.height > 0
 }
 
+func shouldDeferGeometryCameraRequest(regionFitLockPending: Bool) -> Bool {
+    regionFitLockPending
+}
+
 struct MapSceneRenderSurface: View {
     let state: MapSceneRenderSurfaceState
     let mapBridge: OfflineRegionMapBridge?
@@ -255,6 +259,9 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         private weak var displayedRouteAnnotation: DisplayedRoutePolyline?
         private weak var activeRecordingAnnotation: ActiveRecordingPolyline?
         private var isApplyingCenterClamp = false
+        private var regionFitRequestVersion = 0
+        private var isRegionFitLockPending = false
+        private var deferredGeometryCameraRequest: MapSceneGeometryCameraRequest?
 
         init(
             onStyleLoaded: @escaping (String?, String?) -> Void,
@@ -507,6 +514,11 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                 return false
             }
 
+            if shouldDeferGeometryCameraRequest(regionFitLockPending: isRegionFitLockPending) {
+                deferredGeometryCameraRequest = request
+                return true
+            }
+
             if request.target.shouldFitBounds, let bounds = request.target.bounds {
                 mapView.setVisibleCoordinateBounds(
                     bounds.mapLibreCoordinateBounds,
@@ -527,20 +539,33 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         }
 
         private func fitAndLockMapCamera(to bounds: RegionBounds, on mapView: MLNMapView) {
+            regionFitRequestVersion &+= 1
+            let fitRequestVersion = regionFitRequestVersion
+            isRegionFitLockPending = true
             mapView.minimumZoomLevel = temporaryRegionFitMinimumZoomLevel
             mapView.setVisibleCoordinateBounds(
                 bounds.mapLibreCoordinateBounds,
                 edgePadding: regionOpenCameraPadding,
                 animated: false
-            ) { [weak mapView] in
-                guard let mapView else {
+            ) { [weak self, weak mapView] in
+                guard let self,
+                      let mapView,
+                      fitRequestVersion == self.regionFitRequestVersion else {
                     return
                 }
+                self.isRegionFitLockPending = false
                 mapView.minimumZoomLevel = mapView.zoomLevel
+                if let deferredGeometryCameraRequest = self.deferredGeometryCameraRequest {
+                    self.deferredGeometryCameraRequest = nil
+                    _ = self.applyGeometryCameraRequest(deferredGeometryCameraRequest, to: mapView)
+                }
             }
         }
 
         private func resetRegionZoomLock(on mapView: MLNMapView) {
+            regionFitRequestVersion &+= 1
+            isRegionFitLockPending = false
+            deferredGeometryCameraRequest = nil
             mapView.minimumZoomLevel = unlockedMinimumZoomLevel
         }
 

@@ -47,6 +47,8 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(saved.cloud.syncStatus == .clean)
         #expect(session.currentCanvasSourceID == "server-1")
         #expect(session.draft(forRegionID: "region-1")?.sourceCanvasID == "server-1")
+        #expect(try await coordinator.retrySync(userID: "user-1", regionID: "region-1", canvasID: "local-1") == nil)
+        #expect(try await coordinator.disableSync(userID: "user-1", regionID: "region-1", canvasID: "local-1") == nil)
     }
 
     @Test func reconcileDownloadsRemoteDocsAndKeepsMissingDocsLocalOnly() async throws {
@@ -331,7 +333,7 @@ struct GeoJSONSyncCoordinatorTests {
     private func sampleCanvas(
         id: String,
         cloud: SavedCanvasCloudState,
-        publish: SavedCanvasPublishState = SavedCanvasPublishState()
+        publish: SavedCanvasPublishState? = nil
     ) -> SavedCanvas {
         SavedCanvas(
             id: id,
@@ -342,7 +344,7 @@ struct GeoJSONSyncCoordinatorTests {
             updatedAtEpochMilliseconds: 20,
             drawings: [],
             cloud: cloud,
-            publish: publish
+            publish: publish ?? SavedCanvasPublishState()
         )
     }
 

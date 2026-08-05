@@ -21,11 +21,7 @@ struct AppAuthGateView: View {
 
     var body: some View {
         Group {
-            if sessionController.isRestoringSession {
-                ProgressView("Restoring session…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let user = sessionController.currentUser,
-                      sessionController.authState.isAuthenticated {
+            if let user = sessionController.currentUser {
                 AppShellView(
                     user: user,
                     unauthorizedNotifier: sessionController.unauthorizedNotifier,
@@ -36,6 +32,9 @@ struct AppAuthGateView: View {
                     onSignOut: signOut
                 )
                 .id(user.id)
+            } else if sessionController.isRestoringSession {
+                ProgressView("Restoring session…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 LoginView(controller: loginController)
             }

@@ -34,6 +34,8 @@ enum OfflineRegionsRepositoryError: Error, Equatable {
 @MainActor
 @Observable
 final class OfflineRegionsRepository {
+    static let shared = OfflineRegionsRepository(manager: MapLibreNativeOfflinePackManager())
+
     private static let hiddenDefaultRegionPrefix = "region-default-"
     private static let generatedLabelDateFormatter: DateFormatter = {
         let formatter = DateFormatter()

@@ -93,6 +93,7 @@ struct CanvasExportDialogView: View {
     @Binding var exportFileName: String
     let onDismiss: () -> Void
     let onConfirm: () -> Void
+    @FocusState private var isFileNameFocused: Bool
 
     private var canConfirm: Bool {
         !exportFileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -133,6 +134,7 @@ struct CanvasExportDialogView: View {
 
                 Section("File name") {
                     TextField("File name", text: $exportFileName)
+                        .focused($isFileNameFocused)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
@@ -154,6 +156,9 @@ struct CanvasExportDialogView: View {
                 }
             }
             .navigationTitle("Export drawing")
+            .onAppear {
+                isFileNameFocused = true
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

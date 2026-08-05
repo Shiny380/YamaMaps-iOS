@@ -5,6 +5,7 @@ struct DrawingStatsSheetState: Equatable, Sendable {
     var title: String
     var notes: String
     let isEditable: Bool
+    let focusTitleOnOpen: Bool
     let lineElevationState: DrawingStatsLineElevationState
 
     init(
@@ -12,12 +13,14 @@ struct DrawingStatsSheetState: Equatable, Sendable {
         title: String? = nil,
         notes: String? = nil,
         isEditable: Bool = true,
+        focusTitleOnOpen: Bool = false,
         lineElevationState: DrawingStatsLineElevationState = .idle
     ) {
         self.drawing = drawing
         self.title = title ?? drawing.name
         self.notes = notes ?? drawing.notes
         self.isEditable = isEditable
+        self.focusTitleOnOpen = focusTitleOnOpen
         self.lineElevationState = lineElevationState
     }
 }
@@ -31,9 +34,14 @@ enum DrawingStatsLineElevationState: Equatable, Sendable {
 
 func openDrawingStatsSheet(
     drawing: MapDrawing,
-    isEditable: Bool = true
+    isEditable: Bool = true,
+    focusTitleOnOpen: Bool = false
 ) -> DrawingStatsSheetState {
-    DrawingStatsSheetState(drawing: drawing, isEditable: isEditable)
+    DrawingStatsSheetState(
+        drawing: drawing,
+        isEditable: isEditable,
+        focusTitleOnOpen: focusTitleOnOpen
+    )
 }
 
 func shouldLoadDrawingStatsLineElevation(_ sheetState: DrawingStatsSheetState?) -> Bool {

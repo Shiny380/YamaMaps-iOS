@@ -373,6 +373,7 @@ struct DrawingPaletteView: View {
     let onCancelActiveShape: () -> Void
     let onCompleteActiveShape: () -> Void
     let onDeselectSelectedDrawing: () -> Void
+    let onEditSelectedDrawingTitle: () -> Void
     let onShowSelectedDrawingStats: () -> Void
     let onTrackSelectedLine: () -> Void
     let onClose: () -> Void
@@ -461,6 +462,7 @@ struct DrawingPaletteView: View {
                     canTrackSelectedLine: canTrackSelectedLine,
                     isTrackingSelectedLine: isTrackingSelectedLine,
                     onDeselect: onDeselectSelectedDrawing,
+                    onEditTitle: onEditSelectedDrawingTitle,
                     onShowStats: onShowSelectedDrawingStats,
                     onTrackSelectedLine: onTrackSelectedLine
                 )
@@ -646,17 +648,22 @@ struct CanvasSaveDialogView: View {
     @Binding var canvasName: String
     let onDismiss: () -> Void
     let onConfirm: () -> Void
+    @FocusState private var isNameFocused: Bool
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     TextField("Canvas name", text: $canvasName)
+                        .focused($isNameFocused)
                 } footer: {
                     Text(canvasSaveDialogSupportingText())
                 }
             }
             .navigationTitle(canvasSaveDialogTitle())
+            .onAppear {
+                isNameFocused = true
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -671,16 +678,16 @@ struct CanvasSaveDialogView: View {
     }
 }
 
-struct CanvasInfoDetailsSectionView: View {
-    private enum Field {
-        case title
-        case notes
-    }
+enum CanvasInfoDetailsField: Hashable {
+    case title
+    case notes
+}
 
+struct CanvasInfoDetailsSectionView: View {
     @Binding var title: String
     @Binding var notes: String
     let requiresNonBlankTitle: Bool
-    @FocusState private var focusedField: Field?
+    @FocusState.Binding var focusedField: CanvasInfoDetailsField?
 
     private var isTitleMissing: Bool {
         requiresNonBlankTitle && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -697,14 +704,6 @@ struct CanvasInfoDetailsSectionView: View {
                 Text(canvasInfoRequiredTitleMessage())
                     .font(.footnote)
                     .foregroundStyle(.red)
-            }
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") {
-                    focusedField = nil
-                }
             }
         }
     }
@@ -741,6 +740,7 @@ struct CanvasInfoEditorView: View {
     @Binding var notes: String
     let onCancel: () -> Void
     let onDismiss: () -> Void
+    @FocusState private var focusedField: CanvasInfoDetailsField?
 
     private var isTitleMissing: Bool {
         requiresNonBlankTitle && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -761,7 +761,8 @@ struct CanvasInfoEditorView: View {
                     CanvasInfoDetailsSectionView(
                         title: $title,
                         notes: $notes,
-                        requiresNonBlankTitle: requiresNonBlankTitle
+                        requiresNonBlankTitle: requiresNonBlankTitle,
+                        focusedField: $focusedField
                     )
                 } else {
                     Section("Details") {
@@ -786,6 +787,12 @@ struct CanvasInfoEditorView: View {
             .navigationTitle("Canvas info")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        focusedField = nil
+                    }
+                }
                 if isEditable {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel", action: onCancel)
@@ -903,12 +910,12 @@ struct DrawingStatsSheetView: View {
             .onAppear {
                 title = sheetState?.title ?? ""
                 notes = sheetState?.notes ?? ""
-                focusedField = nil
+                focusedField = sheetState?.focusTitleOnOpen == true ? .title : nil
             }
             .onChange(of: sheetState?.drawing.id) { _, _ in
                 title = sheetState?.title ?? ""
                 notes = sheetState?.notes ?? ""
-                focusedField = nil
+                focusedField = sheetState?.focusTitleOnOpen == true ? .title : nil
             }
             .onChange(of: title) { _, newValue in
                 guard sheetState?.title != newValue else {
@@ -1051,6 +1058,7 @@ private struct SelectedDrawingInfoView: View {
     let canTrackSelectedLine: Bool
     let isTrackingSelectedLine: Bool
     let onDeselect: () -> Void
+    let onEditTitle: () -> Void
     let onShowStats: () -> Void
     let onTrackSelectedLine: () -> Void
 
@@ -1062,7 +1070,8 @@ private struct SelectedDrawingInfoView: View {
             isTrackingSelectedLine: isTrackingSelectedLine,
             onShowStats: onShowStats,
             onTrackSelectedLine: onTrackSelectedLine,
-            onDeselect: onDeselect
+            onDeselect: onDeselect,
+            onEditTitle: onEditTitle
         )
     }
 }
@@ -1075,6 +1084,7 @@ private struct SelectedDrawingSummaryView: View {
     let onShowStats: () -> Void
     let onTrackSelectedLine: () -> Void
     var onDeselect: (() -> Void)? = nil
+    var onEditTitle: (() -> Void)? = nil
     var notesMaxLines: Int? = nil
     var actionSpacing: CGFloat = 6
     var actionVerticalPadding: CGFloat = 0
@@ -1082,8 +1092,17 @@ private struct SelectedDrawingSummaryView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(drawingNameDisplayValue(drawing.name))
-                    .font(.headline)
+                if let onEditTitle {
+                    Button(action: onEditTitle) {
+                        Text(drawingNameDisplayValue(drawing.name))
+                            .font(.headline)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Edit drawing name")
+                } else {
+                    Text(drawingNameDisplayValue(drawing.name))
+                        .font(.headline)
+                }
                 if let notesMaxLines,
                    let notes = selectedDrawingNotesPreview(drawing.notes) {
                     Text(notes)
@@ -1118,6 +1137,7 @@ private struct SelectedDrawingSummaryView: View {
 
 private struct DrawingStatRow: View {
     let stat: DrawingStatItem
+    @State private var copyFeedbackID = 0
 
     var body: some View {
         Button {
@@ -1125,6 +1145,7 @@ private struct DrawingStatRow: View {
                 return
             }
             UIPasteboard.general.string = copyText
+            copyFeedbackID += 1
         } label: {
             HStack(spacing: 6) {
                 Text("\(stat.label):")
@@ -1137,6 +1158,7 @@ private struct DrawingStatRow: View {
         }
         .buttonStyle(.plain)
         .disabled(stat.copyText == nil)
+        .sensoryFeedback(.success, trigger: copyFeedbackID)
     }
 }
 

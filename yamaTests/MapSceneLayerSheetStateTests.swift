@@ -83,7 +83,7 @@ struct MapSceneLayerSheetStateTests {
 
     private func makeState(
         layerGroups: [LayerGroup],
-        entitlements: UserEntitlements = .free,
+        entitlements: UserEntitlements? = nil,
         expandedGroupIDs: Set<String> = []
     ) -> MapSceneLayerSheetState {
         MapSceneLayerSheetState(
@@ -105,7 +105,7 @@ struct MapSceneLayerSheetStateTests {
                 uiState: MapSceneUIState(activeSheet: .layers)
             ),
             selectedOnlineRegion: nil,
-            entitlements: entitlements,
+            entitlements: entitlements ?? .free,
             layerGroups: layerGroups,
             allowLayering: false,
             expandedGroupIDs: expandedGroupIDs

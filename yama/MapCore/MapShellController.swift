@@ -116,7 +116,9 @@ final class MapShellController: CommunityMapOpenHandling {
     private(set) var selectedRegionsTab: RegionsTab = .online
     private(set) var selectedTarget: SelectedMapTarget?
     private(set) var regionNavigationNonce: Int = 0
-    private(set) var hasServerConnectionIssue = false
+    var hasServerConnectionIssue: Bool {
+        connectionMonitor?.hasConnectionIssue ?? false
+    }
     private(set) var isLoadingInitial = false
     private(set) var isRefreshing = false
     private(set) var errorMessage: String?
@@ -274,9 +276,7 @@ final class MapShellController: CommunityMapOpenHandling {
         )
         let availableRegionsRepository = AvailableRegionsRepository(client: client)
         let baseMapStylesRepository = BaseMapStylesRepository(client: client)
-        let offlineRegionsRepository = OfflineRegionsRepository(
-            manager: MapLibreNativeOfflinePackManager()
-        )
+        let offlineRegionsRepository = OfflineRegionsRepository.shared
 
         self.init(
             user: user,
@@ -1341,7 +1341,10 @@ final class MapShellController: CommunityMapOpenHandling {
             currentRegionID: currentRegionID,
             drawingCanvasSession: drawingCanvasSession,
             currentSavedCanvases: currentSavedCanvases,
-            canOpenTargetRegion: canOpenRegionByID(savedCanvas.regionID)
+            targetRegionID: resolvePlanTargetRegionID(
+                storedRegionID: savedCanvas.regionID,
+                drawings: savedCanvas.drawings
+            )
         ) {
         case let .navigate(payload):
             navigateToMapForLibraryRequest(.canvas(payload), openRegionImmediately: true)
@@ -1558,12 +1561,20 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     func requestCommunityMapOpen(_ request: PendingCommunityMapOpenRequest) -> String? {
-        let openResult = openRegionByID(request.regionID)
-        guard openResult != .unresolved else {
+        guard let targetRegionID = resolvePlanTargetRegionID(
+            storedRegionID: request.regionID,
+            drawings: request.drawings
+        ), openRegionByID(targetRegionID) != .unresolved else {
             return LibraryMessages.unavailableRegion
         }
 
-        pendingCommunityOpenRequest = request
+        pendingCommunityOpenRequest = PendingCommunityMapOpenRequest(
+            requestToken: request.requestToken,
+            regionID: targetRegionID,
+            title: request.title,
+            notes: request.notes,
+            drawings: request.drawings
+        )
         setMapReturnTab(.community)
         showMapScreen()
         resolveMapSceneOpenRequestsIfPossible()
@@ -1609,6 +1620,46 @@ final class MapShellController: CommunityMapOpenHandling {
         }
 
         return false
+    }
+
+    func makePlanRegionResolver() -> PlanRegionResolver {
+        var exactRegionIDs: [String: String] = [:]
+        availableOnlineRegions.forEach { region in
+            if !region.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               canAccessRegion(region) {
+                exactRegionIDs[region.id] = region.id
+            }
+        }
+        offlineRegions.forEach { region in
+            guard
+                let sourceRegionID = region.sourceRegionID,
+                !sourceRegionID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                exactRegionIDs[sourceRegionID] == nil,
+                canAccessOfflineRegion(region)
+            else {
+                return
+            }
+            exactRegionIDs[sourceRegionID] = sourceRegionID
+        }
+
+        let candidates = availableOnlineRegions.compactMap { region -> MapRegionBoundsCandidate? in
+            guard
+                !region.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                canAccessRegion(region),
+                let bounds = region.bounds
+            else {
+                return nil
+            }
+            return MapRegionBoundsCandidate(regionID: region.id, bounds: bounds)
+        }
+        return PlanRegionResolver(exactRegionIDs: exactRegionIDs, candidates: candidates)
+    }
+
+    private func resolvePlanTargetRegionID(
+        storedRegionID: String,
+        drawings: [MapDrawing]
+    ) -> String? {
+        makePlanRegionResolver().resolve(storedRegionID: storedRegionID, drawings: drawings)
     }
 
     @discardableResult
@@ -1720,7 +1771,6 @@ final class MapShellController: CommunityMapOpenHandling {
             }
         }
 
-        hasServerConnectionIssue = connectionMonitor?.hasConnectionIssue ?? false
         errorMessage = errors.isEmpty ? nil : errors.joined(separator: "\n")
         isLoadingInitial = false
         isRefreshing = false

@@ -232,15 +232,20 @@ struct RecordingSaveDialogView: View {
     @Binding var fileName: String
     let onDismiss: () -> Void
     let onConfirm: () -> Void
+    @FocusState private var isFileNameFocused: Bool
 
     var body: some View {
         NavigationStack {
             Form {
                 TextField("File name", text: $fileName)
+                    .focused($isFileNameFocused)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
             .navigationTitle("Save activity")
+            .onAppear {
+                isFileNameFocused = true
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -266,6 +271,7 @@ struct RecordingInfoEditorView: View {
     @Binding var title: String
     @Binding var notes: String
     let statsState: RecordingInfoStatsState
+    let hasChanges: Bool
     let onLoadStats: () -> Void
     let onDismiss: () -> Void
     let onConfirm: () -> Void
@@ -297,6 +303,9 @@ struct RecordingInfoEditorView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Activity info")
+            .onAppear {
+                focusedField = .title
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -305,8 +314,10 @@ struct RecordingInfoEditorView: View {
                         focusedField = nil
                     }
                 }
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", action: onDismiss)
+                if hasChanges {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close", action: onDismiss)
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(confirmLabel, action: onConfirm)

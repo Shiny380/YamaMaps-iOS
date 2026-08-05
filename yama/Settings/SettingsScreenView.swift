@@ -116,7 +116,7 @@ struct SettingsScreenView: View {
             guard let toastMessage else {
                 return
             }
-            try? await Task.sleep(for: .seconds(2.5))
+            try? await Task.sleep(for: .seconds(3))
             guard self.toastMessage == toastMessage else {
                 return
             }

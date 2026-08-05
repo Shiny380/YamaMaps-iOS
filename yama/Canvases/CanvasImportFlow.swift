@@ -57,9 +57,29 @@ struct ExternalGeoJSONImportOutcome: Equatable, SharedMapImportResult {
     }
 }
 
+func resolveImportedCanvasPayloadRegion(
+    _ payload: ImportedCanvasPayload,
+    planRegionResolver: PlanRegionResolver
+) throws -> ImportedCanvasPayload {
+    guard let regionID = planRegionResolver.resolve(
+        storedRegionID: payload.regionID,
+        drawings: payload.drawings
+    ) else {
+        throw GeoJSONImportError.regionNotAvailable
+    }
+    return ImportedCanvasPayload(
+        drawings: payload.drawings,
+        canvasName: payload.canvasName,
+        canvasNotes: payload.canvasNotes,
+        regionID: regionID,
+        skippedFeatureCount: payload.skippedFeatureCount
+    )
+}
+
 func importSharedGeoJSONCanvas(
     sourceURL: URL,
     activeRegionID: String?,
+    planRegionResolver: PlanRegionResolver,
     onImportGeoJSONCanvas: (ImportedCanvasPayload) throws -> SavedCanvas,
     onLoadSavedCanvases: ((String) throws -> [SavedCanvas])? = nil
 ) throws -> SharedGeoJSONImportOutcome {
@@ -68,17 +88,21 @@ func importSharedGeoJSONCanvas(
         geoJSON,
         fileDisplayName: CanvasDocumentIO.resolveDisplayName(sourceURL: sourceURL)
     )
-    let savedCanvas = try onImportGeoJSONCanvas(imported)
+    let resolvedImported = try resolveImportedCanvasPayloadRegion(
+        imported,
+        planRegionResolver: planRegionResolver
+    )
+    let savedCanvas = try onImportGeoJSONCanvas(resolvedImported)
 
     let refreshedSavedCanvases: [SavedCanvas]?
-    if imported.regionID == activeRegionID {
-        refreshedSavedCanvases = try onLoadSavedCanvases?(imported.regionID)
+    if resolvedImported.regionID == activeRegionID {
+        refreshedSavedCanvases = try onLoadSavedCanvases?(resolvedImported.regionID)
     } else {
         refreshedSavedCanvases = nil
     }
 
     return SharedGeoJSONImportOutcome(
-        importedPayload: imported,
+        importedPayload: resolvedImported,
         savedCanvas: savedCanvas,
         refreshedSavedCanvases: refreshedSavedCanvases
     )
@@ -87,6 +111,7 @@ func importSharedGeoJSONCanvas(
 func importGeoJSONCanvas(
     sourceURL: URL,
     activeRegionID: String?,
+    planRegionResolver: PlanRegionResolver,
     onImportGeoJSONCanvas: (ImportedCanvasPayload) throws -> SavedCanvas,
     onLoadSavedCanvases: ((String) throws -> [SavedCanvas])? = nil,
     onOpenRegionByID: (String) -> RegionOpenByIDResult
@@ -94,6 +119,7 @@ func importGeoJSONCanvas(
     let shared = try importSharedGeoJSONCanvas(
         sourceURL: sourceURL,
         activeRegionID: activeRegionID,
+        planRegionResolver: planRegionResolver,
         onImportGeoJSONCanvas: onImportGeoJSONCanvas,
         onLoadSavedCanvases: onLoadSavedCanvases
     )

@@ -1,5 +1,7 @@
 import Foundation
+import Observation
 
+@Observable
 final class ServerConnectionMonitor {
     private var trackedServerURL: URL?
     private(set) var hasConnectionIssue = false

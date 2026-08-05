@@ -16,6 +16,7 @@ struct AuthSessionControllerTests {
         #expect(controller.authState == .restoring(cachedUser: nil))
 
         await controller.restoreSessionIfNeeded()
+        await waitUntil { controller.authState == .signedIn(sessionHealth: .healthy) }
 
         #expect(controller.currentUser == user)
         #expect(controller.authState == .signedIn(sessionHealth: .healthy))
@@ -33,7 +34,11 @@ struct AuthSessionControllerTests {
             authRepository: StubSessionAuthRepository(cachedUser: cachedUser, restoreResult: .noSession)
         )
 
+        #expect(controller.currentUser == cachedUser)
+        #expect(controller.authState == .signedIn(sessionHealth: .initializing))
+
         await controller.restoreSessionIfNeeded()
+        await waitUntil { controller.authState == .signedIn(sessionHealth: .reauthenticationRequired) }
 
         #expect(controller.currentUser == cachedUser)
         #expect(controller.authState == .signedIn(sessionHealth: .reauthenticationRequired))
@@ -52,11 +57,12 @@ struct AuthSessionControllerTests {
 
         await controller.restoreSessionIfNeeded()
         await controller.restoreSessionIfNeeded()
+        await waitUntil { repository.restoreCalls == 1 }
 
         #expect(repository.restoreCalls == 1)
     }
 
-    @Test func deferredRestoreTimesOutToCachedUserWithoutLogout() async throws {
+    @Test func deferredRestoreTimesOutToCachedUserWithDegradedSession() async throws {
         let storage = SharedInMemoryKeyValueStore()
         var cachedUserStore = CachedUserStore(storage: storage)
         let cachedUser = User(id: "cached-user", displayName: "Cached", email: "cached@example.com")
@@ -71,10 +77,55 @@ struct AuthSessionControllerTests {
         )
 
         await controller.restoreSessionIfNeeded()
-        await waitUntil { controller.authState == .signedIn(sessionHealth: .reauthenticationRequired) }
+        await waitUntil { controller.authState == .signedIn(sessionHealth: .degraded) }
 
         #expect(controller.currentUser == cachedUser)
-        #expect(controller.authState == .signedIn(sessionHealth: .reauthenticationRequired))
+        #expect(controller.authState == .signedIn(sessionHealth: .degraded))
+    }
+
+    @Test func restoreRequestTimeoutKeepsCachedUserAvailableOffline() async throws {
+        let storage = SharedInMemoryKeyValueStore()
+        var cachedUserStore = CachedUserStore(storage: storage)
+        let cachedUser = User(id: "cached-user", displayName: "Cached", email: "cached@example.com")
+        try cachedUserStore.saveUser(cachedUser)
+
+        let controller = AuthSessionController(
+            cachedUserStore: CachedUserStore(storage: storage),
+            unauthorizedNotifier: UnauthorizedNotifier(),
+            authRepository: StubSessionAuthRepository(
+                cachedUser: cachedUser,
+                restoreResult: .authenticated(cachedUser),
+                restoreDelayNanoseconds: 1_000_000_000
+            ),
+            restoreTimeoutMilliseconds: 25
+        )
+
+        await controller.restoreSessionIfNeeded()
+        await waitUntil { controller.authState == .signedIn(sessionHealth: .degraded) }
+
+        #expect(controller.currentUser == cachedUser)
+        #expect(controller.authState == .signedIn(sessionHealth: .degraded))
+    }
+
+    @Test func authStateAuthenticatesBeforeSlowRestoreCompletes() async {
+        let user = User(id: "fresh-user", displayName: "Fresh", email: "fresh@example.com")
+        let repository = StubSessionAuthRepository(
+            cachedUser: nil,
+            restoreResult: .deferred,
+            restoreDelayNanoseconds: 1_000_000_000
+        )
+        let controller = AuthSessionController(
+            cachedUserStore: CachedUserStore(storage: SharedInMemoryKeyValueStore()),
+            unauthorizedNotifier: UnauthorizedNotifier(),
+            authRepository: repository,
+            restoreTimeoutMilliseconds: 250
+        )
+
+        await controller.restoreSessionIfNeeded()
+        repository.emitSessionState(.authenticated(user))
+        await waitUntil { controller.authState == .signedIn(sessionHealth: .healthy) }
+
+        #expect(controller.currentUser == user)
     }
 
     @Test func deferredRestoreWaitsForRefreshAfterExpiredInitialSession() async throws {
@@ -93,7 +144,7 @@ struct AuthSessionControllerTests {
 
         await controller.restoreSessionIfNeeded()
         repository.emitSessionState(.initializing)
-        #expect(controller.authState == .restoring(cachedUser: cachedUser, sessionHealth: .initializing))
+        #expect(controller.authState == .signedIn(sessionHealth: .initializing))
 
         repository.emitSessionState(.authenticated(User(id: "fresh-user", displayName: "Fresh", email: "fresh@example.com")))
         await waitUntil { controller.authState == .signedIn(sessionHealth: .healthy) }
@@ -112,6 +163,7 @@ struct AuthSessionControllerTests {
         )
 
         await controller.restoreSessionIfNeeded()
+        await waitUntil { controller.authState == .signedIn(sessionHealth: .healthy) }
         repository.emitSessionState(.noSession)
         await waitUntil { controller.authState == .signedIn(sessionHealth: .reauthenticationRequired) }
 
@@ -129,6 +181,7 @@ struct AuthSessionControllerTests {
         )
 
         await controller.restoreSessionIfNeeded()
+        await waitUntil { controller.authState == .signedIn(sessionHealth: .healthy) }
         notifier.emit(.transientFailure)
         #expect(controller.authState == .signedIn(sessionHealth: .degraded))
 
@@ -151,6 +204,7 @@ struct AuthSessionControllerTests {
         )
 
         await controller.restoreSessionIfNeeded()
+        await waitUntil { controller.authState == .signedIn(sessionHealth: .healthy) }
         #expect(controller.authState == .signedIn(sessionHealth: .healthy))
 
         notifier.notifyUnauthorized()
@@ -180,14 +234,20 @@ private func waitUntil(
 final class StubSessionAuthRepository: SupabaseAuthing {
     let cachedUserValue: User?
     let restoreResult: SessionRestoreResult
+    let restoreDelayNanoseconds: UInt64
     private let stream: AsyncStream<ObservedSessionState>
     private let continuation: AsyncStream<ObservedSessionState>.Continuation
 
     private(set) var restoreCalls = 0
 
-    init(cachedUser: User?, restoreResult: SessionRestoreResult) {
+    init(
+        cachedUser: User?,
+        restoreResult: SessionRestoreResult,
+        restoreDelayNanoseconds: UInt64 = 0
+    ) {
         self.cachedUserValue = cachedUser
         self.restoreResult = restoreResult
+        self.restoreDelayNanoseconds = restoreDelayNanoseconds
         let pair = AsyncStream<ObservedSessionState>.makeStream()
         self.stream = pair.stream
         self.continuation = pair.continuation
@@ -200,6 +260,9 @@ final class StubSessionAuthRepository: SupabaseAuthing {
 
     func restoreSession() async -> SessionRestoreResult {
         restoreCalls += 1
+        if restoreDelayNanoseconds > 0 {
+            try? await Task.sleep(nanoseconds: restoreDelayNanoseconds)
+        }
         return restoreResult
     }
 

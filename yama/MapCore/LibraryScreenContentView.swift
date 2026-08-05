@@ -209,6 +209,8 @@ private struct LibraryRecordingRowView: View {
 }
 
 private struct LibraryItemRowView<Badges: View, MenuContent: View>: View {
+    @Environment(\.appActiveColor) private var activeColor
+
     let title: String
     let updatedAtEpochMilliseconds: Int64
     let actionsAccessibilityLabel: String
@@ -245,9 +247,12 @@ private struct LibraryItemRowView<Badges: View, MenuContent: View>: View {
 
             Menu(content: menuContent) {
                 Image(systemName: "ellipsis.circle")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
+                    .font(.title2)
+                    .foregroundStyle(activeColor)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityLabel(actionsAccessibilityLabel)
         }
         .padding(.vertical, 2)

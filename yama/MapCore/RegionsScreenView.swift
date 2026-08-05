@@ -28,6 +28,12 @@ struct RegionsScreenView: View {
         VStack(spacing: 0) {
             RegionsTabPicker(selectedTab: selectedTab)
 
+            if controller.selectedRegionsTab == .online, controller.hasServerConnectionIssue {
+                ConnectionStatusBanner()
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+            }
+
             switch controller.selectedRegionsTab {
             case .online:
                 RegionsOnlineContentView(
@@ -77,7 +83,7 @@ private struct RegionsOnlineContentView: View {
             if controller.isLoadingInitial, controller.rootNavRegion == nil {
                 RegionsLoadingView()
             } else if controller.rootNavRegion == nil {
-                RegionsErrorView(hasServerConnectionIssue: controller.hasServerConnectionIssue)
+                RegionsErrorView()
                     .refreshable {
                         await controller.reloadServerData()
                     }
@@ -90,10 +96,6 @@ private struct RegionsOnlineContentView: View {
                                 canNavigateBack: canNavigateBack,
                                 onBackClick: controller.navigateBackFromCurrentRegion
                             )
-                        }
-
-                        if controller.hasServerConnectionIssue {
-                            RegionsConnectionIssueView()
                         }
 
                         if let currentRegion = controller.currentRegion {
@@ -147,15 +149,9 @@ private struct RegionsLoadingView: View {
 }
 
 private struct RegionsErrorView: View {
-    let hasServerConnectionIssue: Bool
-
     var body: some View {
         ScrollView {
             VStack(spacing: 8) {
-                if hasServerConnectionIssue {
-                    RegionsConnectionIssueView()
-                        .padding(.bottom, 8)
-                }
                 Spacer(minLength: 120)
                 Text("Error loading map configuration.")
                 Text("Pull down to refresh")
@@ -167,18 +163,6 @@ private struct RegionsErrorView: View {
             .padding(.vertical, 12)
         }
         .background(Color(uiColor: .systemBackground))
-    }
-}
-
-private struct RegionsConnectionIssueView: View {
-    var body: some View {
-        Text("Server connection issue detected.")
-            .font(.subheadline)
-            .foregroundStyle(.orange)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(Color.orange.opacity(0.12))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -273,7 +257,7 @@ private struct RegionCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 20)
-                .padding(.trailing, showsInfoButton ? 56 : 20)
+                .padding(.trailing, showsInfoButton ? 64 : 20)
                 .padding(.vertical, 20)
                 .contentShape(Rectangle())
             }
@@ -291,9 +275,9 @@ private struct RegionCard: View {
             if showsInfoButton {
                 Button(action: onInfoTap) {
                     Image(systemName: "info.circle")
-                        .font(.title3)
+                        .font(.title2)
                         .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 52, height: 52)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)

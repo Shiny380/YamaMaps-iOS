@@ -17,6 +17,7 @@ enum GeoJSONImportError: Error, Equatable, LocalizedError {
     case unsupportedTopLevelType
     case missingFeaturesArray
     case missingRegionID
+    case regionNotAvailable
     case noSupportedDrawings
 
     var errorDescription: String? {
@@ -29,6 +30,8 @@ enum GeoJSONImportError: Error, Equatable, LocalizedError {
             "GeoJSON file is missing a features array."
         case .missingRegionID:
             "GeoJSON import requires metadata.regionId."
+        case .regionNotAvailable:
+            "Imported GeoJSON region not available in app."
         case .noSupportedDrawings:
             "No supported GeoJSON drawings were found."
         }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 #if canImport(MapLibre)
 import CoreLocation
 @preconcurrency import MapLibre
@@ -1278,7 +1279,8 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
         let longPressRecognizer = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
         longPressRecognizer.delegate = self
         longPressRecognizer.cancelsTouchesInView = false
-        longPressRecognizer.allowableMovement = 8
+        longPressRecognizer.minimumPressDuration = 0.3
+        longPressRecognizer.allowableMovement = 16
         mapView.addGestureRecognizer(longPressRecognizer)
         self.longPressRecognizer = longPressRecognizer
         tapRecognizer.require(toFail: longPressRecognizer)
@@ -1504,6 +1506,7 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
                 maybeBeginLineEndpointContinuation(canvasState: canvasState, target: target)
                 canvasState.beginFreehandHistoryGroup()
                 canvasState.updateFreehandContinuationActive(true)
+                performFreehandActivationHaptic()
                 disableMapInteractions(on: mapView)
                 activeLongPressState = .handleContinuation(target: target, lastMapPoint: mapPoint, historyRecorded: false)
                 return
@@ -1514,6 +1517,7 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
                 canvasState.startStroke(point: mapPoint)
                 canvasState.beginFreehandHistoryGroup()
                 canvasState.updateFreehandContinuationActive(true)
+                performFreehandActivationHaptic()
                 disableMapInteractions(on: mapView)
                 activeLongPressState = .blankFreehand
             }
@@ -1571,6 +1575,10 @@ final class DrawingMapBridge: NSObject, UIGestureRecognizerDelegate {
         resolution: DrawingActionDownResolution
     ) -> Bool {
         canvasState.selectedTool == .line && !canvasState.hasActiveStroke && resolution.draggableHandleTarget == nil
+    }
+
+    private func performFreehandActivationHaptic() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
     private func finishFreehandInteraction(on canvasState: DrawingCanvasState) {

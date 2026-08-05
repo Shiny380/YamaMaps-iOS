@@ -2,10 +2,10 @@ import Testing
 @testable import yama
 
 struct LibraryScreenViewTests {
-    @Test func resolveLibraryTabDefaultsToActivities() {
-        #expect(resolveLibraryTab(savedKey: nil) == "activities")
-        #expect(resolveLibraryTab(savedKey: "") == "activities")
-        #expect(resolveLibraryTab(savedKey: "unknown") == "activities")
+    @Test func resolveLibraryTabDefaultsToPlans() {
+        #expect(resolveLibraryTab(savedKey: nil) == "plans")
+        #expect(resolveLibraryTab(savedKey: "") == "plans")
+        #expect(resolveLibraryTab(savedKey: "unknown") == "plans")
     }
 
     @Test func resolveLibraryTabKeepsSupportedValues() {
