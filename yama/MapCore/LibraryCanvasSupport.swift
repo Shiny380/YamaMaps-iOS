@@ -370,21 +370,21 @@ func resolveLibraryCanvasOpenDecision(
     currentRegionID: String?,
     drawingCanvasSession: DrawingCanvasSessionState,
     currentSavedCanvases: [SavedCanvas],
-    canOpenTargetRegion: Bool
+    targetRegionID: String?
 ) -> LibraryCanvasOpenDecision {
-    guard canOpenTargetRegion else {
+    guard let targetRegionID else {
         return .showError(LibraryMessages.unavailableRegion)
     }
 
     let request = LibraryCanvasOpenPayload(
         requestToken: requestToken,
-        regionID: savedCanvas.regionID,
+        regionID: targetRegionID,
         canvasID: savedCanvas.id,
         canvasName: drawingNameDisplayValue(savedCanvas.name)
     )
 
     let shouldGateRegionChange = currentRegionID != nil &&
-        currentRegionID != savedCanvas.regionID &&
+        currentRegionID != targetRegionID &&
         hasUnsavedCanvasChanges(drawingCanvasSession: drawingCanvasSession)
 
     guard shouldGateRegionChange, let currentRegionID else {

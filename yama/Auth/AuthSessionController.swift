@@ -16,10 +16,10 @@ final class AuthSessionController {
     private var unauthorizedListenerID: UUID?
     private var authSignalListenerID: UUID?
     private var authStateObservationTask: Task<Void, Never>?
+    private var restoreTask: Task<Void, Never>?
     private var restoreTimeoutTask: Task<Void, Never>?
     private var startupPhase: StartupPhase = .bootstrapping
     private var latestObservedState: ObservedSessionState = .initializing
-    private var hasRestoreCompleted = false
     private var hasRestoredSession = false
 
     private(set) var currentUser: User?
@@ -38,6 +38,11 @@ final class AuthSessionController {
             cachedUserStore: cachedUserStore,
             unauthorizedNotifier: unauthorizedNotifier
         )
+        let cachedUser = (try? self.authRepository.cachedUser()) ?? nil
+        self.currentUser = cachedUser
+        self.authState = cachedUser == nil
+            ? .restoring(cachedUser: nil)
+            : .signedIn(sessionHealth: .initializing)
         unauthorizedListenerID = unauthorizedNotifier.addListener { [weak self] in
             self?.completeLocalSignOut()
         }
@@ -71,19 +76,25 @@ final class AuthSessionController {
         guard !hasRestoredSession else { return }
         hasRestoredSession = true
         startupPhase = .bootstrapping
-        hasRestoreCompleted = false
 
-        let cachedUser = loadCachedUser()
-        currentUser = cachedUser
-        authState = .restoring(cachedUser: cachedUser, sessionHealth: .initializing)
-
-        handleRestoreResult(await authRepository.restoreSession())
+        if currentUser != nil {
+            authState = .signedIn(sessionHealth: .initializing)
+        } else {
+            authState = .restoring(cachedUser: nil, sessionHealth: .initializing)
+        }
+        scheduleRestoreTimeout()
+        restoreTask = Task { [weak self] in
+            guard let self else { return }
+            let result = await self.authRepository.restoreSession()
+            guard !Task.isCancelled else { return }
+            self.handleRestoreResult(result)
+        }
     }
 
     func restoreCachedUserState() {
         let user = loadCachedUser()
         currentUser = user
-        authState = user == nil ? .signedOut : .signedIn(sessionHealth: .healthy)
+        authState = user == nil ? .signedOut : .signedIn(sessionHealth: .initializing)
     }
 
     func beginSignIn(method: AuthSignInMethod?) {
@@ -105,7 +116,7 @@ final class AuthSessionController {
     }
 
     func completeLocalSignOut() {
-        cancelRestoreTimeout()
+        cancelRestoreWork()
         cachedUserStore.clear()
         currentUser = nil
         startupPhase = .active
@@ -113,7 +124,7 @@ final class AuthSessionController {
     }
 
     func signOut() async {
-        cancelRestoreTimeout()
+        cancelRestoreWork()
         authState = .loggingOut
         await authRepository.signOut()
         completeLocalSignOut()
@@ -133,9 +144,7 @@ final class AuthSessionController {
                     self.latestObservedState = observedState
                     switch self.startupPhase {
                     case .bootstrapping:
-                        if self.hasRestoreCompleted {
-                            self.applyBootstrappingSessionState(observedState)
-                        }
+                        self.applyBootstrappingSessionState(observedState)
                     case .active:
                         self.applyActiveSessionState(observedState)
                     }
@@ -145,7 +154,6 @@ final class AuthSessionController {
     }
 
     private func handleRestoreResult(_ result: SessionRestoreResult) {
-        hasRestoreCompleted = true
         switch result {
         case .authenticated(let user):
             publishAuthenticated(user, sessionHealth: .healthy)
@@ -163,7 +171,7 @@ final class AuthSessionController {
         case .noSession:
             publishLocalReauthRequiredOrSignedOut()
         case .initializing:
-            scheduleRestoreTimeout()
+            break
         }
     }
 
@@ -227,12 +235,27 @@ final class AuthSessionController {
 
     private func handleRestoreTimeout() {
         guard startupPhase == .bootstrapping else { return }
-        publishLocalReauthRequiredOrSignedOut()
+        restoreTask?.cancel()
+        restoreTask = nil
+
+        if latestObservedState == .noSession {
+            publishLocalReauthRequiredOrSignedOut()
+        } else {
+            publishLocalDegradedOrSignedOut()
+        }
     }
 
     private func publishLocalReauthRequiredOrSignedOut() {
         if let currentUser {
             publishAuthenticated(currentUser, sessionHealth: .reauthenticationRequired)
+        } else {
+            publishSignedOut()
+        }
+    }
+
+    private func publishLocalDegradedOrSignedOut() {
+        if let currentUser {
+            publishAuthenticated(currentUser, sessionHealth: .degraded)
         } else {
             publishSignedOut()
         }
@@ -250,6 +273,12 @@ final class AuthSessionController {
         currentUser = nil
         startupPhase = .active
         authState = .signedOut
+    }
+
+    private func cancelRestoreWork() {
+        restoreTask?.cancel()
+        restoreTask = nil
+        cancelRestoreTimeout()
     }
 
     private func cancelRestoreTimeout() {

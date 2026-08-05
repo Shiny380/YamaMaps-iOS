@@ -268,6 +268,10 @@ struct ExternalFileRoutingTests {
             == "GeoJSON import requires metadata.regionId."
         )
         #expect(
+            sharedMapImportErrorMessage(GeoJSONImportError.regionNotAvailable, kind: .geoJSON)
+            == "Imported GeoJSON region not available in app."
+        )
+        #expect(
             sharedMapImportErrorMessage(CanvasDocumentIOError.unableToOpenSelectedFile, kind: .geoJSON)
             == "Unable to open the selected file."
         )

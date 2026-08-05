@@ -297,14 +297,14 @@ struct CanvasCloseSupportTests {
 
     private func savedCanvas(
         id: String = "canvas-1",
-        info: CanvasInfo = CanvasInfo(title: "Canvas", notes: ""),
+        info: CanvasInfo? = nil,
         drawings: [MapDrawing] = []
     ) -> SavedCanvas {
         SavedCanvas(
             id: id,
             userID: "user-1",
             regionID: "region-1",
-            info: info,
+            info: info ?? CanvasInfo(title: "Canvas", notes: ""),
             createdAtEpochMilliseconds: 1,
             updatedAtEpochMilliseconds: 2,
             drawings: drawings

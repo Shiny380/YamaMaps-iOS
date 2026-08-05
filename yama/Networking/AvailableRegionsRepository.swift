@@ -26,11 +26,21 @@ struct RegionBounds: Equatable, Sendable, Codable {
 }
 
 extension RegionBounds {
+    var isValid: Bool {
+        (-90...90).contains(north) &&
+            (-90...90).contains(south) &&
+            (-180...180).contains(east) &&
+            (-180...180).contains(west) &&
+            north >= south
+    }
+
     func contains(latitude: Double, longitude: Double) -> Bool {
-        latitude <= north &&
-            latitude >= south &&
-            longitude <= east &&
-            longitude >= west
+        guard isValid, latitude <= north, latitude >= south else {
+            return false
+        }
+        return west <= east
+            ? longitude >= west && longitude <= east
+            : longitude >= west || longitude <= east
     }
 }
 

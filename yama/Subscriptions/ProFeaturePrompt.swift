@@ -66,9 +66,11 @@ struct ProFeaturePromptView: View {
                 Text("Pro features coming soon!")
                     .font(.headline)
 
-                Button("Got it", action: onDismiss)
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity)
+                Button(action: onDismiss) {
+                    Text("Got it")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
             }
             .padding(24)
             .navigationTitle("Pro")

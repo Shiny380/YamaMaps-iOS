@@ -3,8 +3,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum LibraryTab: String, CaseIterable, Equatable {
-    case activities
     case plans
+    case activities
 
     var title: String {
         switch self {
@@ -42,7 +42,7 @@ struct LibraryLoadedContent: Equatable, Sendable {
 }
 
 func resolveLibraryTab(savedKey: String?) -> String {
-    LibraryTab(rawValue: savedKey ?? "")?.rawValue ?? LibraryTab.activities.rawValue
+    LibraryTab(rawValue: savedKey ?? "")?.rawValue ?? LibraryTab.plans.rawValue
 }
 
 func libraryItemDisplayTitle(_ value: String?) -> String {
@@ -159,6 +159,8 @@ struct LibraryScreenView: View {
     @State private var loadFailureMessage: String?
     @State private var content = LibraryLoadedContent.empty
     @State private var toastMessage: String?
+    @State private var syncFeedbackID = 0
+    @State private var isSyncFeedbackSuccess = false
     @State private var lastHandledGeoJSONSyncChangeToken: Int64 = 0
     @State private var canvasInfoEditor = LibraryCanvasInfoEditorState()
     @State private var pendingDisableSyncDialog: LibraryCanvasActionDialogState?
@@ -244,6 +246,7 @@ struct LibraryScreenView: View {
             onRecordingInfoRequested: openRecordingInfoEditor,
             onRecordingDeleteRequested: deleteRecording
         )
+        .sensoryFeedback(isSyncFeedbackSuccess ? .success : .error, trigger: syncFeedbackID)
         .navigationTitle("Library")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
@@ -313,6 +316,16 @@ struct LibraryScreenView: View {
                     onRebuildPublishedSnapshot: { try await rebuildPublishedSnapshot(savedCanvas) },
                     onUnpublishRequested: { try await unpublishDocument(savedCanvas) }
                 )
+                .alert(item: $pendingDisableSyncDialog) { state in
+                    Alert(
+                        title: Text(state.copy.title),
+                        message: Text(state.copy.message),
+                        primaryButton: .destructive(Text(state.copy.confirmLabel)) {
+                            Task { await disableCanvasSync(state.canvas) }
+                        },
+                        secondaryButton: .cancel()
+                    )
+                }
             }
         }
         .sheet(item: $recordingInfoEditor) { editor in
@@ -326,6 +339,11 @@ struct LibraryScreenView: View {
                 title: $recordingInfoTitle,
                 notes: $recordingInfoNotes,
                 statsState: recordingInfoStatsState,
+                hasChanges: hasRecordingInfoChanges(
+                    editor: recordingInfoEditor,
+                    title: recordingInfoTitle,
+                    notes: recordingInfoNotes
+                ),
                 onLoadStats: loadRecordingInfoStats,
                 onDismiss: requestRecordingInfoDismiss,
                 onConfirm: confirmRecordingInfo
@@ -354,16 +372,6 @@ struct LibraryScreenView: View {
             }
         } message: {
             Text("Current draft has unsaved changes. Save before closing it?")
-        }
-        .alert(item: $pendingDisableSyncDialog) { state in
-            Alert(
-                title: Text(state.copy.title),
-                message: Text(state.copy.message),
-                primaryButton: .destructive(Text(state.copy.confirmLabel)) {
-                    Task { await disableCanvasSync(state.canvas) }
-                },
-                secondaryButton: .cancel()
-            )
         }
         .alert(item: $pendingDeleteCanvasDialog) { state in
             Alert(
@@ -411,7 +419,7 @@ struct LibraryScreenView: View {
             guard let toastMessage else {
                 return
             }
-            try? await Task.sleep(for: .seconds(2.5))
+            try? await Task.sleep(for: .seconds(3))
             guard self.toastMessage == toastMessage else {
                 return
             }
@@ -515,6 +523,7 @@ struct LibraryScreenView: View {
                 let outcome = try importSharedGeoJSONCanvas(
                     sourceURL: sourceURL,
                     activeRegionID: nil,
+                    planRegionResolver: controller.makePlanRegionResolver(),
                     onImportGeoJSONCanvas: controller.importGeoJSONCanvas
                 )
                 selectedTabRawValue = route.tab.rawValue
@@ -638,84 +647,92 @@ struct LibraryScreenView: View {
 
     private func enableCanvasSync(_ savedCanvas: SavedCanvas) async {
         guard let coordinator = controller.geoJSONSyncCoordinator else {
-            showToast("Couldn't enable sync right now.")
+            showSyncToast("Couldn't enable sync right now.", isSuccess: false)
             return
         }
         do {
-            if let updatedCanvas = try await coordinator.enableSync(
+            guard try await coordinator.enableSync(
                 userID: controller.user.id,
                 regionID: savedCanvas.regionID,
                 canvasID: savedCanvas.id
-            ) {
-                canvasInfoEditor.apply(updatedCanvas, overwriteDraftValues: true)
+            ) != nil else {
+                showSyncToast("Couldn't enable sync right now.", isSuccess: false)
+                return
             }
+            dismissCanvasInfoEditor()
             await reloadLibrary()
-            showToast(buildLibraryEnableSyncSuccessMessage(canvas: savedCanvas))
+            showSyncToast(buildLibraryEnableSyncSuccessMessage(canvas: savedCanvas), isSuccess: true)
         } catch {
-            showToast(resolveLibraryActionErrorMessage(error, fallback: "Couldn't enable sync right now."))
+            showSyncToast(resolveLibraryActionErrorMessage(error, fallback: "Couldn't enable sync right now."), isSuccess: false)
         }
     }
 
     private func disableCanvasSync(_ savedCanvas: SavedCanvas) async {
         pendingDisableSyncDialog = nil
         guard let coordinator = controller.geoJSONSyncCoordinator else {
-            showToast("Couldn't disable sync right now.")
+            showSyncToast("Couldn't disable sync right now.", isSuccess: false)
             return
         }
         do {
-            if let updatedCanvas = try await coordinator.disableSync(
+            guard try await coordinator.disableSync(
                 userID: controller.user.id,
                 regionID: savedCanvas.regionID,
                 canvasID: savedCanvas.id
-            ) {
-                canvasInfoEditor.apply(updatedCanvas, overwriteDraftValues: true)
+            ) != nil else {
+                showSyncToast("Couldn't disable sync right now.", isSuccess: false)
+                return
             }
+            dismissCanvasInfoEditor()
             await reloadLibrary()
-            showToast(buildLibraryDisableSyncSuccessMessage(canvas: savedCanvas))
+            showSyncToast(buildLibraryDisableSyncSuccessMessage(canvas: savedCanvas), isSuccess: true)
         } catch {
-            showToast(resolveLibraryActionErrorMessage(error, fallback: "Couldn't disable sync right now."))
+            showSyncToast(resolveLibraryActionErrorMessage(error, fallback: "Couldn't disable sync right now."), isSuccess: false)
         }
     }
 
     private func retryCanvasSync(_ savedCanvas: SavedCanvas) async {
         guard let coordinator = controller.geoJSONSyncCoordinator else {
-            showToast("Couldn't sync this plan right now.")
+            showSyncToast("Couldn't sync this plan right now.", isSuccess: false)
             return
         }
         do {
-            if let updatedCanvas = try await coordinator.retrySync(
+            guard try await coordinator.retrySync(
                 userID: controller.user.id,
                 regionID: savedCanvas.regionID,
                 canvasID: savedCanvas.id
-            ) {
-                canvasInfoEditor.apply(updatedCanvas, overwriteDraftValues: true)
+            ) != nil else {
+            showSyncToast("Couldn't sync this plan right now.", isSuccess: false)
+                return
             }
+            dismissCanvasInfoEditor()
             await reloadLibrary()
-            showToast(buildLibraryRetrySyncSuccessMessage())
+            showSyncToast(buildLibraryRetrySyncSuccessMessage(), isSuccess: true)
         } catch {
-            showToast(resolveLibraryActionErrorMessage(error, fallback: "Couldn't sync this plan right now."))
+            showSyncToast(resolveLibraryActionErrorMessage(error, fallback: "Couldn't sync this plan right now."), isSuccess: false)
         }
     }
 
     private func resolveCanvasConflict(_ savedCanvas: SavedCanvas, action: GeoJSONSyncConflictAction) async {
         activeConflictDialog = nil
         guard let coordinator = controller.geoJSONSyncCoordinator else {
-            showToast("Couldn't resolve sync right now.")
+            showSyncToast("Couldn't resolve sync right now.", isSuccess: false)
             return
         }
         do {
-            if let updatedCanvas = try await coordinator.resolveConflict(
+            guard try await coordinator.resolveConflict(
                 userID: controller.user.id,
                 regionID: savedCanvas.regionID,
                 canvasID: savedCanvas.id,
                 action: action
-            ) {
-                canvasInfoEditor.apply(updatedCanvas, overwriteDraftValues: true)
+            ) != nil else {
+                showSyncToast("Couldn't resolve sync right now.", isSuccess: false)
+                return
             }
+            dismissCanvasInfoEditor()
             await reloadLibrary()
-            showToast(buildLibraryConflictResolutionSuccessMessage(action: action))
+            showSyncToast(buildLibraryConflictResolutionSuccessMessage(action: action), isSuccess: true)
         } catch {
-            showToast(resolveLibraryActionErrorMessage(error, fallback: "Couldn't resolve sync right now."))
+            showSyncToast(resolveLibraryActionErrorMessage(error, fallback: "Couldn't resolve sync right now."), isSuccess: false)
         }
     }
 
@@ -970,6 +987,12 @@ struct LibraryScreenView: View {
     private func showToast(_ message: String) {
         toastMessage = message
     }
+
+    private func showSyncToast(_ message: String, isSuccess: Bool) {
+        self.isSyncFeedbackSuccess = isSuccess
+        syncFeedbackID += 1
+        showToast(message)
+    }
 }
 
 
@@ -999,9 +1022,16 @@ private struct LibraryCanvasInfoSheetView: View {
     @State private var editablePublishedTitle = ""
     @State private var editablePublishedDescription = ""
     @State private var editablePublishedVisibility: GeoJSONPublishedVisibility = .public
+    @FocusState private var canvasInfoFocusedField: CanvasInfoDetailsField?
+    @FocusState private var publishMetadataFocusedField: LibraryPublishedMetadataField?
 
     private var isTitleMissing: Bool {
         requiresNonBlankTitle && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var hasChanges: Bool {
+        savedCanvas.name.trimmingCharacters(in: .whitespacesAndNewlines) != title.trimmingCharacters(in: .whitespacesAndNewlines) ||
+            savedCanvas.notes.trimmingCharacters(in: .whitespacesAndNewlines) != notes.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var publishStatusMessage: String? {
@@ -1042,7 +1072,8 @@ private struct LibraryCanvasInfoSheetView: View {
                 CanvasInfoDetailsSectionView(
                     title: $title,
                     notes: $notes,
-                    requiresNonBlankTitle: requiresNonBlankTitle
+                    requiresNonBlankTitle: requiresNonBlankTitle,
+                    focusedField: $canvasInfoFocusedField
                 )
 
                 CanvasInfoStatsSectionView(stats: stats)
@@ -1066,6 +1097,7 @@ private struct LibraryCanvasInfoSheetView: View {
                     editablePublishedTitle: $editablePublishedTitle,
                     editablePublishedDescription: $editablePublishedDescription,
                     editablePublishedVisibility: $editablePublishedVisibility,
+                    publishMetadataFocusedField: $publishMetadataFocusedField,
                     canApplyPublishMetadata: canApplyPublishMetadata,
                     onApplyPublishMetadata: { Task { await applyPublishMetadata() } },
                     onCancelEditingPublishMetadata: {
@@ -1081,8 +1113,17 @@ private struct LibraryCanvasInfoSheetView: View {
             .navigationTitle("Canvas info")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", action: onCancel)
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        canvasInfoFocusedField = nil
+                        publishMetadataFocusedField = nil
+                    }
+                }
+                if hasChanges {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel", action: onCancel)
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done", action: onDismiss)
@@ -1264,7 +1305,7 @@ private struct LibraryCanvasSyncSectionView: View {
             if !savedCanvas.syncEnabled {
                 LibrarySectionActionButton(savedCanvas.cloud.canRestoreDeletedCloudDocument ? "Restore sync" : "Enable sync", action: onEnableSyncRequested)
             } else {
-                LibrarySectionActionButton("Disable sync", action: onDisableSyncRequested)
+                LibrarySectionActionButton("Disable sync", role: .destructive, action: onDisableSyncRequested)
             }
             if syncState.retryAvailable {
                 LibrarySectionActionButton(syncState.badge == .dirty ? "Sync now" : "Retry sync", action: onRetrySyncRequested)
@@ -1282,16 +1323,16 @@ private struct LibraryCanvasSyncSectionView: View {
     }
 }
 
-private struct LibraryPublishedMetadataEditorView: View {
-    private enum Field {
-        case title
-        case description
-    }
+private enum LibraryPublishedMetadataField: Hashable {
+    case title
+    case description
+}
 
+private struct LibraryPublishedMetadataEditorView: View {
     @Binding var title: String
     @Binding var description: String
     @Binding var visibility: GeoJSONPublishedVisibility
-    @FocusState private var focusedField: Field?
+    @FocusState.Binding var focusedField: LibraryPublishedMetadataField?
 
     var body: some View {
         Text("Published copy")
@@ -1302,13 +1343,8 @@ private struct LibraryPublishedMetadataEditorView: View {
             .focused($focusedField, equals: .description)
             .lineLimit(3, reservesSpace: true)
         LibraryPublishVisibilitySelector(selection: $visibility)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        focusedField = nil
-                    }
-                }
+            .onAppear {
+                focusedField = .title
             }
     }
 }
@@ -1391,6 +1427,7 @@ private struct LibraryCanvasPublishSectionView: View {
     @Binding var editablePublishedTitle: String
     @Binding var editablePublishedDescription: String
     @Binding var editablePublishedVisibility: GeoJSONPublishedVisibility
+    @FocusState.Binding var publishMetadataFocusedField: LibraryPublishedMetadataField?
     let canApplyPublishMetadata: Bool
     let onApplyPublishMetadata: () -> Void
     let onCancelEditingPublishMetadata: () -> Void
@@ -1415,7 +1452,8 @@ private struct LibraryCanvasPublishSectionView: View {
                         LibraryPublishedMetadataEditorView(
                             title: $editablePublishedTitle,
                             description: $editablePublishedDescription,
-                            visibility: $editablePublishedVisibility
+                            visibility: $editablePublishedVisibility,
+                            focusedField: $publishMetadataFocusedField
                         )
                     } else {
                         LibraryPublishedMetadataSummaryView(savedCanvas: savedCanvas)
@@ -1534,6 +1572,9 @@ private struct LibraryInitialPublishDialog: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Publish plan")
+            .onAppear {
+                focusedField = .title
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {

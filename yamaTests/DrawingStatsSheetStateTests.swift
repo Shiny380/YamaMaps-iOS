@@ -11,6 +11,11 @@ struct DrawingStatsSheetStateTests {
         #expect(openDrawingStatsSheet(drawing: lineDrawing(), isEditable: true).isEditable == true)
     }
 
+    @Test func openDrawingStatsSheetStoresTitleFocusIntent() {
+        #expect(openDrawingStatsSheet(drawing: lineDrawing()).focusTitleOnOpen == false)
+        #expect(openDrawingStatsSheet(drawing: lineDrawing(), focusTitleOnOpen: true).focusTitleOnOpen)
+    }
+
     @Test func shouldLoadDrawingStatsLineElevationReturnsFalseForNonLineSheet() {
         #expect(
             shouldLoadDrawingStatsLineElevation(

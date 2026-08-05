@@ -14,6 +14,7 @@ final class MapScreenCanvasCoordinator {
         let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?
         let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
         let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
+        let planRegionResolver: PlanRegionResolver
         let onImportGeoJSONCanvas: (ImportedCanvasPayload) throws -> SavedCanvas
         let onOpenRegionByID: (String) -> RegionOpenByIDResult
         let onClearDisplayedRoute: () -> Void
@@ -394,13 +395,18 @@ final class MapScreenCanvasCoordinator {
         }
     }
 
-    func openSelectedDrawingStats(selectedDrawing: MapDrawing?, isEditable: Bool) {
+    func openSelectedDrawingStats(
+        selectedDrawing: MapDrawing?,
+        isEditable: Bool,
+        focusTitleOnOpen: Bool = false
+    ) {
         guard let selectedDrawing else {
             return
         }
         trackingState.drawingStatsSheetState = openDrawingStatsSheet(
             drawing: selectedDrawing,
-            isEditable: isEditable
+            isEditable: isEditable,
+            focusTitleOnOpen: focusTitleOnOpen
         )
     }
 
@@ -442,6 +448,7 @@ final class MapScreenCanvasCoordinator {
                 title: title,
                 notes: notes,
                 isEditable: trackingState.drawingStatsSheetState?.isEditable ?? true,
+                focusTitleOnOpen: trackingState.drawingStatsSheetState?.focusTitleOnOpen ?? false,
                 lineElevationState: trackingState.drawingStatsSheetState?.lineElevationState ?? .idle
             )
         } else {
@@ -537,6 +544,7 @@ final class MapScreenCanvasCoordinator {
             let outcome = try importSharedGeoJSONCanvas(
                 sourceURL: sourceURL,
                 activeRegionID: activeRegionID,
+                planRegionResolver: dependencies.planRegionResolver,
                 onImportGeoJSONCanvas: dependencies.onImportGeoJSONCanvas
             )
             onShowToast(outcome.successMessage(activeRegionID: activeRegionID))
@@ -573,14 +581,11 @@ final class MapScreenCanvasCoordinator {
             clearTrackedLine: dependencies.onClearDisplayedRoute,
             loadCanvas: {
                 self.dependencies.onLoadSavedCanvas($0)
-                self.onRequestGeometryCameraForDrawings($0.drawings)
             },
             dismissPicker: { Task { @MainActor in self.presentationState.isPresentingCanvasPicker = false } },
             enterDrawSession: {
                 Task { @MainActor in
-                    if self.dependencies.drawingCanvasSession.currentCanvasSourceID == savedCanvas.id {
-                        self.onRequestGeometryCameraForDrawings(savedCanvas.drawings)
-                    }
+                    self.onRequestGeometryCameraForDrawings(savedCanvas.drawings)
                     self.dependencies.onBeginDrawing()
                 }
             }
@@ -714,6 +719,7 @@ final class MapScreenCanvasCoordinator {
         let title = sheetState.title
         let notes = sheetState.notes
         let isEditable = sheetState.isEditable
+        let focusTitleOnOpen = sheetState.focusTitleOnOpen
         let samplingConfig = DrawingLineElevationSamplingConfig(
             minimumSpacingMeters: 10,
             targetSampleCount: 1_200,
@@ -725,6 +731,7 @@ final class MapScreenCanvasCoordinator {
             title: title,
             notes: notes,
             isEditable: isEditable,
+            focusTitleOnOpen: focusTitleOnOpen,
             lineElevationState: .loading
         )
 
@@ -741,6 +748,7 @@ final class MapScreenCanvasCoordinator {
                 title: title,
                 notes: notes,
                 isEditable: isEditable,
+                focusTitleOnOpen: focusTitleOnOpen,
                 lineElevationState: .failed(.missingRasterDemSource)
             )
             return
@@ -774,6 +782,7 @@ final class MapScreenCanvasCoordinator {
             title: title,
             notes: notes,
             isEditable: isEditable,
+            focusTitleOnOpen: focusTitleOnOpen,
             lineElevationState: nextLineElevationState
         )
     }

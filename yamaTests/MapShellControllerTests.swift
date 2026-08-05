@@ -100,6 +100,51 @@ struct MapShellControllerTests {
         #expect(controller.selectedMainMenuTab == .library)
     }
 
+    @Test func openingOnlineRegionKeepsOnlineTargetWhenServerIsUnavailable() async {
+        let onlineRegion = NavRegion(
+            id: "region-1",
+            name: "Region One",
+            bounds: RegionBounds(north: 1, east: 1, south: 0, west: 0),
+            available: true,
+            subRegions: [],
+            availableStyleIDs: [],
+            defaultStyleID: nil,
+            info: nil
+        )
+        let offlineRegion = OfflineRegionListItem(
+            id: "offline-1",
+            userLabel: "Downloaded Region",
+            bounds: RegionBounds(north: 1, east: 1, south: 0, west: 0),
+            sourceRegionID: onlineRegion.id,
+            metadataJSON: "{}",
+            styleURI: "https://example.com/styles/style-1/style.json"
+        )
+        let monitor = ServerConnectionMonitor(serverBaseURL: "https://example.com")
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            connectionMonitor: monitor,
+            loadCachedRegions: { [MapRegionProvider(id: "provider", name: "Provider", navRegions: [onlineRegion])] },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] },
+            loadOfflineRegions: {
+                OfflineRegionBootstrapResult(
+                    split: OfflineRegionVisibilitySplit(regions: [offlineRegion]),
+                    activatedNativePackIDs: [],
+                    skippedNativePackIDs: [],
+                    nativePackIDsByRegionID: [:]
+                )
+            }
+        )
+
+        await controller.loadServerDataIfNeeded()
+        monitor.reportConnectionFailure()
+        controller.openOnlineRegionFromRegions(onlineRegion)
+
+        #expect(controller.selectedTarget == .online(SelectedOnlineMapTarget(regionID: onlineRegion.id)!))
+    }
+
     @Test func loadServerDataIfNeededRefreshesEntitlementsBeforeServerData() async {
         var events: [String] = []
         let client = StubEntitlementsSupabaseClient(
@@ -1576,6 +1621,11 @@ struct MapShellControllerTests {
             loadCachedStyles: { [] },
             refreshStyles: { [] }
         )
+
+        connectionMonitor.reportConnectionFailure()
+        #expect(controller.hasServerConnectionIssue)
+        connectionMonitor.reportConnectionSuccess()
+        #expect(!controller.hasServerConnectionIssue)
 
         #expect(controller.isValidDebugServerBaseURL("http://10.0.2.2:9000/"))
         #expect(controller.isValidDebugServerBaseURL("https://example.com/path"))

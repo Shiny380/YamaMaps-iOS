@@ -226,7 +226,7 @@ struct LibraryCanvasSupportTests {
             currentRegionID: "region-1",
             drawingCanvasSession: session,
             currentSavedCanvases: [],
-            canOpenTargetRegion: true
+            targetRegionID: "region-2"
         )
 
         guard case let .promptToSave(pending, saveName) = decision else {
@@ -250,7 +250,7 @@ struct LibraryCanvasSupportTests {
             currentRegionID: "region-1",
             drawingCanvasSession: session,
             currentSavedCanvases: [],
-            canOpenTargetRegion: true
+            targetRegionID: "region-1"
         )
 
         #expect(decision == .navigate(LibraryCanvasOpenPayload(requestToken: 9, regionID: "region-1", canvasID: "canvas-2", canvasName: "canvas-2")))

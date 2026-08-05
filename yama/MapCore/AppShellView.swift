@@ -193,6 +193,7 @@ private struct MapScreenRouteView: View {
             onSaveActiveCanvas: controller.saveActiveCanvas,
             onApplyDraftCanvasInfo: controller.applyDraftCanvasInfo,
             onUpdateSavedCanvasInfo: controller.updateSavedCanvasInfo,
+            planRegionResolver: controller.makePlanRegionResolver(),
             onImportGeoJSONCanvas: controller.importGeoJSONCanvas,
             pendingExternalFileOpenRequest: controller.confirmedExternalFileOpenRequest,
             onConsumePendingExternalFileOpenRequest: controller.consumeConfirmedExternalFileOpenRequestIfMatching,

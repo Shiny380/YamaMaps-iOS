@@ -1,7 +1,9 @@
 # Repository Guidelines
 
-This is a rewrite of the Android version.
+This is a rewrite of the Android version which SHOULD be located in the parent directory under something like `../MapApp-Android/`.
 This is a SwiftUI iOS app.
+
+A very core, critical, fundamental requirement of this app is that is **NEEDS** to always function in offline mode/use which is the primary state and that it will only sometimes be able to connect to the server. This is an offline maps oriented app.
 
 ## Shape
 - App code: `yama/`.

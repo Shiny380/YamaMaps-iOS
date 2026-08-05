@@ -142,6 +142,21 @@ struct DrawingStatsSheetRestoreState: Equatable, Sendable {
     let title: String
     let notes: String
     let isEditable: Bool
+    let focusTitleOnOpen: Bool
+
+    init(
+        drawingID: String,
+        title: String,
+        notes: String,
+        isEditable: Bool,
+        focusTitleOnOpen: Bool = false
+    ) {
+        self.drawingID = drawingID
+        self.title = title
+        self.notes = notes
+        self.isEditable = isEditable
+        self.focusTitleOnOpen = focusTitleOnOpen
+    }
 }
 
 func makeDrawingStatsSheetRestoreState(_ sheetState: DrawingStatsSheetState?) -> DrawingStatsSheetRestoreState? {
@@ -152,7 +167,8 @@ func makeDrawingStatsSheetRestoreState(_ sheetState: DrawingStatsSheetState?) ->
         drawingID: sheetState.drawing.id,
         title: sheetState.title,
         notes: sheetState.notes,
-        isEditable: sheetState.isEditable
+        isEditable: sheetState.isEditable,
+        focusTitleOnOpen: sheetState.focusTitleOnOpen
     )
 }
 
@@ -171,6 +187,7 @@ func restoreDrawingStatsSheet(
         title: restoreState.title,
         notes: restoreState.notes,
         isEditable: restoreState.isEditable,
+        focusTitleOnOpen: restoreState.focusTitleOnOpen,
         lineElevationState: lineElevationState
     )
 }

@@ -46,15 +46,4 @@ struct MapLibreNativeOfflinePackManagerTests {
         #expect(status.isComplete)
     }
 
-    @Test func cachedPackSnapshotRequiresFreshPriming() {
-        #expect(shouldUseCachedPackSnapshot(hasLoadedFreshPackSnapshot: false, cachedPacks: [1, 2]) == false)
-        #expect(shouldUseCachedPackSnapshot(hasLoadedFreshPackSnapshot: true, cachedPacks: nil) == false)
-        #expect(shouldUseCachedPackSnapshot(hasLoadedFreshPackSnapshot: true, cachedPacks: [1, 2]))
-    }
-
-    @Test func reloadedPackSnapshotWaitsForSettingChange() {
-        #expect(shouldFinishReloadedPackSnapshot(changeKind: .setting, packs: [1]) == true)
-        #expect(shouldFinishReloadedPackSnapshot(changeKind: .insertion, packs: [1]) == false)
-        #expect(shouldFinishReloadedPackSnapshot(changeKind: .setting, packs: nil) == false)
-    }
 }

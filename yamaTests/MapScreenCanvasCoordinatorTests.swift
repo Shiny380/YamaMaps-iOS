@@ -29,6 +29,23 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(coordinator.drawingCanvasState.drawings.first?.notes == "Great view")
     }
 
+    @Test func openSelectedDrawingStatsPreservesTitleFocusIntent() {
+        let coordinator = makeCoordinator()
+        let drawing = MapDrawing(
+            id: "poi-1",
+            featureType: .poi,
+            points: [GeoPoint(latitude: 0, longitude: 0)]
+        )
+
+        coordinator.openSelectedDrawingStats(
+            selectedDrawing: drawing,
+            isEditable: true,
+            focusTitleOnOpen: true
+        )
+
+        #expect(coordinator.trackingState.drawingStatsSheetState?.focusTitleOnOpen == true)
+    }
+
     @Test func requestDrawingStatsDismissLeavesReadOnlyDrawingUnchanged() {
         let coordinator = makeCoordinator()
         let drawing = MapDrawing(
@@ -162,6 +179,7 @@ struct MapScreenCanvasCoordinatorTests {
                 onSaveActiveCanvas: { _, _, _ in nil },
                 onApplyDraftCanvasInfo: onApplyDraftCanvasInfo,
                 onUpdateSavedCanvasInfo: onUpdateSavedCanvasInfo,
+                planRegionResolver: PlanRegionResolver(exactRegionIDs: [:], candidates: []),
                 onImportGeoJSONCanvas: { _ in fatalError("unused") },
                 onOpenRegionByID: { _ in .unresolved },
                 onClearDisplayedRoute: {},
