@@ -30,6 +30,10 @@ struct ServerEndpointBuilder {
         )
     }
 
+    func entitlementsURL() throws -> URL {
+        try url(pathSegments: ["be", "me", "entitlements"])
+    }
+
     func geoJSONPrivateListURL() throws -> URL {
         try url(pathSegments: ["be", "geojson", "list"])
     }

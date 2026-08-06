@@ -276,6 +276,9 @@ final class MapShellController: CommunityMapOpenHandling {
         )
         let availableRegionsRepository = AvailableRegionsRepository(client: client)
         let baseMapStylesRepository = BaseMapStylesRepository(client: client)
+        let entitlementsStore = EntitlementsStore(
+            repository: EntitlementsRepository(client: client)
+        )
         let offlineRegionsRepository = OfflineRegionsRepository.shared
 
         self.init(
@@ -302,6 +305,7 @@ final class MapShellController: CommunityMapOpenHandling {
                 try await baseMapStylesRepository.refreshStyles(forceRefresh: true)
             },
             authenticatedHTTPClient: client,
+            entitlementsStore: entitlementsStore,
             loadOfflineRegions: {
                 await offlineRegionsRepository.initializeIfNeeded()
                 return await offlineRegionsRepository.currentBootstrapResult()

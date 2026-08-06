@@ -1,36 +1,46 @@
 import Foundation
 @testable import yama
 
-struct StubEntitlementsSupabaseClientProvider: EntitlementsSupabaseClientProviding {
-    let client: any EntitlementsSupabaseClienting
-
-    func requireClient() throws -> any EntitlementsSupabaseClienting {
-        client
-    }
-}
-
-final class StubEntitlementsSupabaseClient: EntitlementsSupabaseClienting {
-    var row: EntitlementsRPCRow?
-    var error: Error?
+final class StubEntitlementsHTTPTransport: HTTPTransporting {
+    var entitlements: EntitlementsResponse
     var onFetch: (() -> Void)?
     private(set) var fetchCallCount = 0
 
     init(
-        row: EntitlementsRPCRow? = nil,
-        error: Error? = nil,
+        entitlements: EntitlementsResponse = EntitlementsResponse(isPro: false, expiresAt: nil, productID: nil),
         onFetch: (() -> Void)? = nil
     ) {
-        self.row = row
-        self.error = error
+        self.entitlements = entitlements
         self.onFetch = onFetch
     }
 
-    func fetchMyEntitlements() async throws -> EntitlementsRPCRow {
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         fetchCallCount += 1
         onFetch?()
-        if let error {
-            throw error
-        }
-        return row ?? EntitlementsRPCRow(isPro: false, expiresAt: nil, productID: nil)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return HTTPResponse(
+            statusCode: 200,
+            headers: [:],
+            body: try encoder.encode(entitlements)
+        )
     }
+}
+
+@MainActor
+func makeEntitlementsRepository(
+    transport: any HTTPTransporting
+) -> EntitlementsRepository {
+    EntitlementsRepository(client: makeEntitlementsHTTPClient(transport: transport))
+}
+
+@MainActor
+func makeEntitlementsHTTPClient(
+    transport: any HTTPTransporting
+) -> SharedAuthenticatedHTTPClient {
+    SharedAuthenticatedHTTPClient(
+        transport: transport,
+        authRepository: StubSupabaseSessionAuthRepository(),
+        connectionMonitor: nil
+    )
 }
