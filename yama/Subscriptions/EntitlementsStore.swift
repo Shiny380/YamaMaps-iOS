@@ -28,7 +28,11 @@ final class EntitlementsStore {
         now: @escaping () -> Date = Date.init
     ) {
         self.init(
-            repository: EntitlementsRepository(),
+            repository: EntitlementsRepository(
+                client: SharedAuthenticatedHTTPClient(
+                    authRepository: SupabaseAuthRepository(unauthorizedNotifier: UnauthorizedNotifier())
+                )
+            ),
             refreshInterval: refreshInterval,
             now: now
         )

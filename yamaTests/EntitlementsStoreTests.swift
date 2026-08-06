@@ -5,16 +5,14 @@ import Testing
 @MainActor
 struct EntitlementsStoreTests {
     @Test func refreshLoadsCurrentEntitlementsAndTimestamp() async {
-        let client = StubEntitlementsSupabaseClient(
-            row: EntitlementsRPCRow(
+        let client = StubEntitlementsHTTPTransport(
+            entitlements: EntitlementsResponse(
                 isPro: true,
                 expiresAt: Date(timeIntervalSince1970: 456),
                 productID: "pro"
             )
         )
-        let repository = EntitlementsRepository(
-            clientProvider: StubEntitlementsSupabaseClientProvider(client: client)
-        )
+        let repository = makeEntitlementsRepository(transport: client)
         let expectedTimestamp = Date(timeIntervalSince1970: 999)
         let store = EntitlementsStore(
             repository: repository,
@@ -35,12 +33,10 @@ struct EntitlementsStoreTests {
     }
 
     @Test func refreshIfNeededSkipsFreshSnapshotAndRefreshesAfterInterval() async {
-        let client = StubEntitlementsSupabaseClient(
-            row: EntitlementsRPCRow(isPro: false, expiresAt: nil, productID: nil)
+        let client = StubEntitlementsHTTPTransport(
+            entitlements: EntitlementsResponse(isPro: false, expiresAt: nil, productID: nil)
         )
-        let repository = EntitlementsRepository(
-            clientProvider: StubEntitlementsSupabaseClientProvider(client: client)
-        )
+        let repository = makeEntitlementsRepository(transport: client)
         var currentTime = Date(timeIntervalSince1970: 100)
         let store = EntitlementsStore(
             repository: repository,
@@ -59,11 +55,9 @@ struct EntitlementsStoreTests {
 
     @Test func clearResetsStateToFree() async {
         let store = EntitlementsStore(
-            repository: EntitlementsRepository(
-                clientProvider: StubEntitlementsSupabaseClientProvider(
-                    client: StubEntitlementsSupabaseClient(
-                        row: EntitlementsRPCRow(isPro: true, expiresAt: nil, productID: "pro")
-                    )
+            repository: makeEntitlementsRepository(
+                transport: StubEntitlementsHTTPTransport(
+                    entitlements: EntitlementsResponse(isPro: true, expiresAt: nil, productID: "pro")
                 )
             )
         )

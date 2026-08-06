@@ -1,44 +1,11 @@
 import Foundation
-import Supabase
 
-protocol EntitlementsSupabaseClienting {
-    func fetchMyEntitlements() async throws -> EntitlementsRPCRow
+enum EntitlementsRepositoryError: Error, Equatable {
+    case invalidResponse(statusCode: Int)
 }
 
-protocol EntitlementsSupabaseClientProviding {
-    func requireClient() throws -> any EntitlementsSupabaseClienting
-}
-
-struct LiveEntitlementsSupabaseClientProvider: EntitlementsSupabaseClientProviding {
-    private let provider: SupabaseClientProvider
-
-    init(provider: SupabaseClientProvider = .shared) {
-        self.provider = provider
-    }
-
-    func requireClient() throws -> any EntitlementsSupabaseClienting {
-        EntitlementsSupabaseClientAdapter(client: try provider.requireClient())
-    }
-}
-
-private struct EntitlementsSupabaseClientAdapter: EntitlementsSupabaseClienting {
-    private let client: SupabaseClient
-
-    init(client: SupabaseClient) {
-        self.client = client
-    }
-
-    func fetchMyEntitlements() async throws -> EntitlementsRPCRow {
-        try await client
-            .rpc("get_my_entitlements")
-            .single()
-            .execute()
-            .value
-    }
-}
-
-struct EntitlementsRPCRow: Decodable, Equatable, Sendable {
-    let isPro: Bool?
+struct EntitlementsResponse: Codable, Equatable, Sendable {
+    let isPro: Bool
     let expiresAt: Date?
     let productID: String?
 
@@ -49,20 +16,38 @@ struct EntitlementsRPCRow: Decodable, Equatable, Sendable {
     }
 }
 
+@MainActor
 struct EntitlementsRepository {
-    private let clientProvider: any EntitlementsSupabaseClientProviding
+    private let client: SharedAuthenticatedHTTPClient
+    private let endpoints: ServerEndpointBuilder
 
-    init(clientProvider: any EntitlementsSupabaseClientProviding = LiveEntitlementsSupabaseClientProvider()) {
-        self.clientProvider = clientProvider
+    init(
+        client: SharedAuthenticatedHTTPClient,
+        endpoints: ServerEndpointBuilder
+    ) {
+        self.client = client
+        self.endpoints = endpoints
+    }
+
+    init(client: SharedAuthenticatedHTTPClient) {
+        self.init(client: client, endpoints: ServerEndpointBuilder())
     }
 
     func fetchCurrentUserEntitlements() async throws -> UserEntitlements {
-        let client = try clientProvider.requireClient()
-        let row = try await client.fetchMyEntitlements()
+        let response = try await client.send(
+            HTTPRequest(url: try endpoints.entitlementsURL())
+        )
+        guard (200..<300).contains(response.statusCode) else {
+            throw EntitlementsRepositoryError.invalidResponse(statusCode: response.statusCode)
+        }
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let entitlements = try decoder.decode(EntitlementsResponse.self, from: response.body)
         return UserEntitlements(
-            isPro: row.isPro ?? false,
-            expiresAt: row.expiresAt,
-            productID: row.productID
+            isPro: entitlements.isPro,
+            expiresAt: entitlements.expiresAt,
+            productID: entitlements.productID
         )
     }
 }

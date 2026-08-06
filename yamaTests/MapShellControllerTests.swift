@@ -147,8 +147,8 @@ struct MapShellControllerTests {
 
     @Test func loadServerDataIfNeededRefreshesEntitlementsBeforeServerData() async {
         var events: [String] = []
-        let client = StubEntitlementsSupabaseClient(
-            row: EntitlementsRPCRow(isPro: true, expiresAt: nil, productID: "pro"),
+        let client = StubEntitlementsHTTPTransport(
+            entitlements: EntitlementsResponse(isPro: true, expiresAt: nil, productID: "pro"),
             onFetch: { events.append("entitlements") }
         )
         let controller = MapShellController(
@@ -165,9 +165,7 @@ struct MapShellControllerTests {
                 return []
             },
             entitlementsStore: EntitlementsStore(
-                repository: EntitlementsRepository(
-                    clientProvider: StubEntitlementsSupabaseClientProvider(client: client)
-                ),
+                repository: makeEntitlementsRepository(transport: client),
                 refreshInterval: 0
             )
         )
@@ -179,11 +177,9 @@ struct MapShellControllerTests {
 
     @Test func openingLockedProRegionDoesNotEnterMapForFreeUser() async {
         let entitlementsStore = EntitlementsStore(
-            repository: EntitlementsRepository(
-                clientProvider: StubEntitlementsSupabaseClientProvider(
-                    client: StubEntitlementsSupabaseClient(
-                        row: EntitlementsRPCRow(isPro: false, expiresAt: nil, productID: nil)
-                    )
+            repository: makeEntitlementsRepository(
+                transport: StubEntitlementsHTTPTransport(
+                    entitlements: EntitlementsResponse(isPro: false, expiresAt: nil, productID: nil)
                 )
             )
         )
@@ -242,13 +238,11 @@ struct MapShellControllerTests {
     }
 
     @Test func refreshEntitlementsIfNeededClearsSelectedRegionAfterDowngrade() async {
-        let client = StubEntitlementsSupabaseClient(
-            row: EntitlementsRPCRow(isPro: true, expiresAt: nil, productID: "pro")
+        let client = StubEntitlementsHTTPTransport(
+            entitlements: EntitlementsResponse(isPro: true, expiresAt: nil, productID: "pro")
         )
         let store = EntitlementsStore(
-            repository: EntitlementsRepository(
-                clientProvider: StubEntitlementsSupabaseClientProvider(client: client)
-            ),
+            repository: makeEntitlementsRepository(transport: client),
             refreshInterval: 0
         )
         let region = NavRegion(
@@ -284,7 +278,7 @@ struct MapShellControllerTests {
         #expect(controller.activeShellRoute == .map)
         #expect(controller.selectedTarget == .online(SelectedOnlineMapTarget(regionID: "region-pro")!))
 
-        client.row = EntitlementsRPCRow(isPro: false, expiresAt: nil, productID: nil)
+        client.entitlements = EntitlementsResponse(isPro: false, expiresAt: nil, productID: nil)
         await controller.refreshEntitlementsIfNeeded()
 
         #expect(controller.activeShellRoute == .mainMenu)
@@ -294,11 +288,9 @@ struct MapShellControllerTests {
 
     @Test func openRegionByIDReturnsUnresolvedForLockedProRegion() async {
         let entitlementsStore = EntitlementsStore(
-            repository: EntitlementsRepository(
-                clientProvider: StubEntitlementsSupabaseClientProvider(
-                    client: StubEntitlementsSupabaseClient(
-                        row: EntitlementsRPCRow(isPro: false, expiresAt: nil, productID: nil)
-                    )
+            repository: makeEntitlementsRepository(
+                transport: StubEntitlementsHTTPTransport(
+                    entitlements: EntitlementsResponse(isPro: false, expiresAt: nil, productID: nil)
                 )
             )
         )
