@@ -50,7 +50,7 @@ struct GeoJSONCloudAPITests {
         let deleteAPI = makeAPI(transport: deleteTransport)
 
         _ = try await createAPI.createPrivateDocument(geoJSON: "{\"type\":\"FeatureCollection\",\"features\":[]}")
-        _ = try await updateAPI.updateOrRestorePrivateDocument(documentID: "doc-1", geoJSON: "{}")
+        _ = try await updateAPI.updatePrivateDocument(documentID: "doc-1", geoJSON: "{}")
         try await deleteAPI.deletePrivateDocument(documentID: "doc-1")
 
         #expect(createTransport.requests[0].method == .post)

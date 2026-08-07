@@ -95,12 +95,6 @@ enum SavedCanvasPublishAction {
     case unpublish
 }
 
-private struct LibraryCanvasActionDialogState: Identifiable {
-    let id = UUID()
-    let canvas: SavedCanvas
-    let copy: LibraryCanvasActionDialogCopy
-}
-
 private struct LibraryCanvasConflictDialogState {
     let canvas: SavedCanvas
     let prompt: GeoJSONSyncConflictPrompt
@@ -157,8 +151,7 @@ struct LibraryScreenView: View {
     @State private var libraryReloadGeneration = 0
     @State private var lastHandledGeoJSONSyncChangeToken: Int64 = 0
     @State private var canvasInfoEditor = LibraryCanvasInfoEditorState()
-    @State private var pendingDisableSyncDialog: LibraryCanvasActionDialogState?
-    @State private var pendingDeleteCanvasDialog: LibraryCanvasActionDialogState?
+    @State private var pendingDeleteCanvasDialog: SavedCanvasDeleteConfirmationState?
     @State private var activeConflictDialog: LibraryCanvasConflictDialogState?
     @State private var recordingInfoEditor: RecordingInfoEditorSession?
     @State private var recordingInfoTitle = ""
@@ -172,6 +165,14 @@ struct LibraryScreenView: View {
     @State private var recordingExportDocument: ExportedRecordingDocument?
 
     private let recordingRepository = RecordingGPXRepository()
+
+    private var canvasManagementActions: SavedCanvasManagementActions {
+        makeSavedCanvasManagementActions(
+            userID: controller.user.id,
+            syncCoordinator: controller.geoJSONSyncCoordinator,
+            publishController: controller.canvasPublishController
+        )
+    }
 
     private var selectedTab: Binding<LibraryTab> {
         Binding(
@@ -302,7 +303,7 @@ struct LibraryScreenView: View {
                     onDismiss: requestCanvasInfoDismiss,
                     onApplyChanges: { try await applyCanvasInfoChanges() },
                     onEnableSyncRequested: { Task { await enableCanvasSync(savedCanvas) } },
-                    onDisableSyncRequested: { requestDisableCanvasSync(savedCanvas) },
+                    onDisableSyncRequested: { Task { await disableCanvasSync(savedCanvas) } },
                     onRetrySyncRequested: { Task { await retryCanvasSync(savedCanvas) } },
                     onResolveSyncRequested: { requestConflictResolution(savedCanvas) },
                     onRefreshPublishState: { try await refreshPublishState(savedCanvas) },
@@ -311,16 +312,6 @@ struct LibraryScreenView: View {
                     onRebuildPublishedSnapshot: { try await rebuildPublishedSnapshot(savedCanvas) },
                     onUnpublishRequested: { try await unpublishDocument(savedCanvas) }
                 )
-                .alert(item: $pendingDisableSyncDialog) { state in
-                    Alert(
-                        title: Text(state.copy.title),
-                        message: Text(state.copy.message),
-                        primaryButton: .destructive(Text(state.copy.confirmLabel)) {
-                            Task { await disableCanvasSync(state.canvas) }
-                        },
-                        secondaryButton: .cancel()
-                    )
-                }
             }
         }
         .sheet(item: $recordingInfoEditor) { editor in
@@ -368,15 +359,8 @@ struct LibraryScreenView: View {
         } message: {
             Text("Current draft has unsaved changes. Save before closing it?")
         }
-        .alert(item: $pendingDeleteCanvasDialog) { state in
-            Alert(
-                title: Text(state.copy.title),
-                message: Text(state.copy.message),
-                primaryButton: .destructive(Text(state.copy.confirmLabel)) {
-                    Task { await confirmDeleteCanvas(state.canvas) }
-                },
-                secondaryButton: .cancel()
-            )
+        .savedCanvasDeleteConfirmation($pendingDeleteCanvasDialog) { canvas in
+            Task { await confirmDeleteCanvas(canvas) }
         }
         .confirmationDialog(
             activeConflictDialog?.prompt.title ?? "",
@@ -654,17 +638,7 @@ struct LibraryScreenView: View {
     }
 
     private func deleteCanvas(_ row: LibraryCanvasRow) {
-        pendingDeleteCanvasDialog = LibraryCanvasActionDialogState(
-            canvas: row.canvas,
-            copy: buildLibraryDeleteCanvasDialogCopy(canvas: row.canvas)
-        )
-    }
-
-    private func requestDisableCanvasSync(_ savedCanvas: SavedCanvas) {
-        pendingDisableSyncDialog = LibraryCanvasActionDialogState(
-            canvas: savedCanvas,
-            copy: buildLibraryDisableSyncDialogCopy(canvas: savedCanvas)
-        )
+        pendingDeleteCanvasDialog = SavedCanvasDeleteConfirmationState(canvas: row.canvas)
     }
 
     private func requestConflictResolution(_ savedCanvas: SavedCanvas) {
@@ -675,19 +649,8 @@ struct LibraryScreenView: View {
     }
 
     private func enableCanvasSync(_ savedCanvas: SavedCanvas) async {
-        guard let coordinator = controller.geoJSONSyncCoordinator else {
-            showSyncToast("Couldn't enable sync right now.", isSuccess: false)
-            return
-        }
         do {
-            guard let updatedCanvas = try await coordinator.enableSync(
-                userID: controller.user.id,
-                regionID: savedCanvas.regionID,
-                canvasID: savedCanvas.id
-            ) else {
-                showSyncToast("Couldn't enable sync right now.", isSuccess: false)
-                return
-            }
+            let updatedCanvas = try await canvasManagementActions.enableSync(savedCanvas)
             canvasInfoEditor.apply(updatedCanvas)
             showSyncToast(buildLibraryEnableSyncSuccessMessage(canvas: savedCanvas), isSuccess: true)
         } catch {
@@ -696,20 +659,8 @@ struct LibraryScreenView: View {
     }
 
     private func disableCanvasSync(_ savedCanvas: SavedCanvas) async {
-        pendingDisableSyncDialog = nil
-        guard let coordinator = controller.geoJSONSyncCoordinator else {
-            showSyncToast("Couldn't disable sync right now.", isSuccess: false)
-            return
-        }
         do {
-            guard let updatedCanvas = try await coordinator.disableSync(
-                userID: controller.user.id,
-                regionID: savedCanvas.regionID,
-                canvasID: savedCanvas.id
-            ) else {
-                showSyncToast("Couldn't disable sync right now.", isSuccess: false)
-                return
-            }
+            let updatedCanvas = try await canvasManagementActions.disableSync(savedCanvas)
             canvasInfoEditor.apply(updatedCanvas)
             showSyncToast(buildLibraryDisableSyncSuccessMessage(canvas: savedCanvas), isSuccess: true)
         } catch {
@@ -718,19 +669,8 @@ struct LibraryScreenView: View {
     }
 
     private func retryCanvasSync(_ savedCanvas: SavedCanvas) async {
-        guard let coordinator = controller.geoJSONSyncCoordinator else {
-            showSyncToast("Couldn't sync this plan right now.", isSuccess: false)
-            return
-        }
         do {
-            guard let updatedCanvas = try await coordinator.retrySync(
-                userID: controller.user.id,
-                regionID: savedCanvas.regionID,
-                canvasID: savedCanvas.id
-            ) else {
-                showSyncToast("Couldn't sync this plan right now.", isSuccess: false)
-                return
-            }
+            let updatedCanvas = try await canvasManagementActions.retrySync(savedCanvas)
             canvasInfoEditor.apply(updatedCanvas)
             showSyncToast(buildLibraryRetrySyncSuccessMessage(), isSuccess: true)
         } catch {
@@ -740,20 +680,8 @@ struct LibraryScreenView: View {
 
     private func resolveCanvasConflict(_ savedCanvas: SavedCanvas, action: GeoJSONSyncConflictAction) async {
         activeConflictDialog = nil
-        guard let coordinator = controller.geoJSONSyncCoordinator else {
-            showSyncToast("Couldn't resolve sync right now.", isSuccess: false)
-            return
-        }
         do {
-            guard let updatedCanvas = try await coordinator.resolveConflict(
-                userID: controller.user.id,
-                regionID: savedCanvas.regionID,
-                canvasID: savedCanvas.id,
-                action: action
-            ) else {
-                showSyncToast("Couldn't resolve sync right now.", isSuccess: false)
-                return
-            }
+            let updatedCanvas = try await canvasManagementActions.resolveSyncConflict(savedCanvas, action)
             canvasInfoEditor.apply(updatedCanvas)
             showSyncToast(buildLibraryConflictResolutionSuccessMessage(action: action), isSuccess: true)
         } catch {
@@ -776,10 +704,7 @@ struct LibraryScreenView: View {
     }
 
     private func refreshPublishState(_ savedCanvas: SavedCanvas) async throws -> SavedCanvas {
-        guard let publishController = controller.canvasPublishController else {
-            throw LibraryFeatureUnavailableError()
-        }
-        let updatedCanvas = try await publishController.refreshPublishState(savedCanvas: savedCanvas)
+        let updatedCanvas = try await canvasManagementActions.refreshPublishState(savedCanvas)
         canvasInfoEditor.apply(updatedCanvas, overwriteDraftValues: true)
         await reloadLibrary()
         return updatedCanvas
@@ -789,10 +714,7 @@ struct LibraryScreenView: View {
         _ savedCanvas: SavedCanvas,
         request: GeoJSONPublishUpsertRequest
     ) async throws -> SavedCanvas {
-        guard let publishController = controller.canvasPublishController else {
-            throw LibraryFeatureUnavailableError()
-        }
-        let updatedCanvas = try await publishController.publishDocument(savedCanvas: savedCanvas, request: request)
+        let updatedCanvas = try await canvasManagementActions.publish(savedCanvas, request)
         canvasInfoEditor.apply(updatedCanvas, overwriteDraftValues: true)
         await reloadLibrary()
         return updatedCanvas
@@ -802,30 +724,21 @@ struct LibraryScreenView: View {
         _ savedCanvas: SavedCanvas,
         request: GeoJSONPublishMetadataPatchRequest
     ) async throws -> SavedCanvas {
-        guard let publishController = controller.canvasPublishController else {
-            throw LibraryFeatureUnavailableError()
-        }
-        let updatedCanvas = try await publishController.patchPublishMetadata(savedCanvas: savedCanvas, request: request)
+        let updatedCanvas = try await canvasManagementActions.patchPublishMetadata(savedCanvas, request)
         canvasInfoEditor.apply(updatedCanvas, overwriteDraftValues: true)
         await reloadLibrary()
         return updatedCanvas
     }
 
     private func rebuildPublishedSnapshot(_ savedCanvas: SavedCanvas) async throws -> SavedCanvas {
-        guard let publishController = controller.canvasPublishController else {
-            throw LibraryFeatureUnavailableError()
-        }
-        let updatedCanvas = try await publishController.rebuildPublishedSnapshot(savedCanvas: savedCanvas)
+        let updatedCanvas = try await canvasManagementActions.rebuildPublishedSnapshot(savedCanvas)
         canvasInfoEditor.apply(updatedCanvas, overwriteDraftValues: true)
         await reloadLibrary()
         return updatedCanvas
     }
 
     private func unpublishDocument(_ savedCanvas: SavedCanvas) async throws -> SavedCanvas {
-        guard let publishController = controller.canvasPublishController else {
-            throw LibraryFeatureUnavailableError()
-        }
-        let updatedCanvas = try await publishController.unpublishDocument(savedCanvas: savedCanvas)
+        let updatedCanvas = try await canvasManagementActions.unpublish(savedCanvas)
         canvasInfoEditor.apply(updatedCanvas, overwriteDraftValues: true)
         await reloadLibrary()
         return updatedCanvas
@@ -1021,16 +934,6 @@ struct LibraryScreenView: View {
 }
 
 
-private struct LibraryFeatureUnavailableError: LocalizedError {
-    var errorDescription: String? {
-        "Cloud features unavailable right now."
-    }
-}
-
 private func resolveLibraryActionErrorMessage(_ error: Error, fallback: String) -> String {
-    let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-    if message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || message == "The operation could not be completed." {
-        return fallback
-    }
-    return message
+    resolveSavedCanvasActionErrorMessage(error, fallback: fallback)
 }

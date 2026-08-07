@@ -53,6 +53,28 @@ struct SavedCanvas: Equatable, Sendable, Codable {
     var cloudVersion: Int? {
         cloud.cloudVersion
     }
+
+    func normalizingLegacyPublishedSyncDeletion() -> SavedCanvas {
+        guard cloud.deleteState == .softDeletedPublished else {
+            return self
+        }
+        return SavedCanvas(
+            id: id,
+            userID: userID,
+            regionID: regionID,
+            info: info,
+            createdAtEpochMilliseconds: createdAtEpochMilliseconds,
+            updatedAtEpochMilliseconds: updatedAtEpochMilliseconds,
+            drawings: drawings,
+            cloud: SavedCanvasCloudState(
+                syncEnabled: false,
+                syncStatus: .localOnly,
+                lastSyncAttemptAtEpochMilliseconds: cloud.lastSyncAttemptAtEpochMilliseconds,
+                lastSyncSucceededAtEpochMilliseconds: cloud.lastSyncSucceededAtEpochMilliseconds
+            ),
+            publish: SavedCanvasPublishState()
+        )
+    }
 }
 
 private struct StoredCanvasRecord: Codable {
@@ -250,7 +272,7 @@ func encodeSavedCanvases(_ canvases: [SavedCanvas], encoder: JSONEncoder = canva
 
 func decodeSavedCanvases(_ rawJSON: String, decoder: JSONDecoder = canvasJSONDecoder()) throws -> [SavedCanvas] {
     let records = try decoder.decode([StoredCanvasRecord].self, from: Data(rawJSON.utf8))
-    return records.map { $0.toSavedCanvas() }
+    return records.map { $0.toSavedCanvas().normalizingLegacyPublishedSyncDeletion() }
 }
 
 func loadAllSavedCanvasesFromEntries(

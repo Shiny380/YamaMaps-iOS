@@ -187,7 +187,7 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "doc-dirty")?.cloud.cloudSizeBytes == 3_072)
     }
 
-    @Test func disableSyncForPublishedDocKeepsRestorableDocumentID() async throws {
+    @Test func disableSyncForPublishedDocClearsCloudAndPublishState() async throws {
         let store = InMemorySavedCanvasStore()
         try store.saveCanvas(sampleCanvas(
             id: "doc-7",
@@ -208,44 +208,51 @@ struct GeoJSONSyncCoordinatorTests {
         let updated = try await coordinator.disableSync(userID: "user-1", regionID: "region-1", canvasID: "doc-7")
 
         #expect(api.deletedDocumentIDs == ["doc-7"])
-        #expect(updated?.cloud.deleteState == .softDeletedPublished)
-        #expect(updated?.cloud.restorableCloudDocumentID == "doc-7")
-        #expect(updated?.cloud.deletedAtEpochMilliseconds == 9_000)
-        #expect(!(updated?.cloud.syncEnabled ?? true))
-        #expect(updated?.publish.isPublished == true)
+        #expect(updated?.cloud == SavedCanvasCloudState())
+        #expect(updated?.publish == SavedCanvasPublishState())
     }
 
-    @Test func retrySyncRestoredCanvasUsesUpdatePath() async throws {
+    @Test func enableSyncAfterPublishedDeleteCreatesNewPrivateDocument() async throws {
         let store = InMemorySavedCanvasStore()
         try store.saveCanvas(sampleCanvas(
-            id: "local-restore",
+            id: "local-reenable",
             cloud: SavedCanvasCloudState(
                 syncEnabled: true,
-                cloudDocumentID: nil,
-                cloudVersion: nil,
-                cloudSyncDirty: true,
-                syncStatus: .dirty,
-                deleteState: .softDeletedPublished,
-                restorableCloudDocumentID: "doc-restore"
-            )
+                cloudDocumentID: "deleted-doc",
+                syncStatus: .clean
+            ),
+            publish: SavedCanvasPublishState(publishedDocumentID: "deleted-published")
         ))
         let api = FakeGeoJSONPrivateCloudDataSource(
-            updateResponse: GeoJSONPrivateDocumentUpsertResponse(
-                documentID: "doc-restore",
-                version: 9,
-                created: false
+            createResponse: GeoJSONPrivateDocumentUpsertResponse(
+                documentID: "new-doc",
+                version: 0,
+                created: true
             )
         )
-        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api, nowProvider: { 7_000 })
+        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api)
 
-        let updated = try await coordinator.retrySync(userID: "user-1", regionID: "region-1", canvasID: "local-restore")
+        _ = try await coordinator.disableSync(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: "local-reenable"
+        )
+        let updated = try await coordinator.enableSync(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: "local-reenable"
+        )
+        _ = try await coordinator.retrySync(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: "local-reenable"
+        )
 
-        #expect(updated?.id == "local-restore")
-        #expect(api.createCallCount == 0)
-        #expect(api.updatedDocumentIDs == ["doc-restore"])
-        let saved = try #require(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "local-restore"))
-        #expect(saved.cloud.cloudDocumentID == "doc-restore")
-        #expect(saved.cloud.cloudVersion == 9)
+        #expect(updated?.cloud.cloudDocumentID == nil)
+        #expect(api.createCallCount == 1)
+        #expect(api.updatedDocumentIDs.isEmpty)
+        let saved = try #require(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "local-reenable"))
+        #expect(saved.cloud.cloudDocumentID == "new-doc")
         #expect(saved.cloud.deleteState == .none)
         #expect(saved.cloud.restorableCloudDocumentID == nil)
     }
@@ -438,7 +445,7 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
         return createResponse
     }
 
-    func updateOrRestorePrivateDocument(documentID: String, geoJSON: String) async throws -> GeoJSONPrivateDocumentUpsertResponse {
+    func updatePrivateDocument(documentID: String, geoJSON: String) async throws -> GeoJSONPrivateDocumentUpsertResponse {
         updatedDocumentIDs.append(documentID)
         if let updateError {
             throw updateError

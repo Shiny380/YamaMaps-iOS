@@ -32,11 +32,6 @@ struct GeoJSONCloudModelsTests {
         }
     }
 
-    @Test func resolvePrivateDeleteResolutionMatchesPublishedState() {
-        #expect(resolveGeoJSONPrivateDeleteResolution(documentID: "doc-1", hasPublishedSnapshot: false) == GeoJSONPrivateDeleteResolution(documentID: "doc-1", mode: .fullDelete))
-        #expect(resolveGeoJSONPrivateDeleteResolution(documentID: "doc-2", hasPublishedSnapshot: true) == GeoJSONPrivateDeleteResolution(documentID: "doc-2", mode: .softDeletePublished))
-    }
-
     @Test func parsePrivateDocumentListResponse() throws {
         let response = try GeoJSONModelParser.parsePrivateDocumentListResponse(Data("""
         {
