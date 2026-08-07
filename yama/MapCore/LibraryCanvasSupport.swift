@@ -446,7 +446,7 @@ func buildPublishedVersionSummary(sourceVersion: Int?, localCloudVersion: Int?) 
     }
 }
 
-func libraryPublishActionProgressMessage(_ action: LibraryPublishAction) -> String {
+func libraryPublishActionProgressMessage(_ action: SavedCanvasPublishAction) -> String {
     switch action {
     case .load:
         "Loading publish status..."

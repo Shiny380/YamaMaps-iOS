@@ -3,6 +3,89 @@ import MapLibre
 import SwiftUI
 import UserNotifications
 
+private func makeSavedCanvasManagementActions(
+    userID: String,
+    syncCoordinator: GeoJSONSyncCoordinator?,
+    publishController: CanvasPublishController?
+) -> SavedCanvasManagementActions {
+    SavedCanvasManagementActions(
+        enableSync: { canvas in
+            guard let syncCoordinator,
+                  let updated = try await syncCoordinator.enableSync(userID: userID, regionID: canvas.regionID, canvasID: canvas.id) else {
+                throw SavedCanvasManagementUnavailableError()
+            }
+            return updated
+        },
+        disableSync: { canvas in
+            guard let syncCoordinator,
+                  let updated = try await syncCoordinator.disableSync(userID: userID, regionID: canvas.regionID, canvasID: canvas.id) else {
+                throw SavedCanvasManagementUnavailableError()
+            }
+            return updated
+        },
+        retrySync: { canvas in
+            guard let syncCoordinator,
+                  let updated = try await syncCoordinator.retrySync(userID: userID, regionID: canvas.regionID, canvasID: canvas.id) else {
+                throw SavedCanvasManagementUnavailableError()
+            }
+            return updated
+        },
+        resolveSyncConflict: { canvas, action in
+            guard let syncCoordinator,
+                  let updated = try await syncCoordinator.resolveConflict(userID: userID, regionID: canvas.regionID, canvasID: canvas.id, action: action) else {
+                throw SavedCanvasManagementUnavailableError()
+            }
+            return updated
+        },
+        refreshPublishState: { canvas in
+            guard let publishController else {
+                throw SavedCanvasManagementUnavailableError()
+            }
+            return try await publishController.refreshPublishState(savedCanvas: canvas)
+        },
+        publish: { canvas, request in
+            guard let publishController else {
+                throw SavedCanvasManagementUnavailableError()
+            }
+            return try await publishController.publishDocument(savedCanvas: canvas, request: request)
+        },
+        patchPublishMetadata: { canvas, request in
+            guard let publishController else {
+                throw SavedCanvasManagementUnavailableError()
+            }
+            return try await publishController.patchPublishMetadata(savedCanvas: canvas, request: request)
+        },
+        rebuildPublishedSnapshot: { canvas in
+            guard let publishController else {
+                throw SavedCanvasManagementUnavailableError()
+            }
+            return try await publishController.rebuildPublishedSnapshot(savedCanvas: canvas)
+        },
+        unpublish: { canvas in
+            guard let publishController else {
+                throw SavedCanvasManagementUnavailableError()
+            }
+            return try await publishController.unpublishDocument(savedCanvas: canvas)
+        }
+    )
+}
+
+func makeSavedCanvasContextKey(_ savedCanvases: [SavedCanvas]) -> String {
+    savedCanvases
+        .sorted { $0.id < $1.id }
+        .map { canvas in
+            [
+                canvas.id,
+                canvas.name,
+                canvas.notes,
+                String(canvas.updatedAtEpochMilliseconds),
+                String(describing: canvas.cloud),
+                String(describing: canvas.publish)
+            ].joined(separator: "|")
+        }
+        .joined(separator: "#")
+}
+
 struct MapScreenView: View {
     let input: MapSceneInput
     let drawingCanvasSession: DrawingCanvasSessionState
@@ -35,6 +118,9 @@ struct MapScreenView: View {
     let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?
     let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
     let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
+    let onManagedSavedCanvas: (SavedCanvas) -> Void
+    let geoJSONSyncCoordinator: GeoJSONSyncCoordinator?
+    let canvasPublishController: CanvasPublishController?
     let planRegionResolver: PlanRegionResolver
     let onImportGeoJSONCanvas: (ImportedCanvasPayload) throws -> SavedCanvas
     let pendingExternalFileOpenRequest: ExternalFileOpenRequest?
@@ -129,6 +215,9 @@ struct MapScreenView: View {
         onSaveActiveCanvas: @escaping (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?,
         onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void,
         onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas,
+        onManagedSavedCanvas: @escaping (SavedCanvas) -> Void,
+        geoJSONSyncCoordinator: GeoJSONSyncCoordinator?,
+        canvasPublishController: CanvasPublishController?,
         planRegionResolver: PlanRegionResolver,
         onImportGeoJSONCanvas: @escaping (ImportedCanvasPayload) throws -> SavedCanvas,
         pendingExternalFileOpenRequest: ExternalFileOpenRequest? = nil,
@@ -174,6 +263,9 @@ struct MapScreenView: View {
         self.onSaveActiveCanvas = onSaveActiveCanvas
         self.onApplyDraftCanvasInfo = onApplyDraftCanvasInfo
         self.onUpdateSavedCanvasInfo = onUpdateSavedCanvasInfo
+        self.onManagedSavedCanvas = onManagedSavedCanvas
+        self.geoJSONSyncCoordinator = geoJSONSyncCoordinator
+        self.canvasPublishController = canvasPublishController
         self.planRegionResolver = planRegionResolver
         self.onImportGeoJSONCanvas = onImportGeoJSONCanvas
         self.pendingExternalFileOpenRequest = pendingExternalFileOpenRequest
@@ -198,6 +290,12 @@ struct MapScreenView: View {
                 onSaveActiveCanvas: onSaveActiveCanvas,
                 onApplyDraftCanvasInfo: onApplyDraftCanvasInfo,
                 onUpdateSavedCanvasInfo: onUpdateSavedCanvasInfo,
+                onManagedSavedCanvas: onManagedSavedCanvas,
+                managementActions: makeSavedCanvasManagementActions(
+                    userID: currentUserID,
+                    syncCoordinator: geoJSONSyncCoordinator,
+                    publishController: canvasPublishController
+                ),
                 planRegionResolver: planRegionResolver,
                 onImportGeoJSONCanvas: onImportGeoJSONCanvas,
                 onOpenRegionByID: onOpenRegionByID,
@@ -450,8 +548,7 @@ struct MapScreenView: View {
             input.selectedTarget?.canonicalRegionID ?? "none",
             input.activeRegionName ?? "none",
             recordingRegionID ?? "none",
-            String(savedCanvases.count),
-            savedCanvases.map(\.id).sorted().joined(separator: ","),
+            makeSavedCanvasContextKey(savedCanvases),
             String(savedRecordings.count),
             savedRecordings.map(\.id).sorted().joined(separator: ","),
             displayedSavedRecording?.recording.id ?? "none"
@@ -583,7 +680,7 @@ struct MapScreenView: View {
                 onSetDisplayedRouteVisible: onSetDisplayedRouteVisible,
                 onOpenCanvasPicker: canvasCoordinator.openCanvasPicker,
                 onOpenCanvasInfo: canvasCoordinator.openCanvasInfoEditor,
-                onOpenCanvasInfoReadOnly: canvasCoordinator.openCanvasInfoReadOnly,
+                onOpenCanvasInfoFromMap: canvasCoordinator.openCanvasInfoFromMap,
                 onSaveCanvas: canvasCoordinator.openCanvasSaveDialog,
                 onExportCanvas: canvasCoordinator.openCanvasExport,
                 onUndoCanvas: { drawingCanvasState.undo() },
@@ -1985,7 +2082,7 @@ private struct MapScreenChromeView: View {
     let onSetDisplayedRouteVisible: (Bool) -> Void
     let onOpenCanvasPicker: () -> Void
     let onOpenCanvasInfo: () -> Void
-    let onOpenCanvasInfoReadOnly: () -> Void
+    let onOpenCanvasInfoFromMap: () -> Void
     let onSaveCanvas: () -> Void
     let onExportCanvas: () -> Void
     let onUndoCanvas: () -> Void
@@ -2217,7 +2314,7 @@ private struct MapScreenChromeView: View {
                 selectedDrawing: selectedDrawing
             ) {
                 dockAccessoryRow(dock: dock) {
-                    NormalModeCanvasInfoPaletteView(onOpenInfo: onOpenCanvasInfoReadOnly)
+                    NormalModeCanvasInfoPaletteView(onOpenInfo: onOpenCanvasInfoFromMap)
                 }
             } else if input.uiState.activityState == .record && !actionDockState.isExpanded {
                 dockAccessoryRow(dock: dock) {

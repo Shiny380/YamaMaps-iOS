@@ -112,6 +112,83 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(session.currentCanvasInfo?.notes == "Updated")
     }
 
+    @Test func openCanvasInfoEditorUsesSavedPlanWhenCurrentCanvasHasSource() {
+        let savedCanvas = SavedCanvas(
+            id: "canvas-1",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Saved", notes: "Notes"),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 2,
+            drawings: []
+        )
+        let session = DrawingCanvasSessionState()
+        session.currentCanvasSourceID = savedCanvas.id
+        let coordinator = makeCoordinator(drawingCanvasSession: session)
+        coordinator.updateContext(.init(savedCanvases: [savedCanvas]))
+
+        coordinator.openCanvasInfoEditor()
+
+        #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(savedCanvas))
+    }
+
+    @Test func openSavedPlanSheetRefreshesWhenCloudStateChanges() {
+        let pendingCanvas = SavedCanvas(
+            id: "canvas-1",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Saved", notes: "Notes"),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 2,
+            drawings: [],
+            cloud: SavedCanvasCloudState(syncEnabled: true, cloudSyncDirty: true, syncStatus: .dirty)
+        )
+        let syncedCanvas = SavedCanvas(
+            id: pendingCanvas.id,
+            userID: pendingCanvas.userID,
+            regionID: pendingCanvas.regionID,
+            info: pendingCanvas.info,
+            createdAtEpochMilliseconds: pendingCanvas.createdAtEpochMilliseconds,
+            updatedAtEpochMilliseconds: pendingCanvas.updatedAtEpochMilliseconds,
+            drawings: pendingCanvas.drawings,
+            cloud: SavedCanvasCloudState(syncEnabled: true, cloudSyncDirty: false, syncStatus: .clean)
+        )
+        let session = DrawingCanvasSessionState()
+        session.currentCanvasSourceID = pendingCanvas.id
+        let coordinator = makeCoordinator(drawingCanvasSession: session)
+        coordinator.updateContext(.init(savedCanvases: [pendingCanvas]))
+        coordinator.openCanvasInfoFromMap()
+
+        coordinator.updateContext(.init(savedCanvases: [syncedCanvas]))
+
+        #expect(coordinator.presentationState.infoEditor.isPresenting)
+        #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(syncedCanvas))
+    }
+
+    @Test func savedCanvasContextKeyChangesWhenPlanStateRefreshes() {
+        let pendingCanvas = SavedCanvas(
+            id: "canvas-1",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Saved", notes: "Notes"),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 2,
+            drawings: []
+        )
+        let syncedCanvas = SavedCanvas(
+            id: pendingCanvas.id,
+            userID: pendingCanvas.userID,
+            regionID: pendingCanvas.regionID,
+            info: pendingCanvas.info,
+            createdAtEpochMilliseconds: pendingCanvas.createdAtEpochMilliseconds,
+            updatedAtEpochMilliseconds: pendingCanvas.updatedAtEpochMilliseconds,
+            drawings: pendingCanvas.drawings,
+            cloud: SavedCanvasCloudState(syncEnabled: true, cloudSyncDirty: false, syncStatus: .clean)
+        )
+
+        #expect(makeSavedCanvasContextKey([pendingCanvas]) != makeSavedCanvasContextKey([syncedCanvas]))
+    }
+
     @Test func cancelCanvasInfoDismissDiscardsDraftChangesAndClosesSheet() {
         var session = DrawingCanvasSessionState()
         session.currentCanvasInfo = CanvasInfo(title: "Original", notes: "Keep")
@@ -128,6 +205,27 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(coordinator.presentationState.infoEditor.isPresenting == false)
         #expect(session.currentCanvasInfo?.title == "Original")
         #expect(session.currentCanvasInfo?.notes == "Keep")
+    }
+
+    @Test func applyManagedCanvasNotifiesOwnerAndRefreshesInfoTarget() {
+        let savedCanvas = SavedCanvas(
+            id: "canvas-1",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Saved", notes: "Notes"),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 2,
+            drawings: []
+        )
+        var managedCanvas: SavedCanvas?
+        let coordinator = makeCoordinator(onManagedSavedCanvas: { managedCanvas = $0 })
+        coordinator.updateContext(.init(savedCanvases: [savedCanvas]))
+        coordinator.openSavedCanvasInfo(savedCanvas)
+
+        coordinator.applyManagedCanvas(savedCanvas)
+
+        #expect(managedCanvas == savedCanvas)
+        #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(savedCanvas))
     }
 
     @Test func requestCanvasInfoDismissAppliesSavedCanvasChangesAndClosesSheet() async {
@@ -163,10 +261,43 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(coordinator.presentationState.infoEditor.isPresenting == false)
     }
 
+    @Test func applyingSavedCanvasChangesKeepsInfoSheetOpen() async throws {
+        let savedCanvas = SavedCanvas(
+            id: "canvas-1",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Original", notes: "Keep"),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 2,
+            drawings: []
+        )
+        let updatedCanvas = SavedCanvas(
+            id: "canvas-1",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Changed", notes: "Updated"),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 3,
+            drawings: []
+        )
+        let coordinator = makeCoordinator(onUpdateSavedCanvasInfo: { _, _, _ in updatedCanvas })
+
+        coordinator.updateContext(.init(savedCanvases: [savedCanvas]))
+        coordinator.openSavedCanvasInfo(savedCanvas)
+        coordinator.presentationState.infoEditor.title = "Changed"
+        coordinator.presentationState.infoEditor.notes = "Updated"
+
+        try await coordinator.applyCurrentSavedCanvasInfo()
+
+        #expect(coordinator.presentationState.infoEditor.isPresenting)
+        #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(updatedCanvas))
+    }
+
     private func makeCoordinator(
         drawingCanvasSession: DrawingCanvasSessionState? = nil,
         onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void = { _, _ in },
-        onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas = { savedCanvas, _, _ in savedCanvas }
+        onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas = { savedCanvas, _, _ in savedCanvas },
+        onManagedSavedCanvas: @escaping (SavedCanvas) -> Void = { _ in }
     ) -> MapScreenCanvasCoordinator {
         MapScreenCanvasCoordinator(
             dependencies: .init(
@@ -179,6 +310,8 @@ struct MapScreenCanvasCoordinatorTests {
                 onSaveActiveCanvas: { _, _, _ in nil },
                 onApplyDraftCanvasInfo: onApplyDraftCanvasInfo,
                 onUpdateSavedCanvasInfo: onUpdateSavedCanvasInfo,
+                onManagedSavedCanvas: onManagedSavedCanvas,
+                managementActions: .unavailable,
                 planRegionResolver: PlanRegionResolver(exactRegionIDs: [:], candidates: []),
                 onImportGeoJSONCanvas: { _ in fatalError("unused") },
                 onOpenRegionByID: { _ in .unresolved },

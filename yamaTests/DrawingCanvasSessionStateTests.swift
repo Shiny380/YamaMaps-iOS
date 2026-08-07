@@ -108,53 +108,6 @@ struct DrawingCanvasSessionStateTests {
         #expect(session.currentCanvasNotes == "draft notes")
     }
 
-    @Test func replaceCanvasSourceIDUpdatesActiveCanvasAndDraftReferences() {
-        let session = DrawingCanvasSessionState()
-        session.currentCanvasSourceID = "local-1"
-        session.currentCanvasBaseline = CanvasDraftBaseline(
-            kind: .saved,
-            canvasID: "local-1",
-            info: CanvasInfo(title: "Canvas", notes: ""),
-            drawings: []
-        )
-        session.setDraft(
-            CanvasDraft(
-                sourceCanvasID: "local-1",
-                baseline: CanvasDraftBaseline(
-                    kind: .saved,
-                    canvasID: "local-1",
-                    info: CanvasInfo(title: "Canvas", notes: ""),
-                    drawings: []
-                )
-            ),
-            forRegionID: "region-a"
-        )
-        session.setDraft(
-            CanvasDraft(
-                sourceCanvasID: "other"
-            ),
-            forRegionID: "region-b"
-        )
-
-        session.replaceCanvasSourceID(oldCanvasID: "local-1", newCanvasID: "server-1")
-
-        #expect(session.currentCanvasSourceID == "server-1")
-        #expect(session.currentCanvasBaseline == CanvasDraftBaseline(
-            kind: .saved,
-            canvasID: "server-1",
-            info: CanvasInfo(title: "Canvas", notes: ""),
-            drawings: []
-        ))
-        #expect(session.draft(forRegionID: "region-a")?.sourceCanvasID == "server-1")
-        #expect(session.draft(forRegionID: "region-a")?.baseline == CanvasDraftBaseline(
-            kind: .saved,
-            canvasID: "server-1",
-            info: CanvasInfo(title: "Canvas", notes: ""),
-            drawings: []
-        ))
-        #expect(session.draft(forRegionID: "region-b")?.sourceCanvasID == "other")
-    }
-
     @Test func resolveCanvasRegionIDUsesOfflineSourceAlias() {
         let onlineTarget = SelectedMapTarget.online(SelectedOnlineMapTarget(regionID: "region-1")!)
         let offlineTarget = SelectedMapTarget.offline(SelectedOfflineMapTarget(offlineRegionID: "pack-1", sourceRegionID: "region-2")!)

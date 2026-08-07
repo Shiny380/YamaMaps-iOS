@@ -147,13 +147,11 @@ final class GeoJSONSyncCoordinator {
     typealias NowProvider = @Sendable () -> Int64
     typealias UUIDProvider = @Sendable () -> String
     typealias TaskScheduler = @Sendable (_ operation: @escaping @Sendable () async -> Void) -> Void
-    typealias SourceIDReplacer = @Sendable (_ oldCanvasID: String, _ newCanvasID: String) async -> Void
     typealias ChangeTokenHandler = @MainActor @Sendable (_ value: Int64) -> Void
 
     private let canvasStore: any SavedCanvasStoring
     private let cloudDataSource: any GeoJSONPrivateCloudDataSource
     private let scheduleTask: TaskScheduler
-    private let sourceIDReplacer: SourceIDReplacer
     private let nowProvider: NowProvider
     private let uuidProvider: UUIDProvider
     private let onChangeToken: ChangeTokenHandler?
@@ -168,7 +166,6 @@ final class GeoJSONSyncCoordinator {
                 await operation()
             }
         },
-        sourceIDReplacer: @escaping SourceIDReplacer = { _, _ in },
         nowProvider: @escaping NowProvider = { Int64(Date().timeIntervalSince1970 * 1_000) },
         uuidProvider: @escaping UUIDProvider = { UUID().uuidString },
         onChangeToken: ChangeTokenHandler? = nil
@@ -176,7 +173,6 @@ final class GeoJSONSyncCoordinator {
         self.canvasStore = canvasStore
         self.cloudDataSource = cloudDataSource
         self.scheduleTask = scheduleTask
-        self.sourceIDReplacer = sourceIDReplacer
         self.nowProvider = nowProvider
         self.uuidProvider = uuidProvider
         self.onChangeToken = onChangeToken
@@ -524,9 +520,6 @@ final class GeoJSONSyncCoordinator {
             executeRequest: { [cloudDataSource] payload in
                 try await cloudDataSource.createPrivateDocument(geoJSON: payload)
             },
-            updateCanvasID: true,
-            persistWithPreviousCanvasID: true,
-            replaceCanvasSourceID: true,
             bumpBeforeReschedule: true
         )
     }
@@ -538,9 +531,6 @@ final class GeoJSONSyncCoordinator {
             executeRequest: { [cloudDataSource] payload in
                 try await cloudDataSource.updateOrRestorePrivateDocument(documentID: documentID, geoJSON: payload)
             },
-            updateCanvasID: true,
-            persistWithPreviousCanvasID: true,
-            replaceCanvasSourceID: false,
             bumpBeforeReschedule: false
         )
     }
@@ -573,9 +563,6 @@ final class GeoJSONSyncCoordinator {
             executeRequest: { [cloudDataSource] payload in
                 try await cloudDataSource.updateOrRestorePrivateDocument(documentID: documentID, geoJSON: payload)
             },
-            updateCanvasID: false,
-            persistWithPreviousCanvasID: false,
-            replaceCanvasSourceID: false,
             bumpBeforeReschedule: true
         )
     }
@@ -583,9 +570,6 @@ final class GeoJSONSyncCoordinator {
     private func performCloudUpsert(
         canvas: SavedCanvas,
         executeRequest: @escaping @Sendable (_ payload: String) async throws -> GeoJSONPrivateDocumentUpsertResponse,
-        updateCanvasID: Bool,
-        persistWithPreviousCanvasID: Bool,
-        replaceCanvasSourceID: Bool,
         bumpBeforeReschedule: Bool
     ) async throws -> SavedCanvas {
         let syncingCanvas = markSyncing(canvas)
@@ -608,14 +592,9 @@ final class GeoJSONSyncCoordinator {
                 syncingCanvas: syncingCanvas,
                 latestLocal: latestLocal,
                 response: response,
-                changedDuringUpload: changedDuringUpload,
-                updateCanvasID: updateCanvasID
+                changedDuringUpload: changedDuringUpload
             )
-            let previousCanvasID = persistWithPreviousCanvasID ? syncingCanvas.id : nil
-            try persistCanvasWithoutBump(merged, previousCanvasID: previousCanvasID)
-            if replaceCanvasSourceID, merged.id != syncingCanvas.id {
-                await sourceIDReplacer(syncingCanvas.id, merged.id)
-            }
+            try persistCanvasWithoutBump(merged)
             if bumpBeforeReschedule {
                 bumpChangeToken()
                 maybeScheduleFollowUpSync(canvas: merged, changedDuringUpload: changedDuringUpload)
@@ -633,11 +612,9 @@ final class GeoJSONSyncCoordinator {
         syncingCanvas: SavedCanvas,
         latestLocal: SavedCanvas,
         response: GeoJSONPrivateDocumentUpsertResponse,
-        changedDuringUpload: Bool,
-        updateCanvasID: Bool
+        changedDuringUpload: Bool
     ) -> SavedCanvas {
         latestLocal.copying(
-            id: updateCanvasID ? response.documentID : latestLocal.id,
             cloud: SavedCanvasCloudState(
                 syncEnabled: true,
                 cloudDocumentID: response.documentID,

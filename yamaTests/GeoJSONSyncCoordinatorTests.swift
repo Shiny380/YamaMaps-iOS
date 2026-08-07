@@ -5,11 +5,8 @@ import Testing
 @MainActor
 struct GeoJSONSyncCoordinatorTests {
 
-    @Test func retrySyncFirstCreateReplacesLocalIDAndSessionReferences() async throws {
+    @Test func retrySyncFirstCreateKeepsLocalID() async throws {
         let store = InMemorySavedCanvasStore()
-        let session = DrawingCanvasSessionState()
-        session.currentCanvasSourceID = "local-1"
-        session.setDraft(CanvasDraft(sourceCanvasID: "local-1"), forRegionID: "region-1")
         try store.saveCanvas(sampleCanvas(
             id: "local-1",
             cloud: SavedCanvasCloudState(
@@ -28,27 +25,19 @@ struct GeoJSONSyncCoordinatorTests {
         let coordinator = GeoJSONSyncCoordinator(
             canvasStore: store,
             cloudDataSource: api,
-            sourceIDReplacer: { oldCanvasID, newCanvasID in
-                await MainActor.run {
-                    session.replaceCanvasSourceID(oldCanvasID: oldCanvasID, newCanvasID: newCanvasID)
-                }
-            },
             nowProvider: { 1_000 }
         )
 
         let updated = try await coordinator.retrySync(userID: "user-1", regionID: "region-1", canvasID: "local-1")
 
-        #expect(updated?.id == "server-1")
-        #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "local-1") == nil)
-        let saved = try #require(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "server-1"))
+        #expect(updated?.id == "local-1")
+        let saved = try #require(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "local-1"))
         #expect(saved.cloud.cloudDocumentID == "server-1")
         #expect(saved.cloud.cloudVersion == 0)
         #expect(!saved.cloud.cloudSyncDirty)
         #expect(saved.cloud.syncStatus == .clean)
-        #expect(session.currentCanvasSourceID == "server-1")
-        #expect(session.draft(forRegionID: "region-1")?.sourceCanvasID == "server-1")
-        #expect(try await coordinator.retrySync(userID: "user-1", regionID: "region-1", canvasID: "local-1") == nil)
-        #expect(try await coordinator.disableSync(userID: "user-1", regionID: "region-1", canvasID: "local-1") == nil)
+        #expect(try await coordinator.retrySync(userID: "user-1", regionID: "region-1", canvasID: "local-1")?.id == "local-1")
+        #expect(try await coordinator.disableSync(userID: "user-1", regionID: "region-1", canvasID: "local-1")?.id == "local-1")
     }
 
     @Test func reconcileDownloadsRemoteDocsAndKeepsMissingDocsLocalOnly() async throws {
@@ -251,10 +240,10 @@ struct GeoJSONSyncCoordinatorTests {
 
         let updated = try await coordinator.retrySync(userID: "user-1", regionID: "region-1", canvasID: "local-restore")
 
-        #expect(updated?.id == "doc-restore")
+        #expect(updated?.id == "local-restore")
         #expect(api.createCallCount == 0)
         #expect(api.updatedDocumentIDs == ["doc-restore"])
-        let saved = try #require(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "doc-restore"))
+        let saved = try #require(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "local-restore"))
         #expect(saved.cloud.cloudDocumentID == "doc-restore")
         #expect(saved.cloud.cloudVersion == 9)
         #expect(saved.cloud.deleteState == .none)
