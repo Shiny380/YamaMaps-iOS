@@ -16,8 +16,16 @@ struct MapUIPreferencesStore {
 
     private let storage: any MapUIPreferencesKeyValueStoring
 
-    init(storage: any MapUIPreferencesKeyValueStoring = UserDefaults.standard) {
-        self.storage = storage
+    init(storage: (any MapUIPreferencesKeyValueStoring)? = nil) {
+        self.storage = storage ?? Self.defaultStorage
+    }
+
+    private static var defaultStorage: any MapUIPreferencesKeyValueStoring {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil,
+              let testStorage = UserDefaults(suiteName: "com.dmcdev.yama.test-preferences") else {
+            return UserDefaults.standard
+        }
+        return testStorage
     }
 
     func storedActionDockSide() -> MapActionDockSide? {

@@ -68,16 +68,38 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 get: { coordinator.presentationState.infoEditor.isPresenting },
                 set: { if !$0 { coordinator.requestCanvasInfoDismiss() } }
             )) {
-                CanvasInfoEditorView(
-                    actionDockSide: actionDockSide,
-                    isEditable: coordinator.presentationState.infoEditor.isEditable,
-                    requiresNonBlankTitle: coordinator.presentationState.infoEditor.target?.requiresNonBlankTitle == true,
-                    stats: coordinator.currentCanvasInfoStats(),
-                    title: $coordinator.presentationState.infoEditor.title,
-                    notes: $coordinator.presentationState.infoEditor.notes,
-                    onCancel: coordinator.cancelCanvasInfoDismiss,
-                    onDismiss: coordinator.requestCanvasInfoDismiss
-                )
+                if case let .savedCanvas(savedCanvas)? = coordinator.presentationState.infoEditor.target {
+                    SavedCanvasInfoSheetView(
+                        savedCanvas: savedCanvas,
+                        title: $coordinator.presentationState.infoEditor.title,
+                        notes: $coordinator.presentationState.infoEditor.notes,
+                        requiresNonBlankTitle: true,
+                        stats: coordinator.currentCanvasInfoStats(),
+                        onCancel: coordinator.cancelCanvasInfoDismiss,
+                        onDismiss: coordinator.requestCanvasInfoDismiss,
+                        onApplyChanges: { try await coordinator.applyCurrentSavedCanvasInfo() },
+                        onEnableSyncRequested: { coordinator.enableCanvasSync(savedCanvas) },
+                        onDisableSyncRequested: { coordinator.disableCanvasSync(savedCanvas) },
+                        onRetrySyncRequested: { coordinator.retryCanvasSync(savedCanvas) },
+                        onResolveSyncRequested: { coordinator.requestCanvasSyncConflictResolution(savedCanvas) },
+                        onRefreshPublishState: { try await coordinator.refreshCanvasPublishState(savedCanvas) },
+                        onPublishRequested: { try await coordinator.publishCanvas(savedCanvas, request: $0) },
+                        onPatchPublishMetadata: { try await coordinator.patchCanvasPublishMetadata(savedCanvas, request: $0) },
+                        onRebuildPublishedSnapshot: { try await coordinator.rebuildCanvasPublishedSnapshot(savedCanvas) },
+                        onUnpublishRequested: { try await coordinator.unpublishCanvas(savedCanvas) }
+                    )
+                } else {
+                    CanvasInfoEditorView(
+                        actionDockSide: actionDockSide,
+                        isEditable: coordinator.presentationState.infoEditor.isEditable,
+                        requiresNonBlankTitle: coordinator.presentationState.infoEditor.target?.requiresNonBlankTitle == true,
+                        stats: coordinator.currentCanvasInfoStats(),
+                        title: $coordinator.presentationState.infoEditor.title,
+                        notes: $coordinator.presentationState.infoEditor.notes,
+                        onCancel: coordinator.cancelCanvasInfoDismiss,
+                        onDismiss: coordinator.requestCanvasInfoDismiss
+                    )
+                }
             }
             .sheet(isPresented: isShowingDrawingStatsSheet) {
                 DrawingStatsSheetView(
@@ -86,6 +108,26 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                     onCancel: coordinator.cancelDrawingStatsDismiss,
                     onDismiss: coordinator.requestDrawingStatsDismiss
                 )
+            }
+            .confirmationDialog(
+                coordinator.presentationState.syncConflict?.prompt.title ?? "",
+                isPresented: Binding(
+                    get: { coordinator.presentationState.syncConflict != nil },
+                    set: { if !$0 { coordinator.presentationState.syncConflict = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: coordinator.presentationState.syncConflict
+            ) { conflict in
+                ForEach(Array(conflict.prompt.actions.enumerated()), id: \.offset) { _, action in
+                    Button(action.label) {
+                        coordinator.resolveCanvasSyncConflict(action.action)
+                    }
+                }
+                Button("Cancel", role: .cancel) {
+                    coordinator.presentationState.syncConflict = nil
+                }
+            } message: { conflict in
+                Text(conflict.prompt.message)
             }
     }
 

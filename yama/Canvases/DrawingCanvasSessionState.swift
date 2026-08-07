@@ -167,57 +167,6 @@ final class DrawingCanvasSessionState {
         currentCanvasBaseline = .empty
     }
 
-    func replaceCanvasSourceID(oldCanvasID: String, newCanvasID: String) {
-        guard !oldCanvasID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !newCanvasID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              oldCanvasID != newCanvasID else {
-            return
-        }
-
-        if currentCanvasSourceID == oldCanvasID {
-            currentCanvasSourceID = newCanvasID
-            currentCanvasBaseline = replaceBaselineCanvasID(
-                currentCanvasBaseline,
-                oldCanvasID: oldCanvasID,
-                newCanvasID: newCanvasID
-            )
-        }
-
-        wipCanvasesByRegion = wipCanvasesByRegion.mapValues { draft in
-            guard draft.sourceCanvasID == oldCanvasID else {
-                return draft
-            }
-            return CanvasDraft(
-                sourceCanvasID: newCanvasID,
-                info: draft.info,
-                drawings: draft.drawings,
-                history: draft.history,
-                baseline: replaceBaselineCanvasID(
-                    draft.baseline,
-                    oldCanvasID: oldCanvasID,
-                    newCanvasID: newCanvasID
-                )
-            )
-        }
-    }
-
-    private func replaceBaselineCanvasID(
-        _ baseline: CanvasDraftBaseline,
-        oldCanvasID: String,
-        newCanvasID: String
-    ) -> CanvasDraftBaseline {
-        guard baseline.kind == .saved,
-              baseline.canvasID == oldCanvasID else {
-            return baseline
-        }
-        return CanvasDraftBaseline(
-            kind: .saved,
-            canvasID: newCanvasID,
-            info: baseline.info,
-            drawings: baseline.drawings
-        )
-    }
-
     private func normalizeCanvasInfo(title: String?, notes: String) -> CanvasInfo? {
         let info = CanvasInfo(
             title: title?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,

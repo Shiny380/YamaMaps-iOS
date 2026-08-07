@@ -14,6 +14,8 @@ final class MapScreenCanvasCoordinator {
         let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?
         let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
         let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
+        let onManagedSavedCanvas: (SavedCanvas) -> Void
+        let managementActions: SavedCanvasManagementActions
         let planRegionResolver: PlanRegionResolver
         let onImportGeoJSONCanvas: (ImportedCanvasPayload) throws -> SavedCanvas
         let onOpenRegionByID: (String) -> RegionOpenByIDResult
@@ -36,7 +38,13 @@ final class MapScreenCanvasCoordinator {
         var isPresentingCanvasSaveDialog = false
         var canvasSaveName = ""
         var infoEditor = CanvasInfoEditorState()
+        var syncConflict: CanvasSyncConflictState?
         var export = CanvasExportState()
+    }
+
+    struct CanvasSyncConflictState {
+        let canvas: SavedCanvas
+        let prompt: GeoJSONSyncConflictPrompt
     }
 
     struct CanvasInfoEditorState {
@@ -273,18 +281,33 @@ final class MapScreenCanvasCoordinator {
     }
 
     func openCanvasInfoEditor() {
-        presentationState.infoEditor.openDraft(
-            currentCanvasName: dependencies.drawingCanvasSession.currentCanvasName,
-            currentCanvasNotes: dependencies.drawingCanvasSession.currentCanvasNotes
-        )
+        if let savedCanvas = currentSavedCanvas() {
+            presentationState.infoEditor.openSavedCanvas(savedCanvas)
+        } else {
+            presentationState.infoEditor.openDraft(
+                currentCanvasName: dependencies.drawingCanvasSession.currentCanvasName,
+                currentCanvasNotes: dependencies.drawingCanvasSession.currentCanvasNotes
+            )
+        }
     }
 
-    func openCanvasInfoReadOnly() {
-        presentationState.infoEditor.openDraft(
-            currentCanvasName: dependencies.drawingCanvasSession.currentCanvasName,
-            currentCanvasNotes: dependencies.drawingCanvasSession.currentCanvasNotes,
-            isEditable: false
-        )
+    func openCanvasInfoFromMap() {
+        if let savedCanvas = currentSavedCanvas() {
+            presentationState.infoEditor.openSavedCanvas(savedCanvas)
+        } else {
+            presentationState.infoEditor.openDraft(
+                currentCanvasName: dependencies.drawingCanvasSession.currentCanvasName,
+                currentCanvasNotes: dependencies.drawingCanvasSession.currentCanvasNotes,
+                isEditable: false
+            )
+        }
+    }
+
+    private func currentSavedCanvas() -> SavedCanvas? {
+        guard let canvasID = dependencies.drawingCanvasSession.currentCanvasSourceID else {
+            return nil
+        }
+        return context.savedCanvases.first { $0.id == canvasID }
     }
 
     func syncCanvasInfoEditorRestoration() {
@@ -328,6 +351,106 @@ final class MapScreenCanvasCoordinator {
         }
     }
 
+    func applyManagedCanvas(_ savedCanvas: SavedCanvas) {
+        dependencies.onManagedSavedCanvas(savedCanvas)
+        if let index = context.savedCanvases.firstIndex(where: { $0.id == savedCanvas.id }) {
+            context.savedCanvases[index] = savedCanvas
+        }
+        if case let .savedCanvas(currentCanvas)? = presentationState.infoEditor.target,
+           currentCanvas.id == savedCanvas.id {
+            presentationState.infoEditor.target = .savedCanvas(savedCanvas)
+        }
+    }
+
+    func enableCanvasSync(_ savedCanvas: SavedCanvas) {
+        Task {
+            do {
+                let updated = try await dependencies.managementActions.enableSync(savedCanvas)
+                applyManagedCanvas(updated)
+                onShowToast(buildLibraryEnableSyncSuccessMessage(canvas: savedCanvas))
+            } catch {
+                onShowToast(resolveSavedCanvasActionErrorMessage(error, fallback: "Couldn't enable sync right now."))
+            }
+        }
+    }
+
+    func disableCanvasSync(_ savedCanvas: SavedCanvas) {
+        Task {
+            do {
+                let updated = try await dependencies.managementActions.disableSync(savedCanvas)
+                applyManagedCanvas(updated)
+                onShowToast(buildLibraryDisableSyncSuccessMessage(canvas: savedCanvas))
+            } catch {
+                onShowToast(resolveSavedCanvasActionErrorMessage(error, fallback: "Couldn't disable sync right now."))
+            }
+        }
+    }
+
+    func retryCanvasSync(_ savedCanvas: SavedCanvas) {
+        Task {
+            do {
+                let updated = try await dependencies.managementActions.retrySync(savedCanvas)
+                applyManagedCanvas(updated)
+                onShowToast(buildLibraryRetrySyncSuccessMessage())
+            } catch {
+                onShowToast(resolveSavedCanvasActionErrorMessage(error, fallback: "Couldn't sync this plan right now."))
+            }
+        }
+    }
+
+    func requestCanvasSyncConflictResolution(_ savedCanvas: SavedCanvas) {
+        guard let prompt = buildLibraryCanvasSyncUIState(canvas: savedCanvas).conflictPrompt else {
+            return
+        }
+        presentationState.syncConflict = CanvasSyncConflictState(canvas: savedCanvas, prompt: prompt)
+    }
+
+    func resolveCanvasSyncConflict(_ action: GeoJSONSyncConflictAction) {
+        guard let conflict = presentationState.syncConflict else {
+            return
+        }
+        presentationState.syncConflict = nil
+        Task {
+            do {
+                let updated = try await dependencies.managementActions.resolveSyncConflict(conflict.canvas, action)
+                applyManagedCanvas(updated)
+                onShowToast(buildLibraryConflictResolutionSuccessMessage(action: action))
+            } catch {
+                onShowToast(resolveSavedCanvasActionErrorMessage(error, fallback: "Couldn't resolve sync right now."))
+            }
+        }
+    }
+
+    func refreshCanvasPublishState(_ savedCanvas: SavedCanvas) async throws -> SavedCanvas {
+        let updated = try await dependencies.managementActions.refreshPublishState(savedCanvas)
+        applyManagedCanvas(updated)
+        return updated
+    }
+
+    func publishCanvas(_ savedCanvas: SavedCanvas, request: GeoJSONPublishUpsertRequest) async throws -> SavedCanvas {
+        let updated = try await dependencies.managementActions.publish(savedCanvas, request)
+        applyManagedCanvas(updated)
+        return updated
+    }
+
+    func patchCanvasPublishMetadata(_ savedCanvas: SavedCanvas, request: GeoJSONPublishMetadataPatchRequest) async throws -> SavedCanvas {
+        let updated = try await dependencies.managementActions.patchPublishMetadata(savedCanvas, request)
+        applyManagedCanvas(updated)
+        return updated
+    }
+
+    func rebuildCanvasPublishedSnapshot(_ savedCanvas: SavedCanvas) async throws -> SavedCanvas {
+        let updated = try await dependencies.managementActions.rebuildPublishedSnapshot(savedCanvas)
+        applyManagedCanvas(updated)
+        return updated
+    }
+
+    func unpublishCanvas(_ savedCanvas: SavedCanvas) async throws -> SavedCanvas {
+        let updated = try await dependencies.managementActions.unpublish(savedCanvas)
+        applyManagedCanvas(updated)
+        return updated
+    }
+
     func currentCanvasInfoHasChanges() -> Bool {
         guard presentationState.infoEditor.isEditable else {
             return false
@@ -339,6 +462,21 @@ final class MapScreenCanvasCoordinator {
             title: presentationState.infoEditor.title,
             notes: presentationState.infoEditor.notes
         )
+    }
+
+    func applyCurrentSavedCanvasInfo() async throws {
+        guard canConfirmCurrentCanvasInfo(),
+              case let .savedCanvas(savedCanvas)? = presentationState.infoEditor.target,
+              currentCanvasInfoHasChanges() else {
+            return
+        }
+
+        let updatedCanvas = try await dependencies.onUpdateSavedCanvasInfo(
+            savedCanvas,
+            presentationState.infoEditor.title.trimmingCharacters(in: .whitespacesAndNewlines),
+            presentationState.infoEditor.notes
+        )
+        applyManagedCanvas(updatedCanvas)
     }
 
     func requestCanvasInfoDismiss() {
@@ -369,22 +507,14 @@ final class MapScreenCanvasCoordinator {
                 presentationState.infoEditor.notes
             )
             dismissCanvasInfoEditor()
-        case let .savedCanvas(savedCanvas):
+        case .savedCanvas:
             guard currentCanvasInfoHasChanges() else {
                 dismissCanvasInfoEditor()
                 return
             }
-            let requestedTitle = presentationState.infoEditor.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !requestedTitle.isEmpty else {
-                return
-            }
             Task {
                 do {
-                    _ = try await dependencies.onUpdateSavedCanvasInfo(
-                        savedCanvas,
-                        requestedTitle,
-                        presentationState.infoEditor.notes
-                    )
+                    try await applyCurrentSavedCanvasInfo()
                     dismissCanvasInfoEditor()
                 } catch {
                     onShowToast("Failed to update plan info")

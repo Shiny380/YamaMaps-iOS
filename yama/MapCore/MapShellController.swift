@@ -61,11 +61,9 @@ final class MapShellController: CommunityMapOpenHandling {
         return GeoJSONSyncCoordinator(
             canvasStore: canvasRepository,
             cloudDataSource: geoJSONCloudAPI,
-            sourceIDReplacer: { [weak self] oldCanvasID, newCanvasID in
-                await self?.drawingCanvasSession.replaceCanvasSourceID(oldCanvasID: oldCanvasID, newCanvasID: newCanvasID)
-            },
             onChangeToken: { [weak self] value in
                 self?.geoJSONSyncChangeToken = value
+                self?.refreshSavedCanvasesForSelectedRegion()
             }
         )
     }()
@@ -1170,6 +1168,16 @@ final class MapShellController: CommunityMapOpenHandling {
         )
         refreshSavedCanvasesForSelectedRegion()
         return updatedCanvas
+    }
+
+    func applyManagedSavedCanvas(_ savedCanvas: SavedCanvas) {
+        syncSavedCanvasToDrafts(
+            drawingCanvasSession: drawingCanvasSession,
+            activeCanvasRegionID: activeCanvasRegionID,
+            regionID: savedCanvas.regionID,
+            savedCanvas: savedCanvas
+        )
+        refreshSavedCanvasesForSelectedRegion()
     }
 
     func importGeoJSONCanvas(_ importedCanvas: ImportedCanvasPayload) throws -> SavedCanvas {
