@@ -58,7 +58,7 @@ struct CanvasPublishControllerTests {
         #expect(api.lastMetadataDocumentID == nil)
     }
 
-    @Test func publishDocumentUsesRestorableCloudDocumentIDForSoftDeletedPlans() async throws {
+    @Test func publishDocumentFailsWithoutActivePrivateSync() async throws {
         let canvas = sampleCanvas(
             cloud: SavedCanvasCloudState(
                 syncEnabled: false,
@@ -67,25 +67,21 @@ struct CanvasPublishControllerTests {
             )
         )
         let store = InMemoryPublishCanvasStore(initialCanvas: canvas)
-        let api = FakeGeoJSONPublishCloudDataSource(
-            metadataByDocumentID: [
-                "doc-restorable": sampleMetadata(sourceDocumentID: "doc-restorable", slug: "restored-publish", visibility: .unlisted)
-            ]
+        let controller = CanvasPublishController(
+            canvasStore: store,
+            publishDataSource: FakeGeoJSONPublishCloudDataSource()
         )
-        let controller = CanvasPublishController(canvasStore: store, publishDataSource: api)
 
-        let updated = try await controller.publishDocument(
-            savedCanvas: canvas,
-            request: GeoJSONPublishUpsertRequest(
-                title: "Published",
-                description: "Notes",
-                visibility: .unlisted
+        await #expect(throws: CanvasPublishControllerError.missingPrivateSyncLinkage) {
+            _ = try await controller.publishDocument(
+                savedCanvas: canvas,
+                request: GeoJSONPublishUpsertRequest(
+                    title: "Published",
+                    description: "Notes",
+                    visibility: .unlisted
+                )
             )
-        )
-
-        #expect(api.lastPublishedDocumentID == "doc-restorable")
-        #expect(api.lastPublishRequest?.visibility == .unlisted)
-        #expect(updated.publish.publishedSlug == "restored-publish")
+        }
     }
 
     @Test func publishDocumentKeepsImmediatePublishMirrorWhenMetadataRefreshFails() async throws {

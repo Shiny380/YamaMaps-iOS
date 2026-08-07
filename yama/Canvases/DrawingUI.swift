@@ -601,6 +601,7 @@ struct CanvasPickerSheetView: View {
     let onCanvasExportRequested: (SavedCanvas) -> Void
     let onCanvasInfoRequested: (SavedCanvas) -> Void
     let onCanvasDeleteRequested: (SavedCanvas) -> Void
+    @State private var pendingDeleteConfirmation: SavedCanvasDeleteConfirmationState?
 
     var body: some View {
         NavigationStack {
@@ -623,7 +624,7 @@ struct CanvasPickerSheetView: View {
                                 onOpen: { onCanvasSelected(canvas) },
                                 onExport: { onCanvasExportRequested(canvas) },
                                 onInfo: { onCanvasInfoRequested(canvas) },
-                                onDelete: { onCanvasDeleteRequested(canvas) }
+                                onDelete: { pendingDeleteConfirmation = SavedCanvasDeleteConfirmationState(canvas: canvas) }
                             )
                         }
                     }
@@ -640,6 +641,10 @@ struct CanvasPickerSheetView: View {
                     Button("New canvas", action: onNewCanvas)
                 }
             }
+            .savedCanvasDeleteConfirmation(
+                $pendingDeleteConfirmation,
+                onConfirm: onCanvasDeleteRequested
+            )
         }
     }
 }

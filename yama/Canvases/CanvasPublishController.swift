@@ -9,7 +9,7 @@ enum CanvasPublishControllerError: Error, Equatable, LocalizedError {
         case .canvasUnavailable:
             "This plan is no longer available locally."
         case .missingPrivateSyncLinkage:
-            "Enable or restore private sync before managing publish state."
+            "Enable private sync before managing publish state."
         }
     }
 }
@@ -141,7 +141,7 @@ final class CanvasPublishController {
 
 private extension SavedCanvas {
     var publishDocumentIDForManagement: String? {
-        cloud.cloudDocumentID?.trimmedNonEmpty ?? cloud.restorableCloudDocumentID?.trimmedNonEmpty
+        cloud.cloudDocumentID?.trimmedNonEmpty
     }
 
     func copying(publish: SavedCanvasPublishState) -> SavedCanvas {

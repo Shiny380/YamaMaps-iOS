@@ -33,12 +33,6 @@ struct LibraryCanvasSyncUIState: Equatable {
     let conflictPrompt: GeoJSONSyncConflictPrompt?
 }
 
-struct LibraryCanvasActionDialogCopy: Equatable {
-    let title: String
-    let message: String
-    let confirmLabel: String
-}
-
 struct LibraryCanvasRow: Equatable {
     let regionID: String
     let regionDisplayLabel: String
@@ -193,7 +187,7 @@ func buildLibraryCanvasSyncUIState(canvas: SavedCanvas) -> LibraryCanvasSyncUISt
     case .localOnly:
         return LibraryCanvasSyncUIState(
             badge: .localOnly,
-            label: canvas.cloud.canRestoreDeletedCloudDocument ? "Sync disabled" : "Local only",
+            label: "Local only",
             retryAvailable: false,
             conflictPrompt: nil
         )
@@ -245,9 +239,6 @@ func buildLibraryCanvasSyncUIState(canvas: SavedCanvas) -> LibraryCanvasSyncUISt
 func buildLibraryCanvasSyncDetailMessage(canvas: SavedCanvas) -> String {
     switch canvas.cloud.syncStatus {
     case .localOnly:
-        if canvas.cloud.canRestoreDeletedCloudDocument {
-            return "Private sync is off. You can restore same cloud plan later."
-        }
         if canvas.cloud.deleteState == .remoteMissing {
             return canvas.cloud.syncErrorMessage?.trimmedNonEmpty ?? "Cloud copy disappeared. This plan was kept locally only."
         }
@@ -283,65 +274,24 @@ func buildLibraryCanvasSyncMetaLine(canvas: SavedCanvas) -> String? {
     return parts.isEmpty ? nil : parts.joined(separator: " • ")
 }
 
-func buildLibraryDisableSyncDialogCopy(canvas: SavedCanvas) -> LibraryCanvasActionDialogCopy {
-    LibraryCanvasActionDialogCopy(
-        title: "Disable sync?",
-        message: canvas.publish.isPublished
-            ? "This removes private cloud copy for this plan and keeps local copy here. Published copy may still stay live. You can restore private sync later."
-            : "This removes private cloud copy for this plan and keeps local copy on this device only.",
-        confirmLabel: "Disable sync"
-    )
-}
-
-func buildLibraryDeleteCanvasDialogCopy(canvas: SavedCanvas) -> LibraryCanvasActionDialogCopy {
-    switch (canvas.syncEnabled, canvas.publish.isPublished) {
-    case (true, true):
-        return LibraryCanvasActionDialogCopy(
-            title: "Delete synced plan?",
-            message: "This deletes local copy and removes private sync. Published copy may still stay live.",
-            confirmLabel: "Delete plan"
-        )
-    case (true, false):
-        return LibraryCanvasActionDialogCopy(
-            title: "Delete synced plan?",
-            message: "This deletes local copy and private cloud copy for this plan.",
-            confirmLabel: "Delete plan"
-        )
-    case (false, true):
-        return LibraryCanvasActionDialogCopy(
-            title: "Delete local plan?",
-            message: "This deletes only local copy. Published copy may still stay live.",
-            confirmLabel: "Delete local copy"
-        )
-    case (false, false):
-        return LibraryCanvasActionDialogCopy(
-            title: "Delete local plan?",
-            message: "This deletes local copy from this device.",
-            confirmLabel: "Delete plan"
-        )
-    }
-}
-
 func buildLibraryEnableSyncSuccessMessage(canvas: SavedCanvas) -> String {
-    canvas.cloud.canRestoreDeletedCloudDocument
-        ? "Private sync restored. Uploading latest plan."
-        : "Sync enabled. Uploading latest plan."
+    "Sync enabled. Uploading latest plan."
 }
 
 func buildLibraryDisableSyncSuccessMessage(canvas: SavedCanvas) -> String {
     canvas.publish.isPublished
-        ? "Private sync disabled. Published copy may still be live."
+        ? "Private sync disabled. Published copy deleted."
         : "Sync disabled. Plan kept local only."
 }
 
 func buildLibraryDeleteCanvasSuccessMessage(canvas: SavedCanvas) -> String {
     switch (canvas.syncEnabled, canvas.publish.isPublished) {
     case (true, true):
-        return "Plan deleted. Published copy may still be live."
+        return "Plan deleted from device and cloud."
     case (true, false):
         return "Plan deleted from device and cloud."
     case (false, true):
-        return "Local plan deleted. Published copy may still be live."
+        return "Plan deleted."
     case (false, false):
         return "Plan deleted."
     }
@@ -424,7 +374,7 @@ func resolveImportedGeoJSONResolvedMapOpenAction(
 }
 
 func shouldAutoRefreshPublishState(canvas: SavedCanvas) -> Bool {
-    canvas.publish.isPublished || canvas.cloud.canRestoreDeletedCloudDocument
+    canvas.publish.isPublished
 }
 
 func canRebuildPublishedSnapshot(canvas: SavedCanvas) -> Bool {

@@ -14,11 +14,6 @@ enum GeoJSONPublishedReportReason: String, Codable, Sendable {
     case other = "other"
 }
 
-enum GeoJSONPrivateDeleteMode: Sendable {
-    case fullDelete
-    case softDeletePublished
-}
-
 struct GeoJSONBoundingBox: Equatable, Sendable, Codable {
     let minLongitude: Double
     let minLatitude: Double
@@ -88,11 +83,6 @@ struct GeoJSONCoordinate: Equatable, Sendable, Codable {
         }
         self.init(longitude: longitude, latitude: latitude)
     }
-}
-
-struct GeoJSONPrivateDeleteResolution: Equatable, Sendable {
-    let documentID: String
-    let mode: GeoJSONPrivateDeleteMode
 }
 
 struct GeoJSONPrivateDocumentListItem: Equatable, Sendable {
@@ -274,16 +264,6 @@ struct GeoJSONPublishedReportResponse: Equatable, Sendable {
     let updatedExisting: Bool
     let moderationStatus: String
     let reportCount: Int
-}
-
-func resolveGeoJSONPrivateDeleteResolution(
-    documentID: String,
-    hasPublishedSnapshot: Bool
-) -> GeoJSONPrivateDeleteResolution {
-    GeoJSONPrivateDeleteResolution(
-        documentID: documentID,
-        mode: hasPublishedSnapshot ? .softDeletePublished : .fullDelete
-    )
 }
 
 enum GeoJSONModelParser {

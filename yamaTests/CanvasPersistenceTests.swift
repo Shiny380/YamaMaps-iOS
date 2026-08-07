@@ -70,8 +70,8 @@ struct CanvasPersistenceTests {
                     syncErrorMessage: "Too large",
                     lastSyncAttemptAtEpochMilliseconds: 30,
                     lastSyncSucceededAtEpochMilliseconds: 25,
-                    deleteState: .softDeletedPublished,
-                    restorableCloudDocumentID: "doc-restore",
+                    deleteState: .none,
+                    restorableCloudDocumentID: nil,
                     deletedAtEpochMilliseconds: 40
                 ),
                 publish: SavedCanvasPublishState(
@@ -101,7 +101,6 @@ struct CanvasPersistenceTests {
         #expect(canvas.cloud.syncEnabled)
         #expect(canvas.cloud.cloudDocumentID == "doc-1")
         #expect(canvas.cloud.syncStatus == .dirty)
-        #expect(canvas.cloud.canRestoreDeletedCloudDocument)
         #expect(canvas.publish.publishedSlug == "ridge-line")
         #expect(canvas.publish.publishedBoundingBox?.toList() == [148.0, -35.0, 149.0, -34.0])
         #expect(canvas.publish.publishedCentroid?.toList() == [148.5, -34.5])
@@ -109,6 +108,31 @@ struct CanvasPersistenceTests {
         #expect(encoded.contains("\"cloud\""))
         #expect(encoded.contains("\"publish\""))
         #expect(encoded.contains("\"syncStatus\" : \"DIRTY\""))
+    }
+
+    @Test func decodeSavedCanvasesNormalizesLegacyPublishedSyncDeletion() throws {
+        let encoded = try encodeSavedCanvases([
+            SavedCanvas(
+                id: "legacy-canvas",
+                userID: "user-1",
+                regionID: "region-1",
+                info: CanvasInfo(title: "Legacy", notes: ""),
+                createdAtEpochMilliseconds: 10,
+                updatedAtEpochMilliseconds: 20,
+                drawings: [],
+                cloud: SavedCanvasCloudState(
+                    syncEnabled: false,
+                    deleteState: .softDeletedPublished,
+                    restorableCloudDocumentID: "deleted-doc",
+                    deletedAtEpochMilliseconds: 99
+                ),
+                publish: SavedCanvasPublishState(publishedDocumentID: "deleted-published")
+            )
+        ])
+
+        let canvas = try #require(try decodeSavedCanvases(encoded).first)
+        #expect(canvas.cloud == SavedCanvasCloudState())
+        #expect(canvas.publish == SavedCanvasPublishState())
     }
 
     @Test func decodeSavedCanvasesDefaultsMissingNestedStateFields() throws {

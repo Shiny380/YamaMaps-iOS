@@ -37,7 +37,7 @@ struct GeoJSONCloudAPI {
         return try GeoJSONModelParser.parsePrivateDocumentUpsertResponse(response.body)
     }
 
-    func updateOrRestorePrivateDocument(
+    func updatePrivateDocument(
         documentID: String,
         geoJSON: String
     ) async throws -> GeoJSONPrivateDocumentUpsertResponse {

@@ -109,7 +109,7 @@ protocol GeoJSONPrivateCloudDataSource {
     func listPrivateDocuments() async throws -> GeoJSONPrivateDocumentListResponse
     func downloadPrivateDocumentGeoJSON(documentID: String) async throws -> String
     func createPrivateDocument(geoJSON: String) async throws -> GeoJSONPrivateDocumentUpsertResponse
-    func updateOrRestorePrivateDocument(documentID: String, geoJSON: String) async throws -> GeoJSONPrivateDocumentUpsertResponse
+    func updatePrivateDocument(documentID: String, geoJSON: String) async throws -> GeoJSONPrivateDocumentUpsertResponse
     func deletePrivateDocument(documentID: String) async throws
 }
 
@@ -313,18 +313,18 @@ final class GeoJSONSyncCoordinator {
         let updated = canvas.withCloudState {
             SavedCanvasCloudState(
                 syncEnabled: true,
-                cloudDocumentID: $0.cloudDocumentID,
-                cloudVersion: $0.cloudVersion,
-                cloudSizeBytes: $0.cloudSizeBytes,
+                cloudDocumentID: $0.syncEnabled ? $0.cloudDocumentID : nil,
+                cloudVersion: $0.syncEnabled ? $0.cloudVersion : nil,
+                cloudSizeBytes: $0.syncEnabled ? $0.cloudSizeBytes : nil,
                 cloudSyncDirty: true,
                 syncStatus: .dirty,
                 syncErrorCode: nil,
                 syncErrorMessage: nil,
                 lastSyncAttemptAtEpochMilliseconds: $0.lastSyncAttemptAtEpochMilliseconds,
                 lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
-                deleteState: $0.deleteState,
-                restorableCloudDocumentID: $0.restorableCloudDocumentID,
-                deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
+                deleteState: $0.syncEnabled ? $0.deleteState : .none,
+                restorableCloudDocumentID: nil,
+                deletedAtEpochMilliseconds: $0.syncEnabled ? $0.deletedAtEpochMilliseconds : nil
             )
         }
         try persistCanvas(updated)
@@ -342,44 +342,15 @@ final class GeoJSONSyncCoordinator {
             guard let latest = try self.canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
                 return nil
             }
-            let latestDocumentID = latest.cloud.cloudDocumentID?.trimmedNonEmpty ?? latest.cloud.restorableCloudDocumentID?.trimmedNonEmpty
-            guard let latestDocumentID else {
+            guard let latestDocumentID = latest.cloud.cloudDocumentID?.trimmedNonEmpty else {
                 return try self.persistAndReturn(self.normalizeLocalOnlyCanvas(latest))
             }
 
             do {
                 try await self.cloudDataSource.deletePrivateDocument(documentID: latestDocumentID)
-                let deleteResolution = resolveGeoJSONPrivateDeleteResolution(
-                    documentID: latestDocumentID,
-                    hasPublishedSnapshot: latest.publish.isPublished
+                let updated = self.normalizeLocalOnlyCanvas(
+                    latest.copying(publish: SavedCanvasPublishState())
                 )
-                let updated: SavedCanvas
-                switch deleteResolution.mode {
-                case .fullDelete:
-                    updated = self.normalizeLocalOnlyCanvas(
-                        latest.withCloudState {
-                            SavedCanvasCloudState(
-                                syncEnabled: $0.syncEnabled,
-                                cloudDocumentID: $0.cloudDocumentID,
-                                cloudVersion: $0.cloudVersion,
-                                cloudSizeBytes: $0.cloudSizeBytes,
-                                cloudSyncDirty: $0.cloudSyncDirty,
-                                syncStatus: $0.syncStatus,
-                                syncErrorCode: $0.syncErrorCode,
-                                syncErrorMessage: $0.syncErrorMessage,
-                                lastSyncAttemptAtEpochMilliseconds: $0.lastSyncAttemptAtEpochMilliseconds,
-                                lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
-                                deleteState: $0.deleteState,
-                                restorableCloudDocumentID: $0.restorableCloudDocumentID,
-                                deletedAtEpochMilliseconds: self.nowProvider()
-                            )
-                        }
-                    )
-                case .softDeletePublished:
-                    updated = latest.copying(
-                        cloud: self.buildSoftDeletedPublishedCloudState(latest: latest, restorableDocumentID: latestDocumentID)
-                    )
-                }
                 return try self.persistAndReturn(updated)
             } catch {
                 try self.persistCanvas(
@@ -500,10 +471,6 @@ final class GeoJSONSyncCoordinator {
                 return latestCanvas
             }
 
-            if latestCanvas.cloud.cloudDocumentID?.trimmedNonEmpty == nil,
-               latestCanvas.cloud.canRestoreDeletedCloudDocument {
-                return try await self.syncRestoredCanvas(latestCanvas)
-            }
             if latestCanvas.cloud.cloudDocumentID?.trimmedNonEmpty == nil {
                 return try await self.syncNewCanvas(latestCanvas)
             }
@@ -521,17 +488,6 @@ final class GeoJSONSyncCoordinator {
                 try await cloudDataSource.createPrivateDocument(geoJSON: payload)
             },
             bumpBeforeReschedule: true
-        )
-    }
-
-    private func syncRestoredCanvas(_ canvas: SavedCanvas) async throws -> SavedCanvas {
-        let documentID = canvas.cloud.restorableCloudDocumentID ?? ""
-        return try await performCloudUpsert(
-            canvas: canvas,
-            executeRequest: { [cloudDataSource] payload in
-                try await cloudDataSource.updateOrRestorePrivateDocument(documentID: documentID, geoJSON: payload)
-            },
-            bumpBeforeReschedule: false
         )
     }
 
@@ -561,7 +517,7 @@ final class GeoJSONSyncCoordinator {
         return try await performCloudUpsert(
             canvas: canvas,
             executeRequest: { [cloudDataSource] payload in
-                try await cloudDataSource.updateOrRestorePrivateDocument(documentID: documentID, geoJSON: payload)
+                try await cloudDataSource.updatePrivateDocument(documentID: documentID, geoJSON: payload)
             },
             bumpBeforeReschedule: true
         )
@@ -786,7 +742,8 @@ final class GeoJSONSyncCoordinator {
     }
 
     private func normalizeLocalOnlyCanvas(_ canvas: SavedCanvas) -> SavedCanvas {
-        canvas.withCloudState {
+        let clearsStalePublishedState = canvas.cloud.deleteState == .softDeletedPublished
+        let normalized = canvas.withCloudState {
             SavedCanvasCloudState(
                 syncEnabled: false,
                 cloudDocumentID: nil,
@@ -798,11 +755,14 @@ final class GeoJSONSyncCoordinator {
                 syncErrorMessage: nil,
                 lastSyncAttemptAtEpochMilliseconds: $0.lastSyncAttemptAtEpochMilliseconds,
                 lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
-                deleteState: $0.deleteState,
-                restorableCloudDocumentID: $0.deleteState == .softDeletedPublished ? $0.restorableCloudDocumentID : nil,
-                deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
+                deleteState: clearsStalePublishedState ? .none : $0.deleteState,
+                restorableCloudDocumentID: nil,
+                deletedAtEpochMilliseconds: clearsStalePublishedState ? nil : $0.deletedAtEpochMilliseconds
             )
         }
+        return clearsStalePublishedState
+            ? normalized.copying(publish: SavedCanvasPublishState())
+            : normalized
     }
 
     private func convertToRemoteMissingLocalCanvas(_ canvas: SavedCanvas) -> SavedCanvas {
@@ -889,27 +849,6 @@ final class GeoJSONSyncCoordinator {
         }
     }
 
-    private func buildSoftDeletedPublishedCloudState(
-        latest: SavedCanvas,
-        restorableDocumentID: String
-    ) -> SavedCanvasCloudState {
-        SavedCanvasCloudState(
-            syncEnabled: false,
-            cloudDocumentID: nil,
-            cloudVersion: nil,
-            cloudSizeBytes: nil,
-            cloudSyncDirty: false,
-            syncStatus: .localOnly,
-            syncErrorCode: nil,
-            syncErrorMessage: nil,
-            lastSyncAttemptAtEpochMilliseconds: latest.cloud.lastSyncAttemptAtEpochMilliseconds,
-            lastSyncSucceededAtEpochMilliseconds: latest.cloud.lastSyncSucceededAtEpochMilliseconds,
-            deleteState: .softDeletedPublished,
-            restorableCloudDocumentID: restorableDocumentID,
-            deletedAtEpochMilliseconds: nowProvider()
-        )
-    }
-
     private func buildRemoteMissingCloudState(canvas: SavedCanvas) -> SavedCanvasCloudState {
         SavedCanvasCloudState(
             syncEnabled: false,
@@ -948,9 +887,7 @@ final class GeoJSONSyncCoordinator {
     }
 
     private func documentLockKey(for canvas: SavedCanvas) -> String {
-        canvas.cloud.cloudDocumentID?.trimmedNonEmpty ??
-            canvas.cloud.restorableCloudDocumentID?.trimmedNonEmpty ??
-            canvas.id
+        canvas.cloud.cloudDocumentID?.trimmedNonEmpty ?? canvas.id
     }
 
     private func withDocumentLock<T>(

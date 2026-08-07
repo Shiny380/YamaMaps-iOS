@@ -30,6 +30,7 @@ struct SavedCanvasInfoSheetView: View {
     @State private var publishSectionState: SavedCanvasPublishSectionState = .ready
     @State private var activePublishAction: SavedCanvasPublishAction?
     @State private var publishErrorMessage: String?
+    @State private var isPresentingDisableSyncConfirmation = false
     @State private var isPresentingPublishDialog = false
     @State private var isEditingPublishMetadata = false
     @State private var editablePublishedTitle = ""
@@ -67,7 +68,11 @@ struct SavedCanvasInfoSheetView: View {
     }
 
     private var canManagePublish: Bool {
-        savedCanvas.syncEnabled || savedCanvas.cloud.canRestoreDeletedCloudDocument || savedCanvas.publish.isPublished
+        savedCanvas.syncEnabled
+    }
+
+    private var disableSyncDialogCopy: SavedCanvasActionDialogCopy {
+        buildSavedCanvasDisableSyncDialogCopy(canvas: savedCanvas)
     }
 
     var body: some View {
@@ -86,7 +91,7 @@ struct SavedCanvasInfoSheetView: View {
                     savedCanvas: savedCanvas,
                     syncState: syncState,
                     onEnableSyncRequested: onEnableSyncRequested,
-                    onDisableSyncRequested: onDisableSyncRequested,
+                    onDisableSyncRequested: { isPresentingDisableSyncConfirmation = true },
                     onRetrySyncRequested: onRetrySyncRequested,
                     onResolveSyncRequested: onResolveSyncRequested
                 )
@@ -148,7 +153,20 @@ struct SavedCanvasInfoSheetView: View {
             } message: {
                 Text(infoSaveErrorMessage ?? "")
             }
-            .task(id: [savedCanvas.id, savedCanvas.cloud.cloudDocumentID ?? "", savedCanvas.cloud.restorableCloudDocumentID ?? "", savedCanvas.publish.publishedDocumentID ?? "", savedCanvas.publish.publishedSlug ?? ""].joined(separator: "|")) {
+            .alert(
+                disableSyncDialogCopy.title,
+                isPresented: $isPresentingDisableSyncConfirmation
+            ) {
+                Button(
+                    disableSyncDialogCopy.confirmLabel,
+                    role: .destructive,
+                    action: onDisableSyncRequested
+                )
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(disableSyncDialogCopy.message)
+            }
+            .task(id: [savedCanvas.id, savedCanvas.cloud.cloudDocumentID ?? "", savedCanvas.publish.publishedDocumentID ?? "", savedCanvas.publish.publishedSlug ?? ""].joined(separator: "|")) {
                 syncPublishEditorState()
                 guard shouldAutoRefreshPublishState(canvas: savedCanvas), activePublishAction == nil else {
                     publishSectionState = canManagePublish ? .ready : .unavailable
@@ -329,13 +347,8 @@ struct SavedCanvasSyncSectionView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            if savedCanvas.publish.isPublished && !savedCanvas.syncEnabled {
-                Text("Published copy may still be live.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
             if !savedCanvas.syncEnabled {
-                SavedCanvasSectionActionButton(savedCanvas.cloud.canRestoreDeletedCloudDocument ? "Restore sync" : "Enable sync", action: onEnableSyncRequested)
+                SavedCanvasSectionActionButton("Enable sync", action: onEnableSyncRequested)
             } else {
                 SavedCanvasSectionActionButton("Disable sync", role: .destructive, action: onDisableSyncRequested)
             }

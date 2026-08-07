@@ -70,16 +70,6 @@ struct SavedCanvasCloudState: Equatable, Sendable, Codable {
         self.restorableCloudDocumentID = restorableCloudDocumentID
         self.deletedAtEpochMilliseconds = deletedAtEpochMilliseconds
     }
-
-    var hasCloudLinkage: Bool {
-        cloudDocumentID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ||
-            restorableCloudDocumentID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-    }
-
-    var canRestoreDeletedCloudDocument: Bool {
-        deleteState == .softDeletedPublished &&
-            restorableCloudDocumentID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-    }
 }
 
 struct SavedCanvasPublishState: Equatable, Sendable, Codable {

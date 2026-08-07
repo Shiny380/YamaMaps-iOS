@@ -136,7 +136,7 @@ struct LibraryCanvasSupportTests {
 
         #expect(localOnly.badge == .localOnly)
         #expect(localOnly.label == "Local only")
-        #expect(disabled.label == "Sync disabled")
+        #expect(disabled.label == "Local only")
         #expect(dirty.retryAvailable)
         #expect(conflict.badge == LibraryCanvasSyncBadge.conflict)
         #expect(conflict.conflictPrompt != nil)
@@ -182,7 +182,7 @@ struct LibraryCanvasSupportTests {
         #expect(line?.contains("Last synced") == true)
     }
 
-    @Test func buildLibraryActionDialogAndToastCopyMatchesSyncPublishState() {
+    @Test func buildSavedCanvasActionDialogAndToastCopyMatchesSyncPublishState() {
         let syncedPublished = savedCanvas(
             id: "canvas-1",
             regionID: "region-1",
@@ -191,13 +191,37 @@ struct LibraryCanvasSupportTests {
             publish: SavedCanvasPublishState(publishedDocumentID: "pub-1")
         )
 
-        #expect(buildLibraryDisableSyncDialogCopy(canvas: syncedPublished).message.contains("Published copy may still stay live."))
-        #expect(buildLibraryDeleteCanvasDialogCopy(canvas: syncedPublished).title == "Delete synced plan?")
+        #expect(buildSavedCanvasDisableSyncDialogCopy(canvas: syncedPublished).message.contains("published cloud copies"))
+        #expect(buildSavedCanvasDeleteDialogCopy(canvas: syncedPublished).title == "Delete synced plan?")
+
+        let deleteConfirmation = SavedCanvasDeleteConfirmationState(canvas: syncedPublished)
+        #expect(deleteConfirmation.canvas == syncedPublished)
+        #expect(deleteConfirmation.copy == buildSavedCanvasDeleteDialogCopy(canvas: syncedPublished))
         #expect(buildLibraryEnableSyncSuccessMessage(canvas: syncedPublished) == "Sync enabled. Uploading latest plan.")
-        #expect(buildLibraryDisableSyncSuccessMessage(canvas: syncedPublished) == "Private sync disabled. Published copy may still be live.")
-        #expect(buildLibraryDeleteCanvasSuccessMessage(canvas: syncedPublished) == "Plan deleted. Published copy may still be live.")
+        #expect(buildLibraryDisableSyncSuccessMessage(canvas: syncedPublished) == "Private sync disabled. Published copy deleted.")
+        #expect(buildLibraryDeleteCanvasSuccessMessage(canvas: syncedPublished) == "Plan deleted from device and cloud.")
         #expect(buildLibraryConflictResolutionSuccessMessage(action: .overwriteCloud) == "Cloud version overwritten with local plan.")
         #expect(buildLibraryRetrySyncSuccessMessage() == "Plan sync finished.")
+    }
+
+    @Test func sharedManagementActionsReportUnavailableForSyncAndPublish() async {
+        let canvas = savedCanvas(
+            id: "canvas-1",
+            regionID: "region-1",
+            updatedAt: 1
+        )
+        let actions = makeSavedCanvasManagementActions(
+            userID: "user-1",
+            syncCoordinator: nil,
+            publishController: nil
+        )
+
+        await #expect(throws: SavedCanvasManagementUnavailableError.self) {
+            try await actions.disableSync(canvas)
+        }
+        await #expect(throws: SavedCanvasManagementUnavailableError.self) {
+            try await actions.refreshPublishState(canvas)
+        }
     }
 
     @Test func publishHelpersMatchExpectedStateRules() {
