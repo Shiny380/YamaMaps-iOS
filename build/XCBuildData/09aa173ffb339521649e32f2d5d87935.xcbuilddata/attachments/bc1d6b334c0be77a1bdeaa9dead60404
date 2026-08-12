@@ -1,4 +1,0 @@
-module GoogleUtilities_Environment {
-umbrella "/Users/dan/Library/Developer/Xcode/DerivedData/yama-aqgfridpytcwrefglvtsuazwbylt/SourcePackages/checkouts/GoogleUtilities/GoogleUtilities/Environment/Public"
-export *
-}

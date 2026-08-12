@@ -1,1 +1,6 @@
 Config/Local.xcconfig
+*.xcresult/
+build/
+.DS_Store
+xcuserdata/
+*.xcuserstate
