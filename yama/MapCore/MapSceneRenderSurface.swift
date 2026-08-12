@@ -72,8 +72,6 @@ struct MapSceneRenderSurface: View {
     let onMapViewReady: (MLNMapView) -> Void
     let onCameraChanged: (SavedMapCamera) -> Void
     let onCameraIdle: (SavedMapCamera) -> Void
-    let onUserLocationChange: (MapCurrentLocation) -> Void
-    let onUserLocationFailure: () -> Void
     let onGesturePanBegan: () -> Void
     let height: CGFloat?
     let cornerRadius: CGFloat
@@ -92,8 +90,6 @@ struct MapSceneRenderSurface: View {
         onMapViewReady: @escaping (MLNMapView) -> Void = { _ in },
         onCameraChanged: @escaping (SavedMapCamera) -> Void = { _ in },
         onCameraIdle: @escaping (SavedMapCamera) -> Void = { _ in },
-        onUserLocationChange: @escaping (MapCurrentLocation) -> Void = { _ in },
-        onUserLocationFailure: @escaping () -> Void = {},
         onGesturePanBegan: @escaping () -> Void = {}
     ) {
         self.state = state
@@ -107,8 +103,6 @@ struct MapSceneRenderSurface: View {
         self.onMapViewReady = onMapViewReady
         self.onCameraChanged = onCameraChanged
         self.onCameraIdle = onCameraIdle
-        self.onUserLocationChange = onUserLocationChange
-        self.onUserLocationFailure = onUserLocationFailure
         self.onGesturePanBegan = onGesturePanBegan
     }
 
@@ -148,8 +142,6 @@ struct MapSceneRenderSurface: View {
             onMapViewReady: onMapViewReady,
             onCameraChanged: onCameraChanged,
             onCameraIdle: onCameraIdle,
-            onUserLocationChange: onUserLocationChange,
-            onUserLocationFailure: onUserLocationFailure,
             onGesturePanBegan: onGesturePanBegan
         )
         #else
@@ -187,8 +179,6 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
     let onMapViewReady: (MLNMapView) -> Void
     let onCameraChanged: (SavedMapCamera) -> Void
     let onCameraIdle: (SavedMapCamera) -> Void
-    let onUserLocationChange: (MapCurrentLocation) -> Void
-    let onUserLocationFailure: () -> Void
     let onGesturePanBegan: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -197,8 +187,6 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             onMapViewReady: onMapViewReady,
             onCameraChanged: onCameraChanged,
             onCameraIdle: onCameraIdle,
-            onUserLocationChange: onUserLocationChange,
-            onUserLocationFailure: onUserLocationFailure,
             onGesturePanBegan: onGesturePanBegan
         )
     }
@@ -220,8 +208,6 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         context.coordinator.onMapViewReady = onMapViewReady
         context.coordinator.onCameraChanged = onCameraChanged
         context.coordinator.onCameraIdle = onCameraIdle
-        context.coordinator.onUserLocationChange = onUserLocationChange
-        context.coordinator.onUserLocationFailure = onUserLocationFailure
         context.coordinator.onGesturePanBegan = onGesturePanBegan
         context.coordinator.apply(state, to: mapView, force: false)
     }
@@ -238,8 +224,6 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         var onMapViewReady: (MLNMapView) -> Void
         var onCameraChanged: (SavedMapCamera) -> Void
         var onCameraIdle: (SavedMapCamera) -> Void
-        var onUserLocationChange: (MapCurrentLocation) -> Void
-        var onUserLocationFailure: () -> Void
         var onGesturePanBegan: () -> Void
 
         private var desiredLayerGroups: [String: LayerGroup] = [:]
@@ -268,16 +252,12 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             onMapViewReady: @escaping (MLNMapView) -> Void,
             onCameraChanged: @escaping (SavedMapCamera) -> Void,
             onCameraIdle: @escaping (SavedMapCamera) -> Void,
-            onUserLocationChange: @escaping (MapCurrentLocation) -> Void,
-            onUserLocationFailure: @escaping () -> Void,
             onGesturePanBegan: @escaping () -> Void
         ) {
             self.onStyleLoaded = onStyleLoaded
             self.onMapViewReady = onMapViewReady
             self.onCameraChanged = onCameraChanged
             self.onCameraIdle = onCameraIdle
-            self.onUserLocationChange = onUserLocationChange
-            self.onUserLocationFailure = onUserLocationFailure
             self.onGesturePanBegan = onGesturePanBegan
         }
 
@@ -385,16 +365,6 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             onCameraIdle(camera)
         }
 
-        func mapView(_ mapView: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
-            guard let location = userLocation?.location else {
-                return
-            }
-            onUserLocationChange(MapCurrentLocation(location: location, sourceDescription: "MapLibre"))
-        }
-
-        func mapView(_ mapView: MLNMapView, didFailToLocateUserWithError error: Error) {
-            onUserLocationFailure()
-        }
 
         func mapView(_ mapView: MLNMapView, strokeColorForShapeAnnotation annotation: MLNShape) -> UIColor {
             switch annotation {

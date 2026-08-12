@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 
 struct RecordingLiveUpdateConfiguration: Equatable, Sendable {
@@ -5,8 +6,8 @@ struct RecordingLiveUpdateConfiguration: Equatable, Sendable {
     let minimumDistanceMeters: Double
 
     init(
-        updateIntervalSeconds: TimeInterval = 0.75,
-        minimumDistanceMeters: Double = 2
+        updateIntervalSeconds: TimeInterval = 1,
+        minimumDistanceMeters: Double = 0
     ) {
         self.updateIntervalSeconds = updateIntervalSeconds
         self.minimumDistanceMeters = minimumDistanceMeters
@@ -41,6 +42,11 @@ final class RecordingCaptureController: RecordingCaptureControlling {
     private(set) var isRunning = false
 
     private var locationSubscription: (any RecordingLocationSubscription)?
+    private var locationSubscriptionGeneration: Int64 = 0
+    private var lastLocationCallbackElapsedRealtimeMilliseconds: Int64?
+    private var consecutiveSilentStallRestartCount = 0
+    private var nextLocationRestartAllowedElapsedRealtimeMilliseconds: Int64 = 0
+    var onRecordingStateChange: (() -> Void)?
 
     init(
         session: RecordingSessionStore,
@@ -94,6 +100,37 @@ final class RecordingCaptureController: RecordingCaptureControlling {
         }
     }
 
+    func checkLocationHealth() {
+        guard session.currentSnapshot().status == .recording else {
+            return
+        }
+
+        let now = elapsedRealtimeMilliseconds()
+        guard locationSubscription != nil else {
+            if now >= nextLocationRestartAllowedElapsedRealtimeMilliseconds {
+                ensureLocationUpdates()
+            }
+            return
+        }
+
+        let decision = RecordingLocationRecoveryPolicy.resolve(
+            isRecording: true,
+            hasSubscription: true,
+            lastCallbackElapsedRealtimeMilliseconds: lastLocationCallbackElapsedRealtimeMilliseconds,
+            nowElapsedRealtimeMilliseconds: now,
+            consecutiveRestartCount: consecutiveSilentStallRestartCount,
+            nextRestartAllowedElapsedRealtimeMilliseconds: nextLocationRestartAllowedElapsedRealtimeMilliseconds
+        )
+        guard case let .restart(nextRestartAllowedElapsedRealtimeMilliseconds) = decision else {
+            return
+        }
+
+        consecutiveSilentStallRestartCount += 1
+        self.nextLocationRestartAllowedElapsedRealtimeMilliseconds = nextRestartAllowedElapsedRealtimeMilliseconds
+        stopLocationUpdates()
+        ensureLocationUpdates()
+    }
+
     private func activateRecording(
         onRecordingActivated: @escaping @MainActor (Int64) -> Void
     ) async {
@@ -120,10 +157,11 @@ final class RecordingCaptureController: RecordingCaptureControlling {
                 )
                 return
             }
-            guard location != nil else {
+            guard let location,
+                  isSuitableInitialLocation(location) else {
                 pauseForInterruption(
                     reason: .locationUnavailable,
-                    message: "Unable to get your current location"
+                    message: "Unable to get a recent accurate location"
                 )
                 return
             }
@@ -146,22 +184,22 @@ final class RecordingCaptureController: RecordingCaptureControlling {
             return
         }
 
+        let generation = locationSubscriptionGeneration + 1
+        locationSubscriptionGeneration = generation
         do {
             locationSubscription = try locationProvider.startRecordingUpdates(
                 configuration: configuration,
                 onUpdate: { [weak self] locations in
-                    self?.handleLiveLocations(locations)
+                    self?.handleLiveLocations(generation: generation, locations: locations)
                 },
                 onAvailabilityChange: { [weak self] isAvailable in
-                    self?.handleLocationAvailability(isAvailable)
+                    self?.handleLocationAvailability(generation: generation, isAvailable: isAvailable)
                 },
-                onFailure: { [weak self] _ in
-                    self?.pauseForInterruption(
-                        reason: .locationRequestFailed,
-                        message: "Location updates failed to start"
-                    )
+                onFailure: { [weak self] error in
+                    self?.handleLocationFailure(generation: generation, error: error)
                 }
             )
+            lastLocationCallbackElapsedRealtimeMilliseconds = elapsedRealtimeMilliseconds()
             isRunning = true
         } catch {
             pauseForInterruption(
@@ -171,22 +209,78 @@ final class RecordingCaptureController: RecordingCaptureControlling {
         }
     }
 
-    private func handleLiveLocations(_ locations: [MapCurrentLocation]) {
-        session.clearRecordingWarning()
-        for location in locations {
-            handleLocation(location)
+    private func handleLiveLocations(
+        generation: Int64,
+        locations: [MapCurrentLocation]
+    ) {
+        guard generation == locationSubscriptionGeneration else {
+            return
         }
+
+        lastLocationCallbackElapsedRealtimeMilliseconds = elapsedRealtimeMilliseconds()
+        consecutiveSilentStallRestartCount = 0
+        nextLocationRestartAllowedElapsedRealtimeMilliseconds = 0
+        var acceptedLocation = false
+        for location in locations {
+            acceptedLocation = handleLocation(location) || acceptedLocation
+        }
+        if acceptedLocation {
+            session.clearRecordingWarning()
+        } else if let latestLocation = locations.last,
+                  latestLocation.hasUnusableHorizontalAccuracy {
+            session.setRecordingWarning("GPS accuracy is poor; recording will continue")
+        } else {
+            session.clearRecordingWarning()
+        }
+        onRecordingStateChange?()
     }
 
-    private func handleLocationAvailability(_ isAvailable: Bool) {
+    private func handleLocationAvailability(
+        generation: Int64,
+        isAvailable: Bool
+    ) {
+        guard generation == locationSubscriptionGeneration else {
+            return
+        }
         if isAvailable {
             session.clearRecordingWarning()
         } else {
             session.setRecordingWarning("Location temporarily unavailable")
         }
+        onRecordingStateChange?()
     }
 
-    private func handleLocation(_ location: MapCurrentLocation) {
+    private func handleLocationFailure(generation: Int64, error: Error) {
+        guard generation == locationSubscriptionGeneration,
+              session.currentSnapshot().status == .recording else {
+            return
+        }
+
+        if let coreLocationError = error as? CLError,
+           coreLocationError.code == .denied {
+            pauseForInterruption(
+                reason: .permissionLost,
+                message: "Location permission required to continue recording"
+            )
+            return
+        }
+
+        // Core Location keeps standard updates active for recoverable errors. Retain
+        // subscription so location delivery can resume while app is backgrounded.
+        // Active-scene health checks replace it only after sustained callback silence.
+        session.setRecordingWarning("Location updates interrupted; reconnecting")
+        onRecordingStateChange?()
+    }
+
+    private func isSuitableInitialLocation(_ location: MapCurrentLocation) -> Bool {
+        RecordingCapturePolicy.shouldRecordPoint(
+            previousPoint: nil,
+            candidatePoint: RecordedTrackPoint(location: location),
+            nowEpochMilliseconds: nowEpochMilliseconds()
+        )
+    }
+
+    private func handleLocation(_ location: MapCurrentLocation) -> Bool {
         let candidatePoint = RecordedTrackPoint(location: location)
         let previousPoint = session.currentSnapshot().points.last
         if RecordingCapturePolicy.shouldRecordPoint(
@@ -195,7 +289,9 @@ final class RecordingCaptureController: RecordingCaptureControlling {
             nowEpochMilliseconds: nowEpochMilliseconds()
         ) {
             session.appendPoint(candidatePoint)
+            return true
         }
+        return false
     }
 
     private func pauseForInterruption(
@@ -210,12 +306,25 @@ final class RecordingCaptureController: RecordingCaptureControlling {
             )
         }
         stopLocationUpdates()
+        onRecordingStateChange?()
     }
 
     private func stopLocationUpdates() {
+        locationSubscriptionGeneration += 1
         locationSubscription?.stop()
         locationSubscription = nil
         isRunning = false
+    }
+}
+
+private extension MapCurrentLocation {
+    var hasUnusableHorizontalAccuracy: Bool {
+        guard let horizontalAccuracyMeters else {
+            return true
+        }
+        return !horizontalAccuracyMeters.isFinite ||
+            horizontalAccuracyMeters < 0 ||
+            horizontalAccuracyMeters > RecordingCapturePolicy.maximumHorizontalAccuracyMeters
     }
 }
 

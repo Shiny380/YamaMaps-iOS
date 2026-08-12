@@ -6,6 +6,7 @@ protocol RecordingCaptureControlling: AnyObject {
     @MainActor func pause()
     @MainActor func stop()
     @MainActor func syncWithSession()
+    @MainActor func checkLocationHealth()
 }
 
 enum RecordingExitTrigger: Equatable, Sendable {

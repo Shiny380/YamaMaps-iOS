@@ -75,6 +75,9 @@ struct MapScreenView: View {
 
     @State private var recordingRuntime = RecordingRuntime.shared
     @State private var authorizationController = MapLocationAuthorizationController()
+    @State private var passiveLocationFeed = MapPassiveLocationFeedService(
+        provider: MapScreenPassiveLocationProvider()
+    )
     @State private var compassController = MapCompassController()
     @State private var locationInteractionState = MapLocationInteractionState()
     @State private var compassHeadingDegrees = 0.0
@@ -558,8 +561,6 @@ struct MapScreenView: View {
                 onMapViewReady: handleMapViewReady,
                 onCameraChanged: handleCameraChanged,
                 onCameraIdle: handleCameraIdle,
-                onUserLocationChange: handleUserLocationChange,
-                onUserLocationFailure: handleUserLocationFailure,
                 onGesturePanBegan: handleGesturePanBegan
             )
             .ignoresSafeArea(edges: .all)
@@ -828,6 +829,9 @@ struct MapScreenView: View {
         .task(id: liveInput.activeStyleURLString) {
             handleDEMStyleRequestChange()
         }
+        .task(id: passiveLocationFeedKey) {
+            await refreshPassiveLocationFeed()
+        }
         .task(id: demQueryContextKey) {
             refreshBearingBoxElevation()
         }
@@ -864,14 +868,19 @@ struct MapScreenView: View {
             compassController.onHeadingChange = nil
             compassController.onAvailabilityChange = nil
             compassController.stopUpdatingHeading()
+            passiveLocationFeed.stop()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 syncCompassUpdates()
                 syncDisplayedSavedRecordingWithRouteDisplay()
                 syncRecordingInfoEditorRestoration()
+                Task {
+                    await refreshPassiveLocationFeed()
+                }
             } else {
                 compassController.stopUpdatingHeading()
+                passiveLocationFeed.stop()
             }
         }
         .onChange(of: input.selectedTarget) { _, _ in
@@ -1191,6 +1200,8 @@ struct MapScreenView: View {
             await handleRecordingPermissionOutcome(continuation)
         case .requestLocationPermission:
             authorizationController.requestWhenInUseAuthorization()
+        case .requestAlwaysLocationPermission:
+            authorizationController.requestAlwaysAuthorization()
         case let .continuePendingAction(action):
             await continuePendingRecordingAction(
                 action: action,
@@ -1561,7 +1572,7 @@ struct MapScreenView: View {
             )
         )
         syncRecordingLocationContext(hasLocationPermission: permission.isAuthorized)
-        if !permission.isAuthorized, recordingSession.currentSnapshot().hasDraft {
+        if !permission.isAuthorizedForBackgroundRecording, recordingSession.currentSnapshot().hasDraft {
             recordingCaptureController.pause()
             recordingSession.pause(
                 nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds(),
@@ -1573,7 +1584,7 @@ struct MapScreenView: View {
             Task {
                 await handleRecordingPermissionOutcome(
                     recordingPermissionPipeline.resolveLocationPermissionResult(
-                        granted: permission.isAuthorized,
+                        locationPermission: permission,
                         session: recordingSession,
                         nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds(),
                         resolveCurrentRecordingRegionMetadata: resolveRecordingRegionMetadataForContinuation
@@ -1754,24 +1765,29 @@ struct MapScreenView: View {
         syncDrawingMapInteraction()
         refreshBearingBoxElevation()
 
-        if let pendingProgrammaticCamera {
-            if MapTrackingResetPolicy.isCameraTargetFollowingCamera(camera: camera, targetCamera: pendingProgrammaticCamera) {
-                self.pendingProgrammaticCamera = nil
-                return
-            }
-            self.pendingProgrammaticCamera = nil
-        }
+        pendingProgrammaticCamera = nil
+    }
 
-        guard locationInteractionState.locationState.followMode == .tracking,
-              let currentLocation = locationInteractionState.locationState.currentLocation,
-              !MapTrackingResetPolicy.isCameraTargetFollowingUser(camera: camera, userLocation: currentLocation) else {
+    private var passiveLocationFeedKey: String {
+        let locationState = locationInteractionState.locationState
+        return "\(locationState.permission.rawValue)-\(locationState.passiveLocation.isHealthy)-\(locationState.passiveLocation.restartToken)"
+    }
+
+    private func refreshPassiveLocationFeed() async {
+        guard scenePhase == .active else {
+            passiveLocationFeed.stop()
             return
         }
-
-        apply(
-            MapLocationInteractionPolicy.resolveTrackingReset(
-                state: locationInteractionState
-            )
+        await passiveLocationFeed.refresh(
+            permission: locationInteractionState.locationState.permission,
+            passiveLocation: locationInteractionState.locationState.passiveLocation,
+            onLocation: handleUserLocationChange,
+            onPassiveLocationState: { passiveLocation in
+                locationInteractionState = locationInteractionState.updatingLocationState(
+                    locationInteractionState.locationState.updatingPassiveLocation(passiveLocation)
+                )
+            },
+            onFailure: handleUserLocationFailure
         )
     }
 
@@ -1932,8 +1948,6 @@ private struct MapScreenSurfaceView: View {
     let onMapViewReady: (MLNMapView) -> Void
     let onCameraChanged: (SavedMapCamera) -> Void
     let onCameraIdle: (SavedMapCamera) -> Void
-    let onUserLocationChange: (MapCurrentLocation) -> Void
-    let onUserLocationFailure: () -> Void
     let onGesturePanBegan: () -> Void
 
     var body: some View {
@@ -1955,8 +1969,6 @@ private struct MapScreenSurfaceView: View {
                 onMapViewReady: onMapViewReady,
                 onCameraChanged: onCameraChanged,
                 onCameraIdle: onCameraIdle,
-                onUserLocationChange: onUserLocationChange,
-                onUserLocationFailure: onUserLocationFailure,
                 onGesturePanBegan: onGesturePanBegan
             )
 

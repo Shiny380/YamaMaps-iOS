@@ -73,13 +73,15 @@ enum MapLocationInteractionPolicy {
                 requestsPermission: true
             )
         case .resolveCurrentLocation:
-            return MapLocationInteractionResult(
+            return resolvePendingButtonActionIfNeeded(
                 state: MapLocationInteractionState(
                     locationState: state.locationState,
                     isAwaitingButtonResolution: true,
                     hasShownUnavailableNotice: state.hasShownUnavailableNotice,
                     hasShownOutsideRegionNotice: state.hasShownOutsideRegionNotice
-                )
+                ),
+                currentCamera: currentCamera,
+                activeRegionBounds: activeRegionBounds
             )
         case .notifyOutsideRegion:
             return resetTracking(
@@ -116,7 +118,6 @@ enum MapLocationInteractionPolicy {
         return resolvePendingButtonActionIfNeeded(
             state: updatedState,
             currentCamera: currentCamera,
-            nowUptimeSeconds: nowUptimeSeconds,
             activeRegionBounds: activeRegionBounds
         )
     }
@@ -148,7 +149,6 @@ enum MapLocationInteractionPolicy {
             return resolvePendingButtonActionIfNeeded(
                 state: updatedState,
                 currentCamera: currentCamera,
-                nowUptimeSeconds: nowUptimeSeconds,
                 activeRegionBounds: activeRegionBounds
             )
         }
@@ -201,35 +201,30 @@ enum MapLocationInteractionPolicy {
     private static func resolvePendingButtonActionIfNeeded(
         state: MapLocationInteractionState,
         currentCamera: SavedMapCamera?,
-        nowUptimeSeconds: TimeInterval,
         activeRegionBounds: RegionBounds?
     ) -> MapLocationInteractionResult {
-        guard state.isAwaitingButtonResolution else {
+        guard state.isAwaitingButtonResolution,
+              let currentLocation = state.locationState.currentLocation,
+              currentLocation.isUsableForInitialTracking else {
             return MapLocationInteractionResult(state: state)
         }
 
-        switch MapLocationButtonPolicy.resolveAction(
-            locationState: state.locationState,
-            nowUptimeSeconds: nowUptimeSeconds,
+        guard MapLocationButtonPolicy.isInsideActiveRegion(
+            currentLocation: currentLocation,
             activeRegionBounds: activeRegionBounds
-        ) {
-        case .requestPermission:
-            return MapLocationInteractionResult(state: state)
-        case .resolveCurrentLocation:
-            return MapLocationInteractionResult(state: state)
-        case .notifyOutsideRegion:
+        ) else {
             return resetTracking(
                 state: state,
                 toastMessage: outsideRegionMessage,
                 hasShownOutsideRegionNotice: true
             )
-        case .cycleFollowMode:
-            return advanceFollowMode(
-                state: state,
-                currentCamera: currentCamera,
-                clearsAwaitingResolution: true
-            )
         }
+
+        return advanceFollowMode(
+            state: state,
+            currentCamera: currentCamera,
+            clearsAwaitingResolution: true
+        )
     }
 
     private static func advanceFollowMode(

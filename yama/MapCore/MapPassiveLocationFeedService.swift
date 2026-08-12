@@ -5,8 +5,8 @@ struct MapPassiveLocationFeedConfiguration: Equatable, Sendable {
     let minimumDistanceMeters: Double
 
     init(
-        updateIntervalSeconds: TimeInterval = 0.75,
-        minimumDistanceMeters: Double = 2
+        updateIntervalSeconds: TimeInterval = 1,
+        minimumDistanceMeters: Double = 0
     ) {
         self.updateIntervalSeconds = updateIntervalSeconds
         self.minimumDistanceMeters = minimumDistanceMeters

@@ -7,6 +7,8 @@ final class EntitlementsStore {
     private let repository: EntitlementsRepository
     private let refreshInterval: TimeInterval
     private let now: () -> Date
+    private var refreshTask: Task<Bool, Never>?
+    private var refreshGeneration = 0
 
     private(set) var current = UserEntitlements.free
     private(set) var isLoading = false
@@ -40,26 +42,44 @@ final class EntitlementsStore {
 
     @discardableResult
     func refresh() async -> Bool {
-        guard !isLoading else {
-            return false
+        if let refreshTask {
+            return await refreshTask.value
         }
 
+        refreshGeneration += 1
+        let generation = refreshGeneration
         isLoading = true
         lastErrorMessage = nil
-        defer {
-            isLoading = false
-        }
+        let task = Task { [weak self] in
+            guard let self else {
+                return false
+            }
+            defer {
+                if self.refreshGeneration == generation {
+                    self.isLoading = false
+                    self.refreshTask = nil
+                }
+            }
 
-        do {
-            let next = try await repository.fetchCurrentUserEntitlements()
-            let didChange = current != next
-            current = next
-            lastFetchedAt = now()
-            return didChange
-        } catch {
-            lastErrorMessage = resolveEntitlementsErrorMessage(error)
-            return false
+            do {
+                let next = try await self.repository.fetchCurrentUserEntitlements()
+                guard self.refreshGeneration == generation else {
+                    return false
+                }
+                let didChange = self.current != next
+                self.current = next
+                self.lastFetchedAt = self.now()
+                return didChange
+            } catch {
+                guard self.refreshGeneration == generation else {
+                    return false
+                }
+                self.lastErrorMessage = resolveEntitlementsErrorMessage(error)
+                return false
+            }
         }
+        refreshTask = task
+        return await task.value
     }
 
     @discardableResult
@@ -71,6 +91,9 @@ final class EntitlementsStore {
     }
 
     func clear() {
+        refreshGeneration += 1
+        refreshTask?.cancel()
+        refreshTask = nil
         current = .free
         isLoading = false
         lastErrorMessage = nil

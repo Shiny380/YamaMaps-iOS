@@ -71,7 +71,7 @@ struct MapLocationInteractionPolicyTests {
             timestamp: Date(timeIntervalSince1970: 100),
             capturedAtUptimeSeconds: 1,
             horizontalAccuracyMeters: 5,
-            sourceDescription: "Core Location"
+            sourceDescription: nil
         )
         let freshLocation = MapCurrentLocation(
             latitude: -36.4000000,
@@ -105,6 +105,60 @@ struct MapLocationInteractionPolicyTests {
         #expect(result.state.locationState.followMode == .tracking)
         #expect(result.camera?.latitude == freshLocation.latitude)
         #expect(result.camera?.longitude == freshLocation.longitude)
+    }
+
+    @Test func cachedInRegionLocationCompletesPendingFollowWithoutFreshness() {
+        let cachedLocation = MapCurrentLocation(
+            latitude: -36.4560494,
+            longitude: 148.2636783,
+            timestamp: Date(timeIntervalSince1970: 1),
+            capturedAtUptimeSeconds: 1,
+            horizontalAccuracyMeters: 500,
+            sourceDescription: "Core Location"
+        )
+        let result = MapLocationInteractionPolicy.resolveButtonTap(
+            state: MapLocationInteractionState(
+                locationState: MapLocationState(
+                    permission: .authorizedWhenInUse,
+                    currentLocation: cachedLocation
+                )
+            ),
+            currentCamera: SavedMapCamera(latitude: -35, longitude: 149, zoom: 9, bearing: 42, pitch: 0),
+            nowUptimeSeconds: 100,
+            activeRegionBounds: RegionBounds(north: -36.4, east: 148.3, south: -36.5, west: 148.2)
+        )
+
+        #expect(result.state.isAwaitingButtonResolution == false)
+        #expect(result.state.locationState.followMode == .tracking)
+        #expect(result.camera?.latitude == cachedLocation.latitude)
+        #expect(result.camera?.longitude == cachedLocation.longitude)
+    }
+
+    @Test func cachedOutsideRegionLocationNeverMovesCamera() {
+        let cachedLocation = MapCurrentLocation(
+            latitude: -36.4560494,
+            longitude: 148.2636783,
+            timestamp: Date(timeIntervalSince1970: 1),
+            capturedAtUptimeSeconds: 1,
+            horizontalAccuracyMeters: 500,
+            sourceDescription: "Core Location"
+        )
+        let result = MapLocationInteractionPolicy.resolveButtonTap(
+            state: MapLocationInteractionState(
+                locationState: MapLocationState(
+                    permission: .authorizedWhenInUse,
+                    currentLocation: cachedLocation
+                )
+            ),
+            currentCamera: SavedMapCamera(latitude: -35, longitude: 149, zoom: 9, bearing: 42, pitch: 0),
+            nowUptimeSeconds: 100,
+            activeRegionBounds: RegionBounds(north: -36.4, east: 148.3, south: -36.45, west: 148.27)
+        )
+
+        #expect(result.state.isAwaitingButtonResolution == false)
+        #expect(result.state.locationState.followMode == .none)
+        #expect(result.camera == nil)
+        #expect(result.toastMessage == MapLocationInteractionPolicy.outsideRegionMessage)
     }
 
     @Test func pendingResolutionShowsOutsideRegionToastAndResetsTracking() {

@@ -419,6 +419,10 @@ final class MapShellController: CommunityMapOpenHandling {
         entitlementsStore.current
     }
 
+    var isEntitlementsLoading: Bool {
+        entitlementsStore.isLoading
+    }
+
     var hasActiveProEntitlement: Bool {
         entitlements.hasActivePro
     }
@@ -523,9 +527,10 @@ final class MapShellController: CommunityMapOpenHandling {
         }
         hasLoadedInitialData = true
 
-        // Bootstrap from cache for fast paint, then force-refresh mutable server data.
+        // Verify subscription alongside cache bootstrap so cached Pro regions never render as locked.
+        async let entitlementRefresh: Void = refreshEntitlements(force: false)
         await hydrateCachedServerDataIfNeeded()
-        await refreshEntitlements(force: false)
+        await entitlementRefresh
         await refreshServerData(force: true)
     }
 
@@ -722,6 +727,9 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     func handleOnlineRegionTap(_ region: NavRegion) -> OnlineRegionBrowseResult {
+        guard !isEntitlementsLoading else {
+            return .ignored
+        }
         guard canAccessRegion(region) else {
             presentProFeaturePrompt(for: region)
             return .ignored
@@ -739,6 +747,9 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     func handleRootProviderRegionTap(providerID: String, region: NavRegion) -> OnlineRegionBrowseResult {
+        guard !isEntitlementsLoading else {
+            return .ignored
+        }
         guard canAccessRegion(region) else {
             presentProFeaturePrompt(for: region)
             return .ignored

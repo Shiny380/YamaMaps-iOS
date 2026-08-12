@@ -136,6 +136,7 @@ struct MapBearingBoxPresentationState: Equatable, Sendable {
     let mapLine: MapBearingBoxLine
     let mapElevationLine: String
     let locationLine: MapBearingBoxLine
+    let locationAccuracy: String?
     let locationElevationLine: String
 
     init(input: MapSceneInput, isExpandedOverride: Bool? = nil) {
@@ -160,6 +161,7 @@ struct MapBearingBoxPresentationState: Equatable, Sendable {
         self.mapLine = content.mapLine
         self.mapElevationLine = content.mapElevationLine
         self.locationLine = content.locationLine
+        self.locationAccuracy = content.locationAccuracy
         self.locationElevationLine = content.locationElevationLine
     }
 }
@@ -304,6 +306,7 @@ struct MapSceneBearingBoxView: View {
                 bearingInfoRow(
                     label: "loc:",
                     primaryLine: state.locationLine,
+                    primarySuffix: state.locationAccuracy,
                     secondaryLine: state.locationElevationLine,
                     toastMessage: "Copied location coordinates",
                     style: style
@@ -324,6 +327,7 @@ struct MapSceneBearingBoxView: View {
     private func bearingInfoRow(
         label: String,
         primaryLine: MapBearingBoxLine,
+        primarySuffix: String? = nil,
         secondaryLine: String,
         toastMessage: String,
         style: MapChromeButtonStyleState
@@ -342,9 +346,15 @@ struct MapSceneBearingBoxView: View {
                     onToast(toastMessage)
                     copyFeedbackID += 1
                 } label: {
-                    Text(primaryLine.text)
-                        .font(.caption)
-                        .foregroundStyle(chromeColor(for: style.foregroundRole).opacity(style.foregroundOpacity))
+                    HStack(spacing: 4) {
+                        Text(primaryLine.text)
+                        if let primarySuffix {
+                            Text(primarySuffix)
+                                .foregroundStyle(chromeColor(for: style.foregroundRole).opacity(style.foregroundOpacity))
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(chromeColor(for: style.foregroundRole).opacity(style.foregroundOpacity))
                 }
                 .buttonStyle(.plain)
                 .disabled(primaryLine.copyText == nil)

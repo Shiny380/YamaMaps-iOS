@@ -32,6 +32,7 @@ struct MapBearingBoxContentProviderTests {
             latitude: -36.4560494,
             longitude: 148.2636783,
             timestamp: Date(timeIntervalSince1970: 100),
+            horizontalAccuracyMeters: 12.6,
             altitudeMeters: 123.44,
             sourceDescription: "Core Location"
         )
@@ -47,8 +48,10 @@ struct MapBearingBoxContentProviderTests {
             MapBearingBoxContentProvider.formatLocationLine(validLocation) ==
             MapBearingBoxLine(text: "-36.45605, 148.26368", copyText: "-36.45605, 148.26368")
         )
+        #expect(MapBearingBoxContentProvider.formatLocationAccuracy(validLocation) == "±13 m")
         #expect(MapBearingBoxContentProvider.formatLocationElevationLine(validLocation) == "123.4 m")
         #expect(MapBearingBoxContentProvider.formatLocationLine(invalidLocation) == MapBearingBoxLine(text: "--", copyText: nil))
+        #expect(MapBearingBoxContentProvider.formatLocationAccuracy(invalidLocation) == nil)
         #expect(MapBearingBoxContentProvider.formatLocationElevationLine(invalidLocation) == "--")
     }
 
@@ -72,6 +75,7 @@ struct MapBearingBoxContentProviderTests {
                     latitude: -36.5560494,
                     longitude: 148.3636783,
                     timestamp: Date(timeIntervalSince1970: 100),
+                    horizontalAccuracyMeters: 8.4,
                     altitudeMeters: 123.44,
                     sourceDescription: "Core Location"
                 )
@@ -82,6 +86,7 @@ struct MapBearingBoxContentProviderTests {
         #expect(content.mapLine.text == "-36.45605, 148.26368 (9.13)")
         #expect(content.mapElevationLine == "512.3 m")
         #expect(content.locationLine.text == "-36.55605, 148.36368")
+        #expect(content.locationAccuracy == "±8 m")
         #expect(content.locationElevationLine == "123.4 m")
     }
 

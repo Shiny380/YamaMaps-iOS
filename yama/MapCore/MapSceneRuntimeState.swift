@@ -334,13 +334,21 @@ enum MapLocationPermissionState: String, Equatable, Sendable, Codable {
         }
     }
 
-    var isAuthorized: Bool {
+    var isAuthorizedForMap: Bool {
         switch self {
         case .authorizedWhenInUse, .authorizedAlways:
             true
         case .notDetermined, .restricted, .denied:
             false
         }
+    }
+
+    var isAuthorizedForBackgroundRecording: Bool {
+        self == .authorizedAlways
+    }
+
+    var isAuthorized: Bool {
+        isAuthorizedForMap
     }
 }
 
@@ -413,6 +421,12 @@ struct MapCurrentLocation: Equatable, Sendable, Codable {
 
     var coordinateCopyText: String {
         String(format: "%.5f, %.5f", latitude, longitude)
+    }
+
+    var isUsableForInitialTracking: Bool {
+        hasResolvedProvider &&
+            latitude.isFinite && (-90...90).contains(latitude) &&
+            longitude.isFinite && (-180...180).contains(longitude)
     }
 
     func isFresh(

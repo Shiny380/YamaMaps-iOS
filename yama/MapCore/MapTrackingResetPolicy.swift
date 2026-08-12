@@ -11,22 +11,12 @@ struct MapPassiveLocationFailureDecision: Equatable, Sendable {
 }
 
 enum MapTrackingResetPolicy {
-    static let cameraTrackingLocationEpsilon = 0.000001
-
-    static func isCameraTargetFollowingUser(
-        camera: SavedMapCamera,
-        userLocation: MapCurrentLocation,
-        epsilon: Double = cameraTrackingLocationEpsilon
-    ) -> Bool {
-        let latitudeDelta = abs(camera.latitude - userLocation.latitude)
-        let longitudeDelta = abs(camera.longitude - userLocation.longitude)
-        return latitudeDelta < epsilon && longitudeDelta < epsilon
-    }
+    static let cameraTargetEpsilon = 0.000001
 
     static func isCameraTargetFollowingCamera(
         camera: SavedMapCamera,
         targetCamera: SavedMapCamera,
-        epsilon: Double = cameraTrackingLocationEpsilon
+        epsilon: Double = cameraTargetEpsilon
     ) -> Bool {
         let latitudeDelta = abs(camera.latitude - targetCamera.latitude)
         let longitudeDelta = abs(camera.longitude - targetCamera.longitude)

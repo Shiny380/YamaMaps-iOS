@@ -2,7 +2,7 @@ import Foundation
 
 enum RecordingCapturePolicy {
     private static let earthRadiusMeters = 6_371_000.0
-    static let maximumHorizontalAccuracyMeters = 50.0
+    static let maximumHorizontalAccuracyMeters = 100.0
     static let minimumPointIntervalMilliseconds: Int64 = 1_000
     static let minimumPointDistanceMeters = 3.0
     static let maximumPointAgeMilliseconds: Int64 = 15_000
@@ -23,7 +23,7 @@ enum RecordingCapturePolicy {
             return false
         }
         if let accuracy = candidatePoint.horizontalAccuracyMeters,
-           (!accuracy.isFinite || accuracy > maximumHorizontalAccuracyMeters) {
+           (!accuracy.isFinite || accuracy < 0 || accuracy > maximumHorizontalAccuracyMeters) {
             return false
         }
         guard let previousPoint else {
