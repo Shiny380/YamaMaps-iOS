@@ -9,6 +9,7 @@ enum RecordingPermissionPipelineOutcome: Equatable, Sendable {
     case idle
     case requestNotificationPermission
     case requestLocationPermission
+    case requestAlwaysLocationPermission
     case continuePendingAction(PendingRecordingAction)
 }
 
@@ -16,6 +17,7 @@ enum RecordingPermissionPipelineOutcome: Equatable, Sendable {
 @Observable
 final class RecordingPermissionPipeline {
     private(set) var pendingAction: PendingRecordingAction?
+    private var hasRequestedAlwaysAuthorization = false
 
     func prepareToRecord(
         action: PendingRecordingAction,
@@ -24,14 +26,20 @@ final class RecordingPermissionPipeline {
         session: RecordingSessionStore,
         resolveCurrentRecordingRegionMetadata: () -> RecordingRegionMetadata?
     ) -> RecordingPermissionPipelineOutcome {
+        hasRequestedAlwaysAuthorization = false
         if !notificationPermissionGranted {
             pendingAction = action
             return .requestNotificationPermission
         }
 
-        if !locationPermission.isAuthorized {
+        if !locationPermission.isAuthorizedForMap {
             pendingAction = action
             return .requestLocationPermission
+        }
+        if !locationPermission.isAuthorizedForBackgroundRecording {
+            pendingAction = action
+            hasRequestedAlwaysAuthorization = true
+            return .requestAlwaysLocationPermission
         }
 
         session.ensureDraft(regionMetadata: resolveCurrentRecordingRegionMetadata())
@@ -62,8 +70,12 @@ final class RecordingPermissionPipeline {
             return .idle
         }
 
-        if !locationPermission.isAuthorized {
+        if !locationPermission.isAuthorizedForMap {
             return .requestLocationPermission
+        }
+        if !locationPermission.isAuthorizedForBackgroundRecording {
+            hasRequestedAlwaysAuthorization = true
+            return .requestAlwaysLocationPermission
         }
 
         return continuePendingAction(
@@ -73,12 +85,12 @@ final class RecordingPermissionPipeline {
     }
 
     func resolveLocationPermissionResult(
-        granted: Bool,
+        locationPermission: MapLocationPermissionState,
         session: RecordingSessionStore,
         nowElapsedRealtimeMilliseconds: Int64,
         resolveCurrentRecordingRegionMetadata: () -> RecordingRegionMetadata?
     ) -> RecordingPermissionPipelineOutcome {
-        guard granted else {
+        guard locationPermission.isAuthorizedForMap else {
             return resolveDeniedPermission(
                 session: session,
                 nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds,
@@ -89,6 +101,18 @@ final class RecordingPermissionPipeline {
 
         guard pendingAction != nil else {
             return .idle
+        }
+        guard locationPermission.isAuthorizedForBackgroundRecording else {
+            if hasRequestedAlwaysAuthorization {
+                return resolveDeniedPermission(
+                    session: session,
+                    nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds,
+                    interruptionReason: .permissionLost,
+                    interruptionMessage: "Always location permission is required for background recording"
+                )
+            }
+            hasRequestedAlwaysAuthorization = true
+            return .requestAlwaysLocationPermission
         }
 
         return continuePendingAction(
@@ -107,11 +131,13 @@ final class RecordingPermissionPipeline {
 
         session.ensureDraft(regionMetadata: resolveCurrentRecordingRegionMetadata())
         self.pendingAction = nil
+        hasRequestedAlwaysAuthorization = false
         return .continuePendingAction(pendingAction)
     }
 
     func clearPendingAction() {
         pendingAction = nil
+        hasRequestedAlwaysAuthorization = false
     }
 
     private func resolveDeniedPermission(
@@ -121,6 +147,7 @@ final class RecordingPermissionPipeline {
         interruptionMessage: String
     ) -> RecordingPermissionPipelineOutcome {
         pendingAction = nil
+        hasRequestedAlwaysAuthorization = false
         session.pause(
             nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds,
             interruptionReason: interruptionReason,

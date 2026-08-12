@@ -92,4 +92,5 @@ private final class FakeRecordingCaptureController: RecordingCaptureControlling 
     func pause() { events.append("pause") }
     func stop() { events.append("stop") }
     func syncWithSession() { events.append("sync") }
+    func checkLocationHealth() { events.append("health") }
 }

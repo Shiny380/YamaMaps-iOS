@@ -51,31 +51,6 @@ struct MapTrackingResetPolicyTests {
         #expect(inactiveFailure == MapPassiveLocationFailureDecision(shouldResetTracking: false, shouldNotifyUnavailable: false))
     }
 
-    @Test func cameraFollowCheckUsesAndroidEpsilon() {
-        let userLocation = MapCurrentLocation(
-            latitude: -36.4560494,
-            longitude: 148.2636783,
-            timestamp: Date(timeIntervalSince1970: 100)
-        )
-        let matchingCamera = SavedMapCamera(
-            latitude: -36.4560499,
-            longitude: 148.2636788,
-            zoom: 10,
-            bearing: 0,
-            pitch: 0
-        )
-        let driftedCamera = SavedMapCamera(
-            latitude: -36.4560605,
-            longitude: 148.2636900,
-            zoom: 10,
-            bearing: 0,
-            pitch: 0
-        )
-
-        #expect(MapTrackingResetPolicy.isCameraTargetFollowingUser(camera: matchingCamera, userLocation: userLocation))
-        #expect(MapTrackingResetPolicy.isCameraTargetFollowingUser(camera: driftedCamera, userLocation: userLocation) == false)
-    }
-
     @Test func cameraTargetComparisonUsesSameEpsilonForProgrammaticRecenters() {
         let requestedCamera = SavedMapCamera(
             latitude: -36.4560494,

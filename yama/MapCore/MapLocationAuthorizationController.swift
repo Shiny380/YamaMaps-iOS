@@ -20,6 +20,10 @@ final class MapLocationAuthorizationController: NSObject, CLLocationManagerDeleg
         locationManager.requestWhenInUseAuthorization()
     }
 
+    func requestAlwaysAuthorization() {
+        locationManager.requestAlwaysAuthorization()
+    }
+
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         onStatusChange?(manager.authorizationStatus)
     }

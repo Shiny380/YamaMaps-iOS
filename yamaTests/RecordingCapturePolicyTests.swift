@@ -45,10 +45,23 @@ struct RecordingCapturePolicyTests {
                 latitude: -36,
                 longitude: 148.0002,
                 timeEpochMilliseconds: 3_000,
-                horizontalAccuracyMeters: 80
+                horizontalAccuracyMeters: 101
             ),
             nowEpochMilliseconds: 5_000
         ) == false)
+    }
+
+    @Test func capturePolicyAcceptsAccuracyAt100Meters() {
+        #expect(RecordingCapturePolicy.shouldRecordPoint(
+            previousPoint: nil,
+            candidatePoint: RecordedTrackPoint(
+                latitude: -36,
+                longitude: 148,
+                timeEpochMilliseconds: 1_000,
+                horizontalAccuracyMeters: 100
+            ),
+            nowEpochMilliseconds: 2_000
+        ))
     }
 
     @Test func capturePolicyRejectsStaleAndDuplicateishPoints() {

@@ -28,6 +28,15 @@ struct RegionsScreenView: View {
         VStack(spacing: 0) {
             RegionsTabPicker(selectedTab: selectedTab)
 
+            if controller.isEntitlementsLoading {
+                Text("Verifying subscription…")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
+
             if controller.selectedRegionsTab == .online, controller.hasServerConnectionIssue {
                 ConnectionStatusBanner()
                     .padding(.horizontal, 16)
@@ -102,8 +111,8 @@ private struct RegionsOnlineContentView: View {
                             ForEach(currentRegion.subRegions, id: \.name) { region in
                                 RegionCard(
                                     region: region,
-                                    isEnabled: controller.canAccessRegion(region),
-                                    isLocked: controller.isRegionLocked(region),
+                                    isEnabled: controller.isEntitlementsLoading || controller.canAccessRegion(region),
+                                    isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(region),
                                     onTap: { controller.handleRegionsOnlineRegionTap(region) },
                                     onInfoTap: { onRegionInfoSelected(region) }
                                 )
@@ -112,8 +121,12 @@ private struct RegionsOnlineContentView: View {
                             ForEach(controller.regionProviders, id: \.id) { provider in
                                 ProviderRegionSection(
                                     provider: provider,
-                                    isRegionEnabled: controller.canAccessRegion,
-                                    isRegionLocked: controller.isRegionLocked,
+                                    isRegionEnabled: {
+                                        controller.isEntitlementsLoading || controller.canAccessRegion($0)
+                                    },
+                                    isRegionLocked: {
+                                        !controller.isEntitlementsLoading && controller.isRegionLocked($0)
+                                    },
                                     onRegionTap: { region in
                                         controller.handleRegionsRootProviderRegionTap(
                                             providerID: provider.id,

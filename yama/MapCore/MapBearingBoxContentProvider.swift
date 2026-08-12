@@ -10,6 +10,7 @@ struct MapBearingBoxContent: Equatable, Sendable {
     let mapLine: MapBearingBoxLine
     let mapElevationLine: String
     let locationLine: MapBearingBoxLine
+    let locationAccuracy: String?
     let locationElevationLine: String
 }
 
@@ -24,6 +25,7 @@ enum MapBearingBoxContentProvider {
             mapLine: formatMapLine(bearingBoxState.camera),
             mapElevationLine: formatElevationLine(bearingBoxState.mapElevationMeters),
             locationLine: formatLocationLine(locationState.currentLocation),
+            locationAccuracy: formatLocationAccuracy(locationState.currentLocation),
             locationElevationLine: formatLocationElevationLine(locationState.currentLocation)
         )
     }
@@ -65,6 +67,17 @@ enum MapBearingBoxContentProvider {
             return MapBearingBoxLine(text: "--", copyText: nil)
         }
         return MapBearingBoxLine(text: currentLocation.coordinateCopyText, copyText: currentLocation.coordinateCopyText)
+    }
+
+    static func formatLocationAccuracy(_ currentLocation: MapCurrentLocation?) -> String? {
+        guard let currentLocation,
+              currentLocation.hasResolvedProvider,
+              let accuracy = currentLocation.horizontalAccuracyMeters,
+              accuracy.isFinite,
+              accuracy >= 0 else {
+            return nil
+        }
+        return String(format: "±%.0f m", accuracy)
     }
 
     static func formatLocationElevationLine(_ currentLocation: MapCurrentLocation?) -> String {

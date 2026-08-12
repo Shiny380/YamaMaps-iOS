@@ -87,6 +87,24 @@ struct RecordingBackgroundShellTests {
         #expect(notifications.last?.contentText == "Recording paused")
     }
 
+    @Test func refreshSkipsEquivalentNotificationModel() async {
+        let session = RecordingSessionStore()
+        session.ensureDraft(regionMetadata: nil)
+        var notifications: [RecordingNotificationModel] = []
+        let shell = RecordingBackgroundShell(
+            session: session,
+            captureController: FakeShellCaptureController(session: session),
+            hasNotificationPermission: { true },
+            hasLocationPermission: { true },
+            publishNotification: { notifications.append($0) }
+        )
+
+        _ = await shell.handle(action: nil)
+        shell.refreshNotificationIfNeeded()
+
+        #expect(notifications.count == 1)
+    }
+
     @Test func pauseActionRefreshesForegroundNotificationForExistingDraft() async {
         let session = RecordingSessionStore()
         session.ensureDraft(regionMetadata: nil)
@@ -187,4 +205,5 @@ private final class FakeShellCaptureController: RecordingCaptureControlling {
     }
 
     func syncWithSession() { events.append("sync") }
+    func checkLocationHealth() { events.append("health") }
 }

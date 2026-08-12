@@ -211,9 +211,12 @@ final class RecordingBackgroundShell {
             action: resolveRecordingNotificationAction(snapshot),
             isOngoing: true
         )
+        let shouldPublish = !isForegroundRunning || lastNotification != model
         isForegroundRunning = true
         lastNotification = model
-        publishNotification(model)
+        if shouldPublish {
+            publishNotification(model)
+        }
     }
 
     private func stopForeground() {

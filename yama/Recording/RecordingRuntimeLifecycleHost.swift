@@ -6,6 +6,7 @@ final class RecordingRuntimeLifecycleHost {
     private let locationPermissionRefresher: () -> Bool
     private let notificationPermissionRefresher: () async -> Bool
     private let backgroundShellHandler: () async -> RecordingBackgroundShellResult
+    private let locationHealthChecker: () -> Void
 
     private(set) var hasStarted = false
 
@@ -14,7 +15,8 @@ final class RecordingRuntimeLifecycleHost {
         configureNotifications: (() -> Void)? = nil,
         locationPermissionRefresher: (() -> Bool)? = nil,
         notificationPermissionRefresher: (() async -> Bool)? = nil,
-        backgroundShellHandler: (() async -> RecordingBackgroundShellResult)? = nil
+        backgroundShellHandler: (() async -> RecordingBackgroundShellResult)? = nil,
+        locationHealthChecker: (() -> Void)? = nil
     ) {
         let runtime = runtime ?? RecordingRuntime.shared
         self.configureNotifications = configureNotifications ?? {
@@ -28,6 +30,9 @@ final class RecordingRuntimeLifecycleHost {
         }
         self.backgroundShellHandler = backgroundShellHandler ?? {
             await runtime.backgroundShell.handle(action: nil)
+        }
+        self.locationHealthChecker = locationHealthChecker ?? {
+            runtime.captureController.checkLocationHealth()
         }
     }
 
@@ -83,5 +88,8 @@ final class RecordingRuntimeLifecycleHost {
             _ = await notificationPermissionRefresher()
         }
         _ = await backgroundShellHandler()
+        if refreshLocationPermission {
+            locationHealthChecker()
+        }
     }
 }

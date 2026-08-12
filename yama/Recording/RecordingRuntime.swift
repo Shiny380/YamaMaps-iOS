@@ -26,7 +26,7 @@ final class SharedRecordingRuntime {
             session: session,
             locationProvider: locationProvider,
             hasLocationPermission: { [locationProvider] in
-                locationProvider.hasLocationPermission
+                locationProvider.authorizationStatus == .authorizedAlways
             }
         )
         self.notificationCoordinator = notificationCoordinator
@@ -37,7 +37,7 @@ final class SharedRecordingRuntime {
                 notificationPermissionState.isGranted
             },
             hasLocationPermission: { [locationProvider] in
-                locationProvider.hasLocationPermission
+                locationProvider.authorizationStatus == .authorizedAlways
             },
             publishNotification: { [notificationCoordinator] in
                 notificationCoordinator.publish($0)
@@ -46,6 +46,9 @@ final class SharedRecordingRuntime {
                 notificationCoordinator.clear()
             }
         )
+        captureController.onRecordingStateChange = { [weak self] in
+            self?.backgroundShell.refreshNotificationIfNeeded()
+        }
         notificationCoordinator.setActionHandler { [weak self] action in
             guard let self else {
                 return

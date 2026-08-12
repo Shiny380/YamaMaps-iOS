@@ -175,6 +175,54 @@ struct MapShellControllerTests {
         #expect(events.first == "entitlements")
     }
 
+    @Test func proRegionTapWaitsForEntitlementVerificationThenOpens() async {
+        let client = StubEntitlementsHTTPTransport(
+            entitlements: EntitlementsResponse(isPro: true, expiresAt: nil, productID: "pro")
+        )
+        client.responseDelayNanoseconds = 100_000_000
+        let entitlementsStore = EntitlementsStore(
+            repository: makeEntitlementsRepository(transport: client)
+        )
+        let region = NavRegion(
+            id: "region-pro",
+            name: "Pro Region",
+            bounds: RegionBounds(north: 1, east: 1, south: 0, west: 0),
+            available: true,
+            subRegions: [],
+            availableStyleIDs: [],
+            defaultStyleID: nil,
+            info: nil,
+            access: .pro
+        )
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] },
+            entitlementsStore: entitlementsStore
+        )
+
+        let refresh = Task { await entitlementsStore.refresh() }
+        for _ in 0..<20 where client.fetchCallCount == 0 {
+            await Task.yield()
+        }
+        #expect(controller.isEntitlementsLoading)
+
+        controller.handleRegionsOnlineRegionTap(region)
+        #expect(controller.selectedTarget == nil)
+        #expect(controller.proFeaturePrompt == nil)
+
+        _ = await refresh.value
+        #expect(controller.isEntitlementsLoading == false)
+        #expect(controller.canAccessRegion(region))
+
+        controller.handleRegionsOnlineRegionTap(region)
+        #expect(controller.selectedTarget == .online(SelectedOnlineMapTarget(regionID: "region-pro")!))
+        #expect(controller.activeShellRoute == .map)
+    }
+
     @Test func openingLockedProRegionDoesNotEnterMapForFreeUser() async {
         let entitlementsStore = EntitlementsStore(
             repository: makeEntitlementsRepository(

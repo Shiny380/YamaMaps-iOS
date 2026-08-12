@@ -4,6 +4,27 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
+struct RecordingLocationManagerConfiguration: Equatable, Sendable {
+    let activityType: CLActivityType
+    let pausesLocationUpdatesAutomatically: Bool
+    let allowsBackgroundLocationUpdates: Bool
+    let showsBackgroundLocationIndicator: Bool
+
+    static let activeRouteRecording = RecordingLocationManagerConfiguration(
+        activityType: .fitness,
+        pausesLocationUpdatesAutomatically: false,
+        allowsBackgroundLocationUpdates: true,
+        showsBackgroundLocationIndicator: true
+    )
+
+    static let inactive = RecordingLocationManagerConfiguration(
+        activityType: .other,
+        pausesLocationUpdatesAutomatically: true,
+        allowsBackgroundLocationUpdates: false,
+        showsBackgroundLocationIndicator: false
+    )
+}
+
 @MainActor
 final class MapScreenRecordingLocationProvider: NSObject, RecordingLocationProviding, RecordingCurrentLocationResolving, CLLocationManagerDelegate {
     private let locationManager = CLLocationManager()
@@ -45,16 +66,17 @@ final class MapScreenRecordingLocationProvider: NSObject, RecordingLocationProvi
     ) throws -> any RecordingLocationSubscription {
         let subscription = CLLocationManagerRecordingSubscription { [weak self] in
             self?.locationManager.stopUpdatingLocation()
-            self?.locationManager.delegate = self
+            self?.apply(RecordingLocationManagerConfiguration.inactive)
             self?.updateSubscription = nil
         }
-        updateSubscription = subscription
-        locationManager.desiredAccuracy = kCLLocationAccuracyBest
-        locationManager.distanceFilter = configuration.minimumDistanceMeters
-        locationManager.startUpdatingLocation()
         subscription.onUpdate = onUpdate
         subscription.onAvailabilityChange = onAvailabilityChange
         subscription.onFailure = onFailure
+        updateSubscription = subscription
+        locationManager.desiredAccuracy = kCLLocationAccuracyBest
+        locationManager.distanceFilter = configuration.minimumDistanceMeters
+        apply(.activeRouteRecording)
+        locationManager.startUpdatingLocation()
         return subscription
     }
 
@@ -72,11 +94,24 @@ final class MapScreenRecordingLocationProvider: NSObject, RecordingLocationProvi
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        if let coreLocationError = error as? CLError,
+           coreLocationError.code == .locationUnknown {
+            return
+        }
         if let continuation = singleLocationContinuation {
             singleLocationContinuation = nil
             continuation.resume(returning: nil)
         }
         updateSubscription?.onFailure?(error)
+    }
+
+    private func apply(_ configuration: RecordingLocationManagerConfiguration) {
+        locationManager.activityType = configuration.activityType
+        locationManager.pausesLocationUpdatesAutomatically = configuration.pausesLocationUpdatesAutomatically
+        locationManager.allowsBackgroundLocationUpdates = configuration.allowsBackgroundLocationUpdates
+        if #available(iOS 11.0, *) {
+            locationManager.showsBackgroundLocationIndicator = configuration.showsBackgroundLocationIndicator
+        }
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {

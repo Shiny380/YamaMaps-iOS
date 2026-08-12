@@ -6,7 +6,6 @@ final class MapSceneCameraListenerBridge {
     private let currentMapOpenKey: () -> MapOpenKey?
     private let saveCamera: (MapOpenKey, SavedMapCamera) -> Void
     private let followMode: () -> MapFollowMode
-    private let currentLocation: () -> MapCurrentLocation?
     private let onTrackingReset: () -> Void
 
     init(
@@ -14,14 +13,12 @@ final class MapSceneCameraListenerBridge {
         currentMapOpenKey: @escaping () -> MapOpenKey?,
         saveCamera: @escaping (MapOpenKey, SavedMapCamera) -> Void,
         followMode: @escaping () -> MapFollowMode = { .none },
-        currentLocation: @escaping () -> MapCurrentLocation? = { nil },
         onTrackingReset: @escaping () -> Void = {}
     ) {
         self.cameraReferences = cameraReferences
         self.currentMapOpenKey = currentMapOpenKey
         self.saveCamera = saveCamera
         self.followMode = followMode
-        self.currentLocation = currentLocation
         self.onTrackingReset = onTrackingReset
     }
 
@@ -35,11 +32,6 @@ final class MapSceneCameraListenerBridge {
         cameraReferences.observedCamera = camera
         cameraReferences.bearingBoxCamera = camera
 
-        if followMode() == .tracking,
-           let currentLocation = currentLocation(),
-           !MapTrackingResetPolicy.isCameraTargetFollowingUser(camera: camera, userLocation: currentLocation) {
-            onTrackingReset()
-        }
 
         guard let mapOpenKey = currentMapOpenKey() else {
             return

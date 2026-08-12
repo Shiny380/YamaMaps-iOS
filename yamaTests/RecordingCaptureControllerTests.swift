@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Testing
 @testable import yama
@@ -41,6 +42,32 @@ struct RecordingCaptureControllerTests {
         #expect(session.currentSnapshot().status == .paused)
         #expect(session.currentSnapshot().interruptionReason == .locationUnavailable)
         #expect(provider.lastKnownLocationRequestCount == 1)
+        #expect(provider.startRequestCount == 0)
+    }
+
+    @Test func startRejectsStaleOrInaccurateBaselineLocation() async {
+        let session = RecordingSessionStore()
+        session.ensureDraft(regionMetadata: nil)
+        let provider = FakeRecordingLocationProvider(lastKnownLocation: MapCurrentLocation(
+            latitude: -36,
+            longitude: 148,
+            timestamp: Date(timeIntervalSince1970: 1),
+            capturedAtUptimeSeconds: 1,
+            horizontalAccuracyMeters: 101,
+            sourceDescription: "Core Location"
+        ))
+        let controller = RecordingCaptureController(
+            session: session,
+            locationProvider: provider,
+            elapsedRealtimeMilliseconds: { 1_000 },
+            nowEpochMilliseconds: { 20_000 },
+            hasLocationPermission: { true }
+        )
+
+        await controller.start()
+
+        #expect(session.currentSnapshot().status == .paused)
+        #expect(session.currentSnapshot().interruptionReason == .locationUnavailable)
         #expect(provider.startRequestCount == 0)
     }
 
@@ -126,32 +153,163 @@ struct RecordingCaptureControllerTests {
         #expect(session.currentSnapshot().recordingWarningMessage == "Location temporarily unavailable")
     }
 
-    @Test func providerFailurePausesDraftWithRequestFailureInterruption() async {
+    @Test func poorAccuracyWarnsWithoutPausingAndAcceptedPointClearsWarning() async {
         let session = RecordingSessionStore()
         session.ensureDraft(regionMetadata: nil)
-        let provider = FakeRecordingLocationProvider(lastKnownLocation: MapCurrentLocation(
-            latitude: -36,
-            longitude: 148,
-            timestamp: Date(timeIntervalSince1970: 10),
-            capturedAtUptimeSeconds: 10,
-            horizontalAccuracyMeters: 5,
-            sourceDescription: "Core Location"
-        ))
+        let provider = FakeRecordingLocationProvider(lastKnownLocation: baselineLocation())
+        let controller = makeController(session: session, provider: provider)
+
+        await controller.start()
+        provider.emitUpdate([location(accuracy: 101, timestamp: 19)])
+
+        #expect(session.currentSnapshot().status == .recording)
+        #expect(session.currentSnapshot().recordingWarningMessage == "GPS accuracy is poor; recording will continue")
+
+        provider.emitUpdate([location(accuracy: 75, timestamp: 20)])
+
+        #expect(session.currentSnapshot().points.count == 1)
+        #expect(session.currentSnapshot().recordingWarningMessage == nil)
+    }
+
+    @Test func callbackBatchRecordsEveryAcceptedPoint() async {
+        let session = RecordingSessionStore()
+        session.ensureDraft(regionMetadata: nil)
+        let provider = FakeRecordingLocationProvider(lastKnownLocation: baselineLocation())
+        let controller = makeController(session: session, provider: provider)
+
+        await controller.start()
+        provider.emitUpdate([
+            location(accuracy: 75, timestamp: 19),
+            location(accuracy: 75, timestamp: 20)
+        ])
+
+        #expect(session.currentSnapshot().points.count == 2)
+    }
+
+    @Test func staleFailureDoesNotPauseReplacementSubscription() async {
+        let session = RecordingSessionStore()
+        session.ensureDraft(regionMetadata: nil)
+        let provider = FakeRecordingLocationProvider(lastKnownLocation: baselineLocation())
+        var now: Int64 = 1_000
         let controller = RecordingCaptureController(
             session: session,
             locationProvider: provider,
-            elapsedRealtimeMilliseconds: { 1_500 },
+            elapsedRealtimeMilliseconds: { now },
+            nowEpochMilliseconds: { 20_000 },
+            hasLocationPermission: { true }
+        )
+
+        await controller.start()
+        now = 31_000
+        controller.checkLocationHealth()
+        provider.emitFailure(TestRecordingError.failed, subscriptionIndex: 0)
+
+        #expect(session.currentSnapshot().status == .recording)
+        #expect(provider.startRequestCount == 2)
+    }
+
+    @Test func healthCheckRestartsSilentSubscriptionAtThreshold() async {
+        let session = RecordingSessionStore()
+        session.ensureDraft(regionMetadata: nil)
+        let provider = FakeRecordingLocationProvider(lastKnownLocation: baselineLocation())
+        var now: Int64 = 1_000
+        let controller = RecordingCaptureController(
+            session: session,
+            locationProvider: provider,
+            elapsedRealtimeMilliseconds: { now },
+            nowEpochMilliseconds: { 20_000 },
+            hasLocationPermission: { true }
+        )
+
+        await controller.start()
+        now = 30_999
+        controller.checkLocationHealth()
+        #expect(provider.startRequestCount == 1)
+
+        now = 31_000
+        controller.checkLocationHealth()
+        #expect(provider.startRequestCount == 2)
+        #expect(provider.stopCount == 1)
+    }
+
+    @Test func unknownLocationFailureKeepsRecordingActive() async {
+        let session = RecordingSessionStore()
+        session.ensureDraft(regionMetadata: nil)
+        let provider = FakeRecordingLocationProvider(lastKnownLocation: baselineLocation())
+        let controller = makeController(session: session, provider: provider)
+
+        await controller.start()
+        provider.emitFailure(CLError(.locationUnknown))
+
+        #expect(session.currentSnapshot().status == .recording)
+        #expect(controller.isRunning)
+        #expect(provider.stopCount == 0)
+    }
+
+    @Test func deniedLocationFailureStopsRecording() async {
+        let session = RecordingSessionStore()
+        session.ensureDraft(regionMetadata: nil)
+        let provider = FakeRecordingLocationProvider(lastKnownLocation: baselineLocation())
+        let controller = makeController(session: session, provider: provider)
+
+        await controller.start()
+        provider.emitFailure(CLError(.denied))
+
+        #expect(session.currentSnapshot().status == .paused)
+        #expect(session.currentSnapshot().interruptionReason == .permissionLost)
+        #expect(provider.stopCount == 1)
+    }
+
+    @Test func providerFailureRecoversAfterBackoffWithoutPausingDraft() async {
+        let session = RecordingSessionStore()
+        session.ensureDraft(regionMetadata: nil)
+        let provider = FakeRecordingLocationProvider(lastKnownLocation: baselineLocation())
+        var now: Int64 = 1_000
+        let controller = RecordingCaptureController(
+            session: session,
+            locationProvider: provider,
+            elapsedRealtimeMilliseconds: { now },
             nowEpochMilliseconds: { 20_000 },
             hasLocationPermission: { true }
         )
 
         await controller.start()
         provider.emitFailure(TestRecordingError.failed)
-        await Task.yield()
+        controller.checkLocationHealth()
+        now = 31_000
+        controller.checkLocationHealth()
 
-        #expect(session.currentSnapshot().status == .paused)
-        #expect(session.currentSnapshot().interruptionReason == .locationRequestFailed)
-        #expect(controller.isRunning == false)
+        #expect(session.currentSnapshot().status == .recording)
+        #expect(provider.startRequestCount == 2)
+        #expect(controller.isRunning)
+    }
+
+    private func makeController(
+        session: RecordingSessionStore,
+        provider: FakeRecordingLocationProvider
+    ) -> RecordingCaptureController {
+        RecordingCaptureController(
+            session: session,
+            locationProvider: provider,
+            elapsedRealtimeMilliseconds: { 1_000 },
+            nowEpochMilliseconds: { 20_000 },
+            hasLocationPermission: { true }
+        )
+    }
+
+    private func baselineLocation() -> MapCurrentLocation {
+        location(accuracy: 5, timestamp: 10)
+    }
+
+    private func location(accuracy: Double, timestamp: TimeInterval) -> MapCurrentLocation {
+        MapCurrentLocation(
+            latitude: -36,
+            longitude: 148,
+            timestamp: Date(timeIntervalSince1970: timestamp),
+            capturedAtUptimeSeconds: timestamp,
+            horizontalAccuracyMeters: accuracy,
+            sourceDescription: "Core Location"
+        )
     }
 }
 
@@ -168,9 +326,9 @@ private final class FakeRecordingLocationProvider: RecordingLocationProviding {
     var startRequestCount = 0
     var stopCount = 0
 
-    private var onUpdate: (@MainActor @Sendable ([MapCurrentLocation]) -> Void)?
-    private var onAvailabilityChange: (@MainActor @Sendable (Bool) -> Void)?
-    private var onFailure: (@MainActor @Sendable (Error) -> Void)?
+    private var updates: [(@MainActor @Sendable ([MapCurrentLocation]) -> Void)] = []
+    private var availabilityChanges: [(@MainActor @Sendable (Bool) -> Void)] = []
+    private var failures: [(@MainActor @Sendable (Error) -> Void)] = []
 
     init(lastKnownLocation: MapCurrentLocation?) {
         self.lastKnownLocationValue = lastKnownLocation
@@ -194,24 +352,24 @@ private final class FakeRecordingLocationProvider: RecordingLocationProviding {
             throw startError
         }
         startRequestCount += 1
-        self.onUpdate = onUpdate
-        self.onAvailabilityChange = onAvailabilityChange
-        self.onFailure = onFailure
+        updates.append(onUpdate)
+        availabilityChanges.append(onAvailabilityChange)
+        failures.append(onFailure)
         return FakeRecordingLocationSubscription { [weak self] in
             self?.stopCount += 1
         }
     }
 
-    func emitUpdate(_ locations: [MapCurrentLocation]) {
-        onUpdate?(locations)
+    func emitUpdate(_ locations: [MapCurrentLocation], subscriptionIndex: Int? = nil) {
+        updates[subscriptionIndex ?? (updates.count - 1)](locations)
     }
 
-    func emitAvailability(_ isAvailable: Bool) {
-        onAvailabilityChange?(isAvailable)
+    func emitAvailability(_ isAvailable: Bool, subscriptionIndex: Int? = nil) {
+        availabilityChanges[subscriptionIndex ?? (availabilityChanges.count - 1)](isAvailable)
     }
 
-    func emitFailure(_ error: Error) {
-        onFailure?(error)
+    func emitFailure(_ error: Error, subscriptionIndex: Int? = nil) {
+        failures[subscriptionIndex ?? (failures.count - 1)](error)
     }
 }
 

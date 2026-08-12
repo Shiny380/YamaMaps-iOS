@@ -4,6 +4,7 @@ import Foundation
 final class StubEntitlementsHTTPTransport: HTTPTransporting {
     var entitlements: EntitlementsResponse
     var onFetch: (() -> Void)?
+    var responseDelayNanoseconds: UInt64 = 0
     private(set) var fetchCallCount = 0
 
     init(
@@ -17,6 +18,9 @@ final class StubEntitlementsHTTPTransport: HTTPTransporting {
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         fetchCallCount += 1
         onFetch?()
+        if responseDelayNanoseconds > 0 {
+            try? await Task.sleep(nanoseconds: responseDelayNanoseconds)
+        }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         return HTTPResponse(

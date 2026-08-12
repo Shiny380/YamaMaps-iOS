@@ -27,5 +27,11 @@
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Yama uses your location to center the map on your position and enable follow mode.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Yama uses your location to record routes while your screen is locked or the app is in the background.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 </dict>
 </plist>
