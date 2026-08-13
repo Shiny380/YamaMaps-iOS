@@ -159,13 +159,13 @@ struct SavedRecordingDisplayPayload: Equatable, Sendable, Codable {
     let notes: String
     let recordedDurationMilliseconds: Int64?
     let points: [RecordedTrackPoint]
-    let startTrackingOnDisplay: Bool
+    let startTrackingAfterDisplay: Bool
 
     init(
         recording: SavedRouteRecording,
         recordedDurationMilliseconds: Int64?,
         points: [RecordedTrackPoint],
-        startTrackingOnDisplay: Bool = false
+        startTrackingAfterDisplay: Bool = false
     ) {
         self.recording = recording
         self.recordingID = recording.id
@@ -174,7 +174,7 @@ struct SavedRecordingDisplayPayload: Equatable, Sendable, Codable {
         self.notes = recording.notes
         self.recordedDurationMilliseconds = recordedDurationMilliseconds
         self.points = points
-        self.startTrackingOnDisplay = startTrackingOnDisplay
+        self.startTrackingAfterDisplay = startTrackingAfterDisplay
     }
 
     var pointCount: Int {

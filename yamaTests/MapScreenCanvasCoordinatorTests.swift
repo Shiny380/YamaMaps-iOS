@@ -4,6 +4,38 @@ import Testing
 
 @MainActor
 struct MapScreenCanvasCoordinatorTests {
+    @Test func startSavedRouteLineTrackingStartsTargetWithoutContextRefresh() {
+        let coordinator = makeCoordinator()
+        let recording = SavedRouteRecording(
+            id: "route-1",
+            name: "Route",
+            savedAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 1,
+            backingFileURL: URL(fileURLWithPath: "/tmp/route.gpx"),
+            regionMetadata: RecordingRegionMetadata(regionID: "region-1", regionName: "Region", regionSlug: "region", source: "online")
+        )
+        let displayed = DisplayedSavedRecording(
+            recording: recording,
+            payload: RouteDisplayPayload(recordingID: recording.id, regionID: "region-1", name: "Route", pointCount: 2),
+            recordedDurationMilliseconds: nil,
+            stats: calculateRecordedRouteStats(
+                points: [
+                    RecordedTrackPoint(latitude: 0, longitude: 0, timeEpochMilliseconds: 1),
+                    RecordedTrackPoint(latitude: 0, longitude: 0.001, timeEpochMilliseconds: 2)
+                ],
+                recordedDurationMilliseconds: nil
+            ),
+            points: [
+                RecordedTrackPoint(latitude: 0, longitude: 0, timeEpochMilliseconds: 1),
+                RecordedTrackPoint(latitude: 0, longitude: 0.001, timeEpochMilliseconds: 2)
+            ]
+        )
+
+        coordinator.startSavedRouteLineTracking(displayed)
+
+        #expect(isTrackingSavedRoute(recordingID: recording.id, trackedLineTarget: coordinator.trackingState.trackedLineTarget))
+    }
+
     @Test func requestDrawingStatsDismissAppliesEditableDrawingInfoAndClosesSheet() {
         let coordinator = makeCoordinator()
         let drawing = MapDrawing(
@@ -259,6 +291,25 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(updatedTitle == "Changed")
         #expect(updatedNotes == "Updated")
         #expect(coordinator.presentationState.infoEditor.isPresenting == false)
+    }
+
+    @Test func openingSavedCanvasExportClosesCanvasPicker() {
+        let coordinator = makeCoordinator()
+        let savedCanvas = SavedCanvas(
+            id: "canvas-1",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Plan", notes: ""),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 1,
+            drawings: []
+        )
+        coordinator.openCanvasPicker()
+
+        coordinator.openSavedCanvasExport(savedCanvas)
+
+        #expect(!coordinator.presentationState.isPresentingCanvasPicker)
+        #expect(coordinator.presentationState.export.context != nil)
     }
 
     @Test func applyingSavedCanvasChangesKeepsInfoSheetOpen() async throws {

@@ -117,7 +117,7 @@ func applyUpdatedRecordingInfoToDisplayedSavedRecording(
         regionID: updatedRecording.regionMetadata.regionID,
         name: updatedRecording.name,
         pointCount: displayedSavedRoute.payload.pointCount,
-        startTrackingOnDisplay: displayedSavedRoute.payload.startTrackingOnDisplay
+        startTrackingAfterDisplay: displayedSavedRoute.payload.startTrackingAfterDisplay
     )
     return DisplayedSavedRecording(
         recording: updatedRecording,

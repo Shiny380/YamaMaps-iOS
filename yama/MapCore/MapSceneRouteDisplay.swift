@@ -5,20 +5,20 @@ struct RouteDisplayPayload: Equatable, Sendable, Codable {
     let regionID: String?
     let name: String
     let pointCount: Int
-    let startTrackingOnDisplay: Bool
+    let startTrackingAfterDisplay: Bool
 
     init(
         recordingID: String,
         regionID: String?,
         name: String,
         pointCount: Int,
-        startTrackingOnDisplay: Bool = false
+        startTrackingAfterDisplay: Bool = false
     ) {
         self.recordingID = recordingID.trimmingCharacters(in: .whitespacesAndNewlines)
         self.regionID = regionID?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         self.pointCount = pointCount
-        self.startTrackingOnDisplay = startTrackingOnDisplay
+        self.startTrackingAfterDisplay = startTrackingAfterDisplay
     }
 }
 

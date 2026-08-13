@@ -86,6 +86,7 @@ struct RecordingPaletteView: View {
 
 struct SavedRoutePaletteView: View {
     let displayedSavedRoute: DisplayedSavedRecording
+    let isTrackingRoute: Bool
     let onInfo: () -> Void
     let onTrackRoute: () -> Void
     let onClose: () -> Void
@@ -102,11 +103,11 @@ struct SavedRoutePaletteView: View {
             }
 
             VStack(alignment: .trailing, spacing: 8) {
-                Button(displayedSavedRoute.payload.startTrackingOnDisplay ? "Tracking" : "Track") {
+                Button(isTrackingRoute ? "Tracking" : "Track") {
                     onTrackRoute()
                 }
                 .buttonStyle(.bordered)
-                .disabled(!canTrackDisplayedSavedRoute(displayedSavedRoute))
+                .disabled(isTrackingRoute || !canTrackDisplayedSavedRoute(displayedSavedRoute))
 
                 HStack(spacing: 8) {
                     PaletteCircleButton(
@@ -133,7 +134,7 @@ func canTrackDisplayedSavedRoute(_ displayedSavedRoute: DisplayedSavedRecording?
     guard let displayedSavedRoute else {
         return false
     }
-    return displayedSavedRoute.points.count >= 2 && displayedSavedRoute.payload.startTrackingOnDisplay == false
+    return displayedSavedRoute.points.count >= 2
 }
 
 func shouldShowSavedRoutePalette(
@@ -199,8 +200,8 @@ private struct RecordingPickerRowView: View {
     let onDelete: () -> Void
 
     var body: some View {
-        Button(action: onOpen) {
-            HStack(spacing: 12) {
+        HStack(spacing: 12) {
+            Button(action: onOpen) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(recording.name)
                         .font(.headline)
@@ -209,22 +210,18 @@ private struct RecordingPickerRowView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 0)
-                Menu {
-                    Button("Track", systemImage: "location.fill") { onTrack() }
-                    Button("Export", systemImage: "square.and.arrow.up") { onExport() }
-                    Button("Info", systemImage: "info.circle") { onInfo() }
-                    Button("Delete", systemImage: "trash", role: .destructive) { onDelete() }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+
+            ListItemOverflowMenu(accessibilityLabel: "Recording actions") {
+                Button("Track", systemImage: "location.fill") { onTrack() }
+                Button("Export", systemImage: "square.and.arrow.up") { onExport() }
+                Button("Info", systemImage: "info.circle") { onInfo() }
+                Button("Delete", systemImage: "trash", role: .destructive) { onDelete() }
+            }
         }
-        .buttonStyle(.plain)
     }
 }
 
@@ -306,9 +303,6 @@ struct RecordingInfoEditorView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Activity info")
-            .onAppear {
-                focusedField = .title
-            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {

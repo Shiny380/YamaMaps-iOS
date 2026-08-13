@@ -44,14 +44,14 @@ func resolveSavedRecordingDisplayDecision(
     loadedRoute: RecordedRoute?,
     loadedPoints: [RecordedTrackPoint],
     state: SavedRouteDisplaySelectionState,
-    startTrackingOnDisplay: Bool
+    startTrackingAfterDisplay: Bool
 ) -> SavedRouteDisplayDecision {
     let payload = RouteDisplayPayload(
         recordingID: savedRecording.id,
         regionID: savedRecording.regionMetadata.regionID,
         name: loadedRoute?.name ?? savedRecording.name,
         pointCount: loadedPoints.count,
-        startTrackingOnDisplay: startTrackingOnDisplay
+        startTrackingAfterDisplay: startTrackingAfterDisplay
     )
 
     if state.mapMode == .offline {
@@ -128,7 +128,7 @@ func applyUpdatedRecordingInfoToDisplayedRoute(
         regionID: updatedRecording.regionMetadata.regionID,
         name: updatedRecording.name,
         pointCount: displayedRoute?.pointCount ?? 0,
-        startTrackingOnDisplay: displayedRoute?.startTrackingOnDisplay ?? false
+        startTrackingAfterDisplay: displayedRoute?.startTrackingAfterDisplay ?? false
     )
 }
 

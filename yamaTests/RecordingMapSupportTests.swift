@@ -9,7 +9,7 @@ struct RecordingMapSupportTests {
             regionID: "region-1",
             name: "Morning Route",
             pointCount: 2,
-            startTrackingOnDisplay: false
+            startTrackingAfterDisplay: false
         )
         let current = DisplayedSavedRecording(
             recording: savedRecording(id: "route-1", regionID: "region-1", backingFileURL: URL(fileURLWithPath: "/tmp/route-1.gpx")),
@@ -18,7 +18,7 @@ struct RecordingMapSupportTests {
                 regionID: "region-1",
                 name: "Old Name",
                 pointCount: 2,
-                startTrackingOnDisplay: false
+                startTrackingAfterDisplay: false
             ),
             recordedDurationMilliseconds: 120_000,
             stats: RecordedRouteStats(totalDistanceMeters: 1000, totalAscentMeters: 50, totalDescentMeters: 40, averagePaceMillisecondsPerKilometer: 300_000),
@@ -72,7 +72,7 @@ struct RecordingMapSupportTests {
             regionID: "region-1",
             name: "Morning Route",
             pointCount: 2,
-            startTrackingOnDisplay: true
+            startTrackingAfterDisplay: true
         )
 
         let displayed = try #require(
@@ -85,7 +85,7 @@ struct RecordingMapSupportTests {
         )
 
         #expect(displayed.recording.id == savedURL.path)
-        #expect(displayed.payload.startTrackingOnDisplay)
+        #expect(displayed.payload.startTrackingAfterDisplay)
         #expect(displayed.payload.pointCount == 2)
         #expect(displayed.points == samplePoints())
         #expect(displayed.recording.notes == "Steady climb")
