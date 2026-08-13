@@ -601,6 +601,9 @@ struct CanvasPickerSheetView: View {
     let onCanvasExportRequested: (SavedCanvas) -> Void
     let onCanvasInfoRequested: (SavedCanvas) -> Void
     let onCanvasDeleteRequested: (SavedCanvas) -> Void
+    let isShowingCanvasInfo: Binding<Bool>
+    let canvasInfoSheet: (SavedCanvas) -> AnyView
+    @State private var selectedCanvasInfo: SavedCanvas?
     @State private var pendingDeleteConfirmation: SavedCanvasDeleteConfirmationState?
 
     var body: some View {
@@ -623,7 +626,10 @@ struct CanvasPickerSheetView: View {
                                 isCurrent: canvas.id == currentCanvasID,
                                 onOpen: { onCanvasSelected(canvas) },
                                 onExport: { onCanvasExportRequested(canvas) },
-                                onInfo: { onCanvasInfoRequested(canvas) },
+                                onInfo: {
+                                    selectedCanvasInfo = canvas
+                                    onCanvasInfoRequested(canvas)
+                                },
                                 onDelete: { pendingDeleteConfirmation = SavedCanvasDeleteConfirmationState(canvas: canvas) }
                             )
                         }
@@ -645,6 +651,19 @@ struct CanvasPickerSheetView: View {
                 $pendingDeleteConfirmation,
                 onConfirm: onCanvasDeleteRequested
             )
+        }
+        .sheet(isPresented: Binding(
+            get: { isShowingCanvasInfo.wrappedValue && selectedCanvasInfo != nil },
+            set: {
+                if !$0 {
+                    selectedCanvasInfo = nil
+                    isShowingCanvasInfo.wrappedValue = false
+                }
+            }
+        )) {
+            if let selectedCanvasInfo {
+                canvasInfoSheet(selectedCanvasInfo)
+            }
         }
     }
 }
@@ -1256,8 +1275,8 @@ private struct CanvasPickerRowView: View {
     }
 
     var body: some View {
-        Button(action: onOpen) {
-            HStack(spacing: 12) {
+        HStack(spacing: 12) {
+            Button(action: onOpen) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(canvas.name)
                         .font(.headline)
@@ -1271,21 +1290,17 @@ private struct CanvasPickerRowView: View {
                             .foregroundStyle(Color.accentColor)
                     }
                 }
-                Spacer(minLength: 0)
-                Menu {
-                    Button("Export", systemImage: "square.and.arrow.up", action: onExport)
-                    Button("Info", systemImage: "info.circle", action: onInfo)
-                    Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+
+            ListItemOverflowMenu(accessibilityLabel: "Canvas actions") {
+                Button("Export", systemImage: "square.and.arrow.up", action: onExport)
+                Button("Info", systemImage: "info.circle", action: onInfo)
+                Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
+            }
         }
-        .buttonStyle(.plain)
     }
 }
 

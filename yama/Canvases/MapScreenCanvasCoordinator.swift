@@ -600,6 +600,7 @@ final class MapScreenCanvasCoordinator {
     }
 
     func openSavedCanvasExport(_ savedCanvas: SavedCanvas) {
+        presentationState.isPresentingCanvasPicker = false
         let context = buildSavedCanvasExportContext(savedCanvas)
         presentCanvasExport(context: context, preferredScope: .entireCanvas)
     }
@@ -724,7 +725,6 @@ final class MapScreenCanvasCoordinator {
 
     func openSavedCanvasInfo(_ savedCanvas: SavedCanvas) {
         presentationState.infoEditor.openSavedCanvas(savedCanvas)
-        presentationState.isPresentingCanvasPicker = false
     }
 
     func deleteSavedCanvas(_ savedCanvas: SavedCanvas) {
@@ -750,12 +750,18 @@ final class MapScreenCanvasCoordinator {
     }
 
     func startDisplayedSavedRouteTracking() {
-        guard let displayedSavedRecording = context.displayedSavedRecording,
-              let target = savedRouteToTrackedLineTarget(
-                recordingID: displayedSavedRecording.recording.id,
-                routeRegionID: context.recordingRegionID,
-                points: displayedSavedRecording.points
-              ) else {
+        guard let displayedSavedRecording = context.displayedSavedRecording else {
+            return
+        }
+        startSavedRouteLineTracking(displayedSavedRecording)
+    }
+
+    func startSavedRouteLineTracking(_ displayedSavedRecording: DisplayedSavedRecording) {
+        guard let target = savedRouteToTrackedLineTarget(
+            recordingID: displayedSavedRecording.recording.id,
+            routeRegionID: displayedSavedRecording.recording.regionMetadata.regionID,
+            points: displayedSavedRecording.points
+        ) else {
             return
         }
         trackingState.startTracking(target)

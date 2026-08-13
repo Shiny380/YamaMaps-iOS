@@ -489,17 +489,17 @@ struct LibraryScreenView: View {
     }
 
     private func openRecording(_ row: LibraryRecordingRow) {
-        requestRecordingOpen(row, startTrackingOnDisplay: false)
+        requestRecordingOpen(row, startTrackingAfterDisplay: false)
     }
 
     private func trackRecording(_ row: LibraryRecordingRow) {
-        requestRecordingOpen(row, startTrackingOnDisplay: true)
+        requestRecordingOpen(row, startTrackingAfterDisplay: true)
     }
 
-    private func requestRecordingOpen(_ row: LibraryRecordingRow, startTrackingOnDisplay: Bool) {
+    private func requestRecordingOpen(_ row: LibraryRecordingRow, startTrackingAfterDisplay: Bool) {
         controller.requestLibraryRecordingOpen(
             row.recording,
-            startTrackingOnDisplay: startTrackingOnDisplay
+            startTrackingAfterDisplay: startTrackingAfterDisplay
         )
     }
 

@@ -52,7 +52,7 @@ struct RecordingModelsTests {
                 RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 1),
                 RecordedTrackPoint(latitude: -35.9, longitude: 148.1, timeEpochMilliseconds: 2)
             ],
-            startTrackingOnDisplay: true
+            startTrackingAfterDisplay: true
         )
 
         #expect(payload.recording == recording)
@@ -62,6 +62,6 @@ struct RecordingModelsTests {
         #expect(payload.notes == "steady pace")
         #expect(payload.recordedDurationMilliseconds == 300)
         #expect(payload.pointCount == 2)
-        #expect(payload.startTrackingOnDisplay)
+        #expect(payload.startTrackingAfterDisplay)
     }
 }

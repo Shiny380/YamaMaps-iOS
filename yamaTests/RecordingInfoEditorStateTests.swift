@@ -58,6 +58,20 @@ struct RecordingInfoEditorStateTests {
         #expect(recordingInfoConfirmLabel(editor: editor, title: "Morning run revised", notes: "Steady") == "Apply")
     }
 
+    @Test func openingInfoEditorForPickerSelectionUsesSelectedRecording() {
+        let selected = savedRecording(id: "recording-2")
+
+        let state = openSavedRecordingInfoEditor(
+            savedRecording: selected,
+            displayedSavedRoute: displayedSavedRecording(id: "recording-1")
+        )
+
+        #expect(state.editor.savedRecording == selected)
+        #expect(state.title == selected.name)
+        #expect(state.notes == selected.notes)
+        #expect(state.statsState == .unloaded)
+    }
+
     @Test func applyUpdatedRecordingInfoToDisplayedSavedRecordingUpdatesMatchingRoute() {
         let displayed = displayedSavedRecording(id: "recording-1")
         let updatedRecording = SavedRouteRecording(

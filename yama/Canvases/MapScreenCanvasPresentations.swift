@@ -22,7 +22,15 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                     onCanvasSelected: coordinator.openSavedCanvas,
                     onCanvasExportRequested: coordinator.openSavedCanvasExport,
                     onCanvasInfoRequested: coordinator.openSavedCanvasInfo,
-                    onCanvasDeleteRequested: coordinator.deleteSavedCanvas
+                    onCanvasDeleteRequested: coordinator.deleteSavedCanvas,
+                    isShowingCanvasInfo: Binding(
+                        get: {
+                            coordinator.presentationState.infoEditor.isPresenting &&
+                                isSavedCanvasInfoEditor(coordinator.presentationState.infoEditor.target)
+                        },
+                        set: { if !$0 { coordinator.requestCanvasInfoDismiss() } }
+                    ),
+                    canvasInfoSheet: { canvas in canvasInfoSheet(canvas, coordinator: coordinator) }
                 )
             }
             .sheet(isPresented: $coordinator.presentationState.isPresentingCanvasImport) {
@@ -65,41 +73,22 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: Binding(
-                get: { coordinator.presentationState.infoEditor.isPresenting },
+                get: {
+                    coordinator.presentationState.infoEditor.isPresenting &&
+                        !isSavedCanvasInfoEditor(coordinator.presentationState.infoEditor.target)
+                },
                 set: { if !$0 { coordinator.requestCanvasInfoDismiss() } }
             )) {
-                if case let .savedCanvas(savedCanvas)? = coordinator.presentationState.infoEditor.target {
-                    SavedCanvasInfoSheetView(
-                        savedCanvas: savedCanvas,
-                        title: $coordinator.presentationState.infoEditor.title,
-                        notes: $coordinator.presentationState.infoEditor.notes,
-                        requiresNonBlankTitle: true,
-                        stats: coordinator.currentCanvasInfoStats(),
-                        onCancel: coordinator.cancelCanvasInfoDismiss,
-                        onDismiss: coordinator.requestCanvasInfoDismiss,
-                        onApplyChanges: { try await coordinator.applyCurrentSavedCanvasInfo() },
-                        onEnableSyncRequested: { coordinator.enableCanvasSync(savedCanvas) },
-                        onDisableSyncRequested: { coordinator.disableCanvasSync(savedCanvas) },
-                        onRetrySyncRequested: { coordinator.retryCanvasSync(savedCanvas) },
-                        onResolveSyncRequested: { coordinator.requestCanvasSyncConflictResolution(savedCanvas) },
-                        onRefreshPublishState: { try await coordinator.refreshCanvasPublishState(savedCanvas) },
-                        onPublishRequested: { try await coordinator.publishCanvas(savedCanvas, request: $0) },
-                        onPatchPublishMetadata: { try await coordinator.patchCanvasPublishMetadata(savedCanvas, request: $0) },
-                        onRebuildPublishedSnapshot: { try await coordinator.rebuildCanvasPublishedSnapshot(savedCanvas) },
-                        onUnpublishRequested: { try await coordinator.unpublishCanvas(savedCanvas) }
-                    )
-                } else {
-                    CanvasInfoEditorView(
-                        actionDockSide: actionDockSide,
-                        isEditable: coordinator.presentationState.infoEditor.isEditable,
-                        requiresNonBlankTitle: coordinator.presentationState.infoEditor.target?.requiresNonBlankTitle == true,
-                        stats: coordinator.currentCanvasInfoStats(),
-                        title: $coordinator.presentationState.infoEditor.title,
-                        notes: $coordinator.presentationState.infoEditor.notes,
-                        onCancel: coordinator.cancelCanvasInfoDismiss,
-                        onDismiss: coordinator.requestCanvasInfoDismiss
-                    )
-                }
+                CanvasInfoEditorView(
+                    actionDockSide: actionDockSide,
+                    isEditable: coordinator.presentationState.infoEditor.isEditable,
+                    requiresNonBlankTitle: coordinator.presentationState.infoEditor.target?.requiresNonBlankTitle == true,
+                    stats: coordinator.currentCanvasInfoStats(),
+                    title: $coordinator.presentationState.infoEditor.title,
+                    notes: $coordinator.presentationState.infoEditor.notes,
+                    onCancel: coordinator.cancelCanvasInfoDismiss,
+                    onDismiss: coordinator.requestCanvasInfoDismiss
+                )
             }
             .sheet(isPresented: isShowingDrawingStatsSheet) {
                 DrawingStatsSheetView(
@@ -129,6 +118,41 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
             } message: { conflict in
                 Text(conflict.prompt.message)
             }
+    }
+
+    private func isSavedCanvasInfoEditor(_ target: CanvasInfoEditorTarget?) -> Bool {
+        if case .savedCanvas? = target {
+            return true
+        }
+        return false
+    }
+
+    private func canvasInfoSheet(
+        _ savedCanvas: SavedCanvas,
+        coordinator: MapScreenCanvasCoordinator
+    ) -> AnyView {
+        @Bindable var coordinator = coordinator
+        return AnyView(
+            SavedCanvasInfoSheetView(
+                savedCanvas: savedCanvas,
+                title: $coordinator.presentationState.infoEditor.title,
+                notes: $coordinator.presentationState.infoEditor.notes,
+                requiresNonBlankTitle: true,
+                stats: coordinator.currentCanvasInfoStats(),
+                onCancel: coordinator.cancelCanvasInfoDismiss,
+                onDismiss: coordinator.requestCanvasInfoDismiss,
+                onApplyChanges: { try await coordinator.applyCurrentSavedCanvasInfo() },
+                onEnableSyncRequested: { coordinator.enableCanvasSync(savedCanvas) },
+                onDisableSyncRequested: { coordinator.disableCanvasSync(savedCanvas) },
+                onRetrySyncRequested: { coordinator.retryCanvasSync(savedCanvas) },
+                onResolveSyncRequested: { coordinator.requestCanvasSyncConflictResolution(savedCanvas) },
+                onRefreshPublishState: { try await coordinator.refreshCanvasPublishState(savedCanvas) },
+                onPublishRequested: { try await coordinator.publishCanvas(savedCanvas, request: $0) },
+                onPatchPublishMetadata: { try await coordinator.patchCanvasPublishMetadata(savedCanvas, request: $0) },
+                onRebuildPublishedSnapshot: { try await coordinator.rebuildCanvasPublishedSnapshot(savedCanvas) },
+                onUnpublishRequested: { try await coordinator.unpublishCanvas(savedCanvas) }
+            )
+        )
     }
 
     private var isShowingCanvasExportDialog: Binding<Bool> {

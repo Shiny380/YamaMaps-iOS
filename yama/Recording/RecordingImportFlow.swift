@@ -164,7 +164,7 @@ func resolveExternalGPXImportAction(
         regionID: targetRegionID,
         name: loadedRoute.name,
         pointCount: loadedRoute.points.count,
-        startTrackingOnDisplay: false
+        startTrackingAfterDisplay: false
     )
     let displayed = DisplayedSavedRecording(
         recording: savedRecording,

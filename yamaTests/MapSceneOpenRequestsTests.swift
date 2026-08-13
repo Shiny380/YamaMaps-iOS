@@ -53,7 +53,7 @@ struct MapSceneOpenRequestsTests {
                 regionID: "region-3",
                 name: "Morning Route",
                 pointCount: 12,
-                startTrackingOnDisplay: true
+                startTrackingAfterDisplay: true
             )
         )
 

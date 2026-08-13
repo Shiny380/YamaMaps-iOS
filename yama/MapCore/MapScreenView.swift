@@ -96,6 +96,7 @@ struct MapScreenView: View {
     @State private var savedRecordings: [SavedRouteRecording] = []
     @State private var displayedSavedRecording: DisplayedSavedRecording?
     @State private var recordingInfoEditor: RecordingInfoEditorSession?
+    @State private var isRecordingInfoEditorPresentedFromPicker = false
     @State private var recordingInfoStatsState: RecordingInfoStatsState = .unloaded
     @State private var recordingInfoTitle = ""
     @State private var recordingInfoNotes = ""
@@ -465,6 +466,32 @@ struct MapScreenView: View {
         )
     }
 
+    private var recordingInfoEditorSheet: Binding<RecordingInfoEditorSession?> {
+        Binding(
+            get: {
+                isRecordingInfoEditorPresentedFromPicker ? nil : recordingInfoEditor
+            },
+            set: { editor in
+                if editor == nil {
+                    dismissRecordingInfoEditor()
+                }
+            }
+        )
+    }
+
+    private var recordingInfoEditorPickerSheet: Binding<RecordingInfoEditorSession?> {
+        Binding(
+            get: {
+                isRecordingInfoEditorPresentedFromPicker ? recordingInfoEditor : nil
+            },
+            set: { editor in
+                if editor == nil {
+                    dismissRecordingInfoEditor()
+                }
+            }
+        )
+    }
+
     private var isShowingSaveRouteDialog: Binding<Bool> {
         Binding(
             get: { isPresentingSaveRouteDialog },
@@ -683,9 +710,10 @@ struct MapScreenView: View {
                 regionName: recordingRegionLabel,
                 onDismiss: { onPresentSheet(nil) },
                 onImport: { isPresentingRecordingImport = true },
-                onOpen: { handleRecordingSelection($0, startTrackingOnDisplay: false) },
-                onTrack: { handleRecordingSelection($0, startTrackingOnDisplay: true) },
+                onOpen: { handleRecordingSelection($0, startTrackingAfterDisplay: false) },
+                onTrack: { handleRecordingSelection($0, startTrackingAfterDisplay: true) },
                 onExport: {
+                    onPresentSheet(nil)
                     do {
                         recordingExportDocument = try buildRecordingExportDocument(
                             $0,
@@ -695,9 +723,12 @@ struct MapScreenView: View {
                         showToast("GPX export failed")
                     }
                 },
-                onInfo: openRecordingInfoEditor,
+                onInfo: { openRecordingInfoEditor($0, fromPicker: true) },
                 onDelete: handleRecordingDelete
             )
+            .sheet(item: recordingInfoEditorPickerSheet) { editor in
+                recordingInfoEditorView(editor)
+            }
         }
         .sheet(isPresented: isShowingSaveRouteDialog) {
             RecordingSaveDialogView(
@@ -736,26 +767,8 @@ struct MapScreenView: View {
             )
             .ignoresSafeArea()
         }
-        .sheet(item: $recordingInfoEditor) { editor in
-            RecordingInfoEditorView(
-                confirmLabel: recordingInfoConfirmLabel(
-                    editor: editor,
-                    title: recordingInfoTitle,
-                    notes: recordingInfoNotes
-                ),
-                requiresNonBlankTitle: true,
-                title: $recordingInfoTitle,
-                notes: $recordingInfoNotes,
-                statsState: recordingInfoStatsState,
-                hasChanges: hasRecordingInfoChanges(
-                    editor: recordingInfoEditor,
-                    title: recordingInfoTitle,
-                    notes: recordingInfoNotes
-                ),
-                onLoadStats: loadRecordingInfoStats,
-                onDismiss: requestRecordingInfoDismiss,
-                onConfirm: confirmRecordingInfo
-            )
+        .sheet(item: recordingInfoEditorSheet) { editor in
+            recordingInfoEditorView(editor)
         }
         .alert("Discard recording?", isPresented: $isPresentingRecordingCancelDialog) {
             Button("Keep", role: .cancel) {}
@@ -1142,7 +1155,7 @@ struct MapScreenView: View {
                 onConsumeResolvedOpenAction()
                 return
             }
-            handleRecordingSelection(savedRecording, startTrackingOnDisplay: payload.startTrackingOnDisplay)
+            handleRecordingSelection(savedRecording, startTrackingAfterDisplay: payload.startTrackingAfterDisplay)
             onConsumeResolvedOpenAction()
         }
     }
@@ -1301,7 +1314,7 @@ struct MapScreenView: View {
         recordingExportDocument = nil
     }
 
-    private func handleRecordingSelection(_ savedRecording: SavedRouteRecording, startTrackingOnDisplay: Bool) {
+    private func handleRecordingSelection(_ savedRecording: SavedRouteRecording, startTrackingAfterDisplay: Bool) {
         savedRouteSelectionRequestToken += 1
         let requestToken = savedRouteSelectionRequestToken
         let contextKey = currentRecordingSelectionContextKey
@@ -1310,7 +1323,7 @@ struct MapScreenView: View {
                 repository: recordingRepository,
                 savedRecording: savedRecording,
                 selectionState: recordingSelectionState,
-                startTrackingOnDisplay: startTrackingOnDisplay
+                startTrackingAfterDisplay: startTrackingAfterDisplay
             )
             guard requestToken == savedRouteSelectionRequestToken,
                   contextKey == currentRecordingSelectionContextKey else {
@@ -1319,6 +1332,9 @@ struct MapScreenView: View {
             switch result.action {
             case let .showNow(displayed):
                 displayedSavedRecording = displayed
+                if startTrackingAfterDisplay {
+                    canvasCoordinator.startSavedRouteLineTracking(displayed)
+                }
                 requestGeometryCamera(target: resolveRecordedRouteGeometryCameraTarget(routePoints: displayed.points))
                 onShowRoute(displayed.payload)
                 onPresentSheet(nil)
@@ -1354,11 +1370,42 @@ struct MapScreenView: View {
         }
     }
 
-    private func openRecordingInfoEditor(_ savedRecording: SavedRouteRecording) {
-        let state = openSavedRecordingInfoEditor(
-            savedRecording: savedRecording,
-            displayedSavedRoute: displayedSavedRecording
+    private func openRecordingInfoEditor(_ savedRecording: SavedRouteRecording, fromPicker: Bool = false) {
+        isRecordingInfoEditorPresentedFromPicker = fromPicker
+        applyRecordingInfoEditorState(
+            openSavedRecordingInfoEditor(
+                savedRecording: savedRecording,
+                displayedSavedRoute: displayedSavedRecording
+            )
         )
+    }
+
+    @ViewBuilder
+    private func recordingInfoEditorView(_ editor: RecordingInfoEditorSession) -> some View {
+        RecordingInfoEditorView(
+            confirmLabel: recordingInfoConfirmLabel(
+                editor: editor,
+                title: recordingInfoTitle,
+                notes: recordingInfoNotes
+            ),
+            requiresNonBlankTitle: true,
+            title: $recordingInfoTitle,
+            notes: $recordingInfoNotes,
+            statsState: recordingInfoStatsState,
+            hasChanges: hasRecordingInfoChanges(
+                editor: recordingInfoEditor,
+                title: recordingInfoTitle,
+                notes: recordingInfoNotes
+            ),
+            onLoadStats: loadRecordingInfoStats,
+            onDismiss: requestRecordingInfoDismiss,
+            onConfirm: confirmRecordingInfo
+        )
+    }
+
+    private func applyRecordingInfoEditorState(
+        _ state: (editor: RecordingInfoEditorSession, title: String, notes: String, statsState: RecordingInfoStatsState)
+    ) {
         recordingInfoEditor = state.editor
         recordingInfoTitle = state.title
         recordingInfoNotes = state.notes
@@ -1381,10 +1428,14 @@ struct MapScreenView: View {
             return
         }
 
-        recordingInfoEditor = restored.editor
-        recordingInfoTitle = restored.title
-        recordingInfoNotes = restored.notes
-        recordingInfoStatsState = restored.statsState
+        applyRecordingInfoEditorState(
+            (
+                editor: restored.editor,
+                title: restored.title,
+                notes: restored.notes,
+                statsState: restored.statsState
+            )
+        )
     }
 
     private func requestRecordingInfoDismiss() {
@@ -1400,6 +1451,7 @@ struct MapScreenView: View {
     }
 
     private func dismissRecordingInfoEditor() {
+        isRecordingInfoEditorPresentedFromPicker = false
         recordingInfoEditor = nil
         recordingInfoTitle = ""
         recordingInfoNotes = ""
@@ -2305,6 +2357,10 @@ private struct MapScreenChromeView: View {
                 dockAccessoryRow(dock: dock) {
                     SavedRoutePaletteView(
                         displayedSavedRoute: displayedSavedRecording,
+                        isTrackingRoute: isTrackingSavedRoute(
+                            recordingID: displayedSavedRecording.recording.id,
+                            trackedLineTarget: trackedLineTarget
+                        ),
                         onInfo: onSavedRouteInfoTap,
                         onTrackRoute: onTrackSavedRouteTap,
                         onClose: onCloseSavedRouteTap

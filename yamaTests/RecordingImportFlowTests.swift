@@ -99,7 +99,7 @@ struct RecordingImportFlowTests {
             regionID: "region-1",
             name: loadedRoute.name,
             pointCount: loadedRoute.points.count,
-            startTrackingOnDisplay: false
+            startTrackingAfterDisplay: false
         ))
     }
 
@@ -132,7 +132,7 @@ struct RecordingImportFlowTests {
                     regionID: "region-2",
                     name: loadedRoute.name,
                     pointCount: loadedRoute.points.count,
-                    startTrackingOnDisplay: false
+                    startTrackingAfterDisplay: false
                 ),
                 originOfflineRegionID: "pack-1",
                 targetOfflineRegionID: "pack-2"

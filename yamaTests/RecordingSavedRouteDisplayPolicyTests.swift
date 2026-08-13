@@ -14,7 +14,7 @@ struct RecordingSavedRouteDisplayPolicyTests {
             ),
             loadedPoints: routePoints,
             state: SavedRouteDisplaySelectionState(mapMode: .online),
-            startTrackingOnDisplay: true
+            startTrackingAfterDisplay: true
         )
 
         guard case let .showNow(payload) = decision else {
@@ -24,7 +24,7 @@ struct RecordingSavedRouteDisplayPolicyTests {
         #expect(payload.recordingID == "route-1")
         #expect(payload.regionID == "region-1")
         #expect(payload.name == "Loaded Route")
-        #expect(payload.startTrackingOnDisplay)
+        #expect(payload.startTrackingAfterDisplay)
     }
 
     @Test func resolveOfflineSavedRouteOpenReturnsCurrentRegionWhenBoundsMatch() {
@@ -69,7 +69,7 @@ struct RecordingSavedRouteDisplayPolicyTests {
                     )
                 ]
             ),
-            startTrackingOnDisplay: true
+            startTrackingAfterDisplay: true
         )
 
         guard case let .defer(request) = decision else {
@@ -82,7 +82,7 @@ struct RecordingSavedRouteDisplayPolicyTests {
         }
         #expect(originOfflineRegionID == "pack-1")
         #expect(targetOfflineRegionID == "pack-2")
-        #expect(payload.startTrackingOnDisplay)
+        #expect(payload.startTrackingAfterDisplay)
     }
 
     @Test func resolveOfflineSavedRouteOpenReturnsNilWhenCanonicalSourceMissing() {
@@ -115,7 +115,7 @@ struct RecordingSavedRouteDisplayPolicyTests {
                 currentOfflineSourceRegionID: "region-1",
                 offlineRouteCandidates: []
             ),
-            startTrackingOnDisplay: false
+            startTrackingAfterDisplay: false
         )
 
         #expect(decision == .showError("No offline region for route"))
@@ -127,7 +127,7 @@ struct RecordingSavedRouteDisplayPolicyTests {
             regionID: "region-1",
             name: "Old Route",
             pointCount: 2,
-            startTrackingOnDisplay: true
+            startTrackingAfterDisplay: true
         )
         let updated = applyUpdatedRecordingInfoToDisplayedRoute(
             displayedRoute: displayed,
@@ -152,7 +152,7 @@ struct RecordingSavedRouteDisplayPolicyTests {
             regionID: "region-1",
             name: "Old Route",
             pointCount: 2,
-            startTrackingOnDisplay: true
+            startTrackingAfterDisplay: true
         )
         let updated = applyUpdatedRecordingInfoToDisplayedRoute(
             displayedRoute: displayed,
@@ -172,7 +172,7 @@ struct RecordingSavedRouteDisplayPolicyTests {
         #expect(updated?.regionID == "region-9")
         #expect(updated?.name == "Summit Push")
         #expect(updated?.pointCount == 2)
-        #expect(updated?.startTrackingOnDisplay == true)
+        #expect(updated?.startTrackingAfterDisplay == true)
     }
 }
 

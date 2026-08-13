@@ -1383,13 +1383,13 @@ final class MapShellController: CommunityMapOpenHandling {
 
     func requestLibraryRecordingOpen(
         _ savedRecording: SavedRouteRecording,
-        startTrackingOnDisplay: Bool
+        startTrackingAfterDisplay: Bool
     ) {
         libraryNotice = nil
         navigateToMapForLibraryRequest(
             makeLibraryRecordingOpenRequest(
                 savedRecording,
-                startTrackingOnDisplay: startTrackingOnDisplay
+                startTrackingAfterDisplay: startTrackingAfterDisplay
             ),
             openRegionImmediately: true
         )
@@ -1721,7 +1721,7 @@ final class MapShellController: CommunityMapOpenHandling {
 
     private func makeLibraryRecordingOpenRequest(
         _ savedRecording: SavedRouteRecording,
-        startTrackingOnDisplay: Bool
+        startTrackingAfterDisplay: Bool
     ) -> PendingLibraryMapOpenRequest {
         let request = PendingLibraryMapOpenRequest.recording(
             LibraryRecordingOpenPayload(
@@ -1731,7 +1731,7 @@ final class MapShellController: CommunityMapOpenHandling {
                     regionID: savedRecording.regionMetadata.regionID,
                     name: savedRecording.name,
                     pointCount: 0,
-                    startTrackingOnDisplay: startTrackingOnDisplay
+                    startTrackingAfterDisplay: startTrackingAfterDisplay
                 )
             )
         )

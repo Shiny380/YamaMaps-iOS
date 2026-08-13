@@ -86,7 +86,7 @@ func loadDisplayedSavedRecording(
             regionID: routeDisplay.regionID,
             name: routeDisplay.name,
             pointCount: loadedRoute.points.count,
-            startTrackingOnDisplay: routeDisplay.startTrackingOnDisplay
+            startTrackingAfterDisplay: routeDisplay.startTrackingAfterDisplay
         ),
         recordedDurationMilliseconds: loadedRoute.recordedDurationMilliseconds,
         stats: calculateRecordedRouteStats(loadedRoute),
@@ -99,7 +99,7 @@ func openSavedRecordingForDisplay(
     repository: RecordingGPXRepository,
     savedRecording: SavedRouteRecording,
     selectionState: SavedRouteDisplaySelectionState,
-    startTrackingOnDisplay: Bool
+    startTrackingAfterDisplay: Bool
 ) async -> OpenSavedRecordingResult {
     guard let loadedRoute = repository.loadSavedRoute(savedRecording) else {
         return OpenSavedRecordingResult(action: .showError("Couldn't load route"))
@@ -111,7 +111,7 @@ func openSavedRecordingForDisplay(
         loadedRoute: loadedRoute,
         loadedPoints: loadedPoints,
         state: selectionState,
-        startTrackingOnDisplay: startTrackingOnDisplay
+        startTrackingAfterDisplay: startTrackingAfterDisplay
     )
 
     switch decision {
