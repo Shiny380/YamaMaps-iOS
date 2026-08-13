@@ -77,14 +77,6 @@ func resolveLayerOverrideKey(
     return "\(resolvedMapKey)|\(resolvedStyleKey)"
 }
 
-func shouldRestoreSavedCamera(
-    previousMapOpenKey: MapOpenKey?,
-    nextMapOpenKey: MapOpenKey?,
-    savedCamera: SavedMapCamera?
-) -> Bool {
-    previousMapOpenKey != nil && previousMapOpenKey == nextMapOpenKey && savedCamera != nil
-}
-
 func shouldDiscardWorkInProgressForRegionOpen(
     previousMapOpenKey: MapOpenKey?,
     nextMapOpenKey: MapOpenKey?

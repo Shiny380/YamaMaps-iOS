@@ -14,6 +14,7 @@ struct ImportedRecordingSaveResult: Equatable, Sendable {
 
 enum RecordingGPXRepositoryError: Error, Equatable {
     case invalidGPXFile
+    case emptyActivityTitle
     case noValidTrackPoints
     case noAvailableRegionContainsRoute
     case recordingNotWritableForCurrentUser
@@ -35,6 +36,14 @@ struct RecordingGPXRepository {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyyMMdd_HHmmss"
+        return formatter
+    }()
+
+    private static let routeTitleDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "dd-MM-yyyy_HH:mm"
         return formatter
     }()
 
@@ -86,12 +95,35 @@ struct RecordingGPXRepository {
             .sorted { $0.updatedAtEpochMilliseconds > $1.updatedAtEpochMilliseconds }
     }
 
-    func buildDefaultFileName(
+    func buildDefaultRouteTitle(
         exportedAtEpochMilliseconds: Int64,
-        regionSlug: String?
+        regionName: String?
+    ) -> String {
+        let timestamp = Self.routeTitleDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(exportedAtEpochMilliseconds) / 1_000))
+        let region = regionName?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "Region"
+        return "\(timestamp) \(region) Recording"
+    }
+
+    func resolveRouteTitle(
+        requestedTitle: String,
+        exportedAtEpochMilliseconds: Int64,
+        regionName: String?
+    ) -> String {
+        let title = requestedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty
+            ? buildDefaultRouteTitle(
+                exportedAtEpochMilliseconds: exportedAtEpochMilliseconds,
+                regionName: regionName
+            )
+            : title
+    }
+
+    func buildFileName(
+        exportedAtEpochMilliseconds: Int64,
+        title: String
     ) -> String {
         let timestamp = Self.fileNameDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(exportedAtEpochMilliseconds) / 1_000))
-        let suffix = sanitizeRouteFileStem(regionSlug).nilIfEmpty ?? "route"
+        let suffix = sanitizeRouteFileStem(title).nilIfEmpty ?? "recording"
         return "\(timestamp)_\(suffix)"
     }
 
@@ -136,8 +168,14 @@ struct RecordingGPXRepository {
     ) throws -> SavedRouteRecording {
         try requireRecordingWritableByUser(userID: userID, recording: recording)
 
-        let sanitizedFileName = sanitizeRouteFileName(requestedName)
-        let renamedRouteName = (sanitizedFileName as NSString).deletingPathExtension
+        let renamedRouteName = requestedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !renamedRouteName.isEmpty else {
+            throw RecordingGPXRepositoryError.emptyActivityTitle
+        }
+        let sanitizedFileName = sanitizeRouteFileName(buildFileName(
+            exportedAtEpochMilliseconds: recording.savedAtEpochMilliseconds,
+            title: renamedRouteName
+        ))
         let normalizedNotes = requestedNotes.trimmingCharacters(in: .whitespacesAndNewlines)
         let parsed = try readDocument(at: recording.backingFileURL)
         let targetURL = recording.backingFileURL.deletingLastPathComponent().appendingPathComponent(sanitizedFileName, isDirectory: false)

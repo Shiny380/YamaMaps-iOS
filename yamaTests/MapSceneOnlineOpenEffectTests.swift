@@ -27,7 +27,6 @@ struct MapSceneOnlineOpenEffectTests {
             resolveOnlineRegionOpenEffect(
                 onlineRegion: region,
                 baseMapStyles: [],
-                previousMapOpenKey: previousMapOpenKey,
                 savedCamera: savedCamera
             )
         )
@@ -38,7 +37,7 @@ struct MapSceneOnlineOpenEffectTests {
         #expect(effect.cameraAction == .restore(savedCamera))
     }
 
-    @Test func differentMapKeyFitsRegionBounds() throws {
+    @Test func differentMapKeyRestoresSavedCamera() throws {
         let region = NavRegion(
             id: "region-2",
             name: "Region Two",
@@ -62,13 +61,12 @@ struct MapSceneOnlineOpenEffectTests {
             resolveOnlineRegionOpenEffect(
                 onlineRegion: region,
                 baseMapStyles: [],
-                previousMapOpenKey: previousMapOpenKey,
                 savedCamera: savedCamera
             )
         )
 
         #expect(effect.mapOpenKey.rawValue == "online:region-2")
-        #expect(effect.cameraAction == .fitBounds(region.bounds!))
+        #expect(effect.cameraAction == .restore(savedCamera))
     }
 
     @Test func missingBoundsAndNoSavedCameraProducesNoCameraAction() throws {
@@ -87,7 +85,6 @@ struct MapSceneOnlineOpenEffectTests {
             resolveOnlineRegionOpenEffect(
                 onlineRegion: region,
                 baseMapStyles: [],
-                previousMapOpenKey: nil,
                 savedCamera: nil
             )
         )

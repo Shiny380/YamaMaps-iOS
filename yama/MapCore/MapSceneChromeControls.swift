@@ -26,7 +26,6 @@ enum MapChromeLayout {
     static let menuButtonSize: CGFloat = 56
     static let statusChipSize: CGFloat = 38
     static let topChromePadding: CGFloat = 8
-    static let topChromePaddingWithBanner: CGFloat = 36
 }
 
 enum MapChromeColorRole: Equatable {

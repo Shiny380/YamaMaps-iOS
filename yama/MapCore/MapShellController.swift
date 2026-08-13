@@ -1932,7 +1932,6 @@ final class MapShellController: CommunityMapOpenHandling {
                 onlineRegion: onlineRegion,
                 baseMapStyles: baseMapStyles,
                 preferredStyleID: preferredOnlineStyleIDsByRegion[onlineRegion.id],
-                previousMapOpenKey: lastMapOpenKey,
                 savedCamera: getSavedCamera(for: MapOpenKey(onlineRegionID: onlineRegion.id)),
                 endpoints: ServerEndpointBuilder(environmentProvider: runtimeServerEnvironment)
             )
@@ -1951,7 +1950,6 @@ final class MapShellController: CommunityMapOpenHandling {
             onlineRegionOpenEffect = nil
             let resolvedEffect = resolveOfflineRegionOpenEffect(
                 offlineTarget: offlineTarget,
-                previousMapOpenKey: lastMapOpenKey,
                 savedCamera: getSavedCamera(for: MapOpenKey(target: .offline(offlineTarget)))
             )
             offlineRegionOpenEffect = resolvedEffect

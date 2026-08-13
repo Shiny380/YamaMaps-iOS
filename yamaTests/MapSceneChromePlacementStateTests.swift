@@ -55,7 +55,7 @@ struct MapSceneChromePlacementStateTests {
         #expect(!state.showsActionArea)
     }
 
-    @Test func connectionBannerPushesTopChromeDownAndDockSideCanFlip() throws {
+    @Test func connectionBannerKeepsNormalChromeSpacingAndDockSideCanFlip() throws {
         let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
         let input = MapSceneInput(
             selectedTarget: .online(target),
@@ -94,7 +94,7 @@ struct MapSceneChromePlacementStateTests {
         #expect(state.showsConnectionBanner)
         #expect(state.actionDockSide == .bottomLeft)
         #expect(baselineState.topChromePadding == MapChromeLayout.topChromePadding)
-        #expect(state.topChromePadding == MapChromeLayout.topChromePaddingWithBanner)
+        #expect(state.topChromePadding == MapChromeLayout.topChromePadding)
     }
 
     @Test func noSelectedTargetHidesBearingBoxAndActionArea() {

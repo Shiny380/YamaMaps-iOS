@@ -824,6 +824,36 @@ struct MapShellControllerTests {
         #expect(controller.sceneInput.initialCamera == lastViewedCamera)
     }
 
+    @Test func updatingCameraPersistsItByMapKeyAndRestoresItInSceneInput() throws {
+        let store = StubMapSessionStore(snapshot: nil)
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: store,
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+        let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
+        let mapOpenKey = try #require(MapOpenKey(target: .online(target)))
+        let camera = SavedMapCamera(
+            latitude: -36.4560494,
+            longitude: 148.2636783,
+            zoom: 9.5,
+            bearing: 25,
+            pitch: 15
+        )
+
+        controller.selectTarget(.online(target))
+        controller.updateCamera(camera, for: mapOpenKey)
+
+        let snapshot = try #require(store.savedSnapshots.last ?? nil)
+        #expect(snapshot.lastMapOpenKey == mapOpenKey.rawValue)
+        #expect(snapshot.lastViewedCamera == camera)
+        #expect(snapshot.savedCamerasByMapKey[mapOpenKey.rawValue] == camera)
+        #expect(controller.sceneInput.initialCamera == camera)
+    }
+
     @Test func selectingNewTargetPersistsItAndBumpsNavigationNonce() throws {
         let store = StubMapSessionStore(snapshot: nil)
         let controller = MapShellController(
