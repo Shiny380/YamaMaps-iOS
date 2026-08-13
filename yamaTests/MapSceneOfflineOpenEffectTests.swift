@@ -54,7 +54,6 @@ struct MapSceneOfflineOpenEffectTests {
         let effect = try #require(
             resolveOfflineRegionOpenEffect(
                 offlineTarget: target,
-                previousMapOpenKey: mapOpenKey,
                 savedCamera: savedCamera
             )
         )
@@ -80,7 +79,6 @@ struct MapSceneOfflineOpenEffectTests {
         let effect = try #require(
             resolveOfflineRegionOpenEffect(
                 offlineTarget: target,
-                previousMapOpenKey: nil,
                 savedCamera: nil
             )
         )
@@ -125,7 +123,6 @@ struct MapSceneOfflineOpenEffectTests {
         let effect = try #require(
             resolveOfflineRegionOpenEffect(
                 offlineTarget: target,
-                previousMapOpenKey: nil,
                 savedCamera: nil
             )
         )

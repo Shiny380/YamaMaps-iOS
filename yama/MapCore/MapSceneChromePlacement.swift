@@ -37,9 +37,7 @@ struct MapSceneChromePlacementState: Equatable, Sendable {
         self.showsBearingBox = input.selectedTarget != nil
         self.showsActionArea = input.selectedTarget != nil && input.uiState.activityState != .createRegion
         self.showsMapboxLogo = containerState.showsMapboxLogo
-        self.topChromePadding = containerState.showsConnectionBanner
-            ? MapChromeLayout.topChromePaddingWithBanner
-            : MapChromeLayout.topChromePadding
+        self.topChromePadding = MapChromeLayout.topChromePadding
     }
 }
 

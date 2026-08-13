@@ -208,7 +208,8 @@ private struct MapScreenRouteView: View {
             onClearDisplayedRoute: controller.clearDisplayedRoute,
             onQueuePendingRouteDisplay: controller.queuePendingRouteDisplay,
             onConsumeResolvedOpenAction: controller.consumeResolvedOpenAction,
-            onStyleLoaded: controller.handleActiveStyleLoaded
+            onStyleLoaded: controller.handleActiveStyleLoaded,
+            onSaveCamera: controller.updateCamera
         )
     }
 }

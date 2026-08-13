@@ -40,7 +40,6 @@ struct RegionsScreenView: View {
             if controller.selectedRegionsTab == .online, controller.hasServerConnectionIssue {
                 ConnectionStatusBanner()
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 12)
             }
 
             switch controller.selectedRegionsTab {

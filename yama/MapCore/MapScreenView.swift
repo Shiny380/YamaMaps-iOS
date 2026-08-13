@@ -67,6 +67,7 @@ struct MapScreenView: View {
     let onQueuePendingRouteDisplay: (PendingRouteDisplayRequest) -> Void
     let onConsumeResolvedOpenAction: () -> Void
     let onStyleLoaded: (String?, String?) -> Void
+    let onSaveCamera: (SavedMapCamera, MapOpenKey) -> Void
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -98,7 +99,8 @@ struct MapScreenView: View {
     @State private var recordingInfoStatsState: RecordingInfoStatsState = .unloaded
     @State private var recordingInfoTitle = ""
     @State private var recordingInfoNotes = ""
-    @State private var routeFileName = ""
+    @State private var recordingTitle = ""
+    @State private var recordingSaveStartedAtEpochMilliseconds: Int64?
     @State private var isPresentingSaveRouteDialog = false
     @State private var isPresentingRecordingCancelDialog = false
     @State private var isPresentingRecordingInfoDismissChanges = false
@@ -166,7 +168,8 @@ struct MapScreenView: View {
         onClearDisplayedRoute: @escaping () -> Void,
         onQueuePendingRouteDisplay: @escaping (PendingRouteDisplayRequest) -> Void,
         onConsumeResolvedOpenAction: @escaping () -> Void,
-        onStyleLoaded: @escaping (String?, String?) -> Void
+        onStyleLoaded: @escaping (String?, String?) -> Void,
+        onSaveCamera: @escaping (SavedMapCamera, MapOpenKey) -> Void
     ) {
         self.input = input
         self.drawingCanvasSession = drawingCanvasSession
@@ -215,6 +218,7 @@ struct MapScreenView: View {
         self.onQueuePendingRouteDisplay = onQueuePendingRouteDisplay
         self.onConsumeResolvedOpenAction = onConsumeResolvedOpenAction
         self.onStyleLoaded = onStyleLoaded
+        self.onSaveCamera = onSaveCamera
         _canvasCoordinator = State(initialValue: MapScreenCanvasCoordinator(
             dependencies: .init(
                 drawingCanvasSession: drawingCanvasSession,
@@ -697,8 +701,11 @@ struct MapScreenView: View {
         }
         .sheet(isPresented: isShowingSaveRouteDialog) {
             RecordingSaveDialogView(
-                fileName: $routeFileName,
-                onDismiss: { isPresentingSaveRouteDialog = false },
+                title: $recordingTitle,
+                onDismiss: {
+                    recordingSaveStartedAtEpochMilliseconds = nil
+                    isPresentingSaveRouteDialog = false
+                },
                 onConfirm: confirmSaveRecording
             )
         }
@@ -1225,9 +1232,11 @@ struct MapScreenView: View {
             showToast("Pause before saving")
             return
         }
-        routeFileName = recordingRepository.buildDefaultFileName(
-            exportedAtEpochMilliseconds: Int64(Date().timeIntervalSince1970 * 1_000),
-            regionSlug: recordingSnapshot.regionMetadata?.regionSlug
+        let startedAtEpochMilliseconds = Int64(Date().timeIntervalSince1970 * 1_000)
+        recordingSaveStartedAtEpochMilliseconds = startedAtEpochMilliseconds
+        recordingTitle = recordingRepository.buildDefaultRouteTitle(
+            exportedAtEpochMilliseconds: startedAtEpochMilliseconds,
+            regionName: recordingSnapshot.regionMetadata?.regionName
         )
         isPresentingSaveRouteDialog = true
     }
@@ -1252,8 +1261,18 @@ struct MapScreenView: View {
     }
 
     private func confirmSaveRecording() {
-        let requestedFileName = routeFileName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canConfirmSaveRecordedRoute(recordingSnapshot, requestedFileName: requestedFileName) else {
+        let savedAtEpochMilliseconds = recordingSaveStartedAtEpochMilliseconds
+            ?? Int64(Date().timeIntervalSince1970 * 1_000)
+        let title = recordingRepository.resolveRouteTitle(
+            requestedTitle: recordingTitle,
+            exportedAtEpochMilliseconds: savedAtEpochMilliseconds,
+            regionName: recordingSnapshot.regionMetadata?.regionName
+        )
+        let fileName = recordingRepository.buildFileName(
+            exportedAtEpochMilliseconds: savedAtEpochMilliseconds,
+            title: title
+        )
+        guard canConfirmSaveRecordedRoute(recordingSnapshot, requestedFileName: fileName) else {
             showToast("Pause before saving")
             return
         }
@@ -1261,15 +1280,16 @@ struct MapScreenView: View {
             let savedFileURL = try recordingRepository.saveRoute(
                 userID: currentUserID,
                 route: recordingSession.snapshotRoute(
-                    name: recordingRepository.sanitizeRouteFileName(requestedFileName).replacingOccurrences(of: ".gpx", with: ""),
-                    exportedAtEpochMilliseconds: Int64(Date().timeIntervalSince1970 * 1_000),
+                    name: title,
+                    exportedAtEpochMilliseconds: savedAtEpochMilliseconds,
                     nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds(),
                     notes: ""
                 ),
-                requestedFileName: requestedFileName
+                requestedFileName: fileName
             )
             refreshSavedRecordings()
             showToast("Saved \(savedFileURL.lastPathComponent)")
+            recordingSaveStartedAtEpochMilliseconds = nil
             applyRecordingExit(.saveSuccess)
         } catch {
             showToast("Failed to save activity")
@@ -1766,6 +1786,9 @@ struct MapScreenView: View {
         refreshBearingBoxElevation()
 
         pendingProgrammaticCamera = nil
+        if let mapOpenKey = MapOpenKey(target: input.selectedTarget) {
+            onSaveCamera(camera, mapOpenKey)
+        }
     }
 
     private var passiveLocationFeedKey: String {

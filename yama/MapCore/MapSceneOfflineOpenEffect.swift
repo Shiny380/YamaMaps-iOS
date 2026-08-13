@@ -46,7 +46,6 @@ func resolveOfflineRegionDisplayLabel(
 
 func resolveOfflineRegionOpenEffect(
     offlineTarget: SelectedOfflineMapTarget,
-    previousMapOpenKey: MapOpenKey?,
     savedCamera: SavedMapCamera?
 ) -> OfflineRegionOpenEffectState? {
     guard let mapOpenKey = MapOpenKey(target: .offline(offlineTarget)) else {
@@ -64,11 +63,7 @@ func resolveOfflineRegionOpenEffect(
         maxZoom: 25.5
     )
     let cameraAction: MapSceneCameraAction
-    if shouldRestoreSavedCamera(
-        previousMapOpenKey: previousMapOpenKey,
-        nextMapOpenKey: mapOpenKey,
-        savedCamera: savedCamera
-    ), let savedCamera {
+    if let savedCamera {
         cameraAction = .restore(savedCamera)
     } else if let bounds = definition?.bounds {
         cameraAction = .fitBounds(bounds)

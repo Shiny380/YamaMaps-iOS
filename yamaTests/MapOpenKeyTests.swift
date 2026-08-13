@@ -26,26 +26,7 @@ struct MapOpenKeyTests {
         #expect(mapOpenKey.concreteMapIdentifier == "pack-42")
     }
 
-    @Test func sameConcreteMapKeyRestoresSavedCamera() throws {
-        let mapOpenKey = try #require(MapOpenKey(onlineRegionID: "region-1"))
-        let savedCamera = SavedMapCamera(
-            latitude: -36.4560494,
-            longitude: 148.2636783,
-            zoom: 9,
-            bearing: 0,
-            pitch: 0
-        )
-
-        #expect(
-            shouldRestoreSavedCamera(
-                previousMapOpenKey: mapOpenKey,
-                nextMapOpenKey: mapOpenKey,
-                savedCamera: savedCamera
-            )
-        )
-    }
-
-    @Test func differentConcreteMapKeyDoesNotRestoreSavedCameraEvenForSameCanonicalRegion() throws {
+    @Test func differentConcreteMapKeysDiscardWorkInProgress() throws {
         let previousTarget = try #require(
             SelectedOfflineMapTarget(
                 offlineRegionID: "pack-a",
@@ -58,21 +39,7 @@ struct MapOpenKeyTests {
                 sourceRegionID: "region-1"
             )
         )
-        let savedCamera = SavedMapCamera(
-            latitude: -36.4560494,
-            longitude: 148.2636783,
-            zoom: 9,
-            bearing: 0,
-            pitch: 0
-        )
 
-        #expect(
-            shouldRestoreSavedCamera(
-                previousMapOpenKey: MapOpenKey(target: .offline(previousTarget)),
-                nextMapOpenKey: MapOpenKey(target: .offline(nextTarget)),
-                savedCamera: savedCamera
-            ) == false
-        )
         #expect(
             shouldDiscardWorkInProgressForRegionOpen(
                 previousMapOpenKey: MapOpenKey(target: .offline(previousTarget)),

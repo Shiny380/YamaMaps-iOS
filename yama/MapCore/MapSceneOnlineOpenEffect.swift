@@ -38,7 +38,6 @@ func resolveOnlineRegionOpenEffect(
     onlineRegion: NavRegion?,
     baseMapStyles: [MapStyle],
     preferredStyleID: String? = nil,
-    previousMapOpenKey: MapOpenKey?,
     savedCamera: SavedMapCamera?,
     endpoints: ServerEndpointBuilder = ServerEndpointBuilder()
 ) -> OnlineRegionOpenEffectState? {
@@ -48,11 +47,7 @@ func resolveOnlineRegionOpenEffect(
     }
 
     let cameraAction: MapSceneCameraAction
-    if shouldRestoreSavedCamera(
-        previousMapOpenKey: previousMapOpenKey,
-        nextMapOpenKey: nextMapOpenKey,
-        savedCamera: savedCamera
-    ), let savedCamera {
+    if let savedCamera {
         cameraAction = .restore(savedCamera)
     } else if let bounds = onlineRegion.bounds {
         cameraAction = .fitBounds(bounds)

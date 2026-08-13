@@ -229,22 +229,26 @@ private struct RecordingPickerRowView: View {
 }
 
 struct RecordingSaveDialogView: View {
-    @Binding var fileName: String
+    @Binding var title: String
     let onDismiss: () -> Void
     let onConfirm: () -> Void
-    @FocusState private var isFileNameFocused: Bool
+    @FocusState private var isTitleFocused: Bool
+    @State private var titleSelection: TextSelection?
 
     var body: some View {
         NavigationStack {
             Form {
-                TextField("File name", text: $fileName)
-                    .focused($isFileNameFocused)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                TextField("Activity title", text: $title, selection: $titleSelection)
+                    .focused($isTitleFocused)
+                    .textInputAutocapitalization(.words)
             }
             .navigationTitle("Save activity")
             .onAppear {
-                isFileNameFocused = true
+                isTitleFocused = true
+            }
+            .onChange(of: isTitleFocused) { _, isFocused in
+                guard isFocused else { return }
+                titleSelection = TextSelection(range: title.startIndex..<title.endIndex)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -253,7 +257,6 @@ struct RecordingSaveDialogView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: onConfirm)
-                        .disabled(fileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }

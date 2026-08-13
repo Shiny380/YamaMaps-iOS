@@ -7,10 +7,28 @@ struct RecordingGPXRepositoryTests {
         let directory = try temporaryDirectory()
         let repository = RecordingGPXRepository(filesDirectoryURL: directory)
 
-        #expect(repository.buildDefaultFileName(
+        #expect(repository.buildDefaultRouteTitle(
             exportedAtEpochMilliseconds: 1_710_000_000_000,
-            regionSlug: "Snowy Mountains"
-        ) == "20240309_160000_snowy_mountains")
+            regionName: "Snowy Mountains"
+        ) == "09-03-2024_16:00 Snowy Mountains Recording")
+        #expect(repository.buildFileName(
+            exportedAtEpochMilliseconds: 1_710_000_000_000,
+            title: "Snowy Mountains Recording"
+        ) == "20240309_160000_snowy_mountains_recording")
+        #expect(repository.resolveRouteTitle(
+            requestedTitle: "   ",
+            exportedAtEpochMilliseconds: 1_710_000_000_000,
+            regionName: "Snowy Mountains"
+        ) == "09-03-2024_16:00 Snowy Mountains Recording")
+        #expect(repository.buildDefaultRouteTitle(
+            exportedAtEpochMilliseconds: 1_710_000_000_000,
+            regionName: nil
+        ) == "09-03-2024_16:00 Region Recording")
+        #expect(repository.resolveRouteTitle(
+            requestedTitle: " Morning Ride ",
+            exportedAtEpochMilliseconds: 1_710_000_000_000,
+            regionName: "Snowy Mountains"
+        ) == "Morning Ride")
         #expect(repository.sanitizeRouteFileName("   ") == "route.gpx")
         #expect(repository.sanitizeRouteFileName(" My Route 01!!.gpx ") == "my_route_01.gpx")
     }
@@ -62,10 +80,12 @@ struct RecordingGPXRepositoryTests {
         let reparsed = try #require(repository.loadSavedRoute(updated))
         let contents = try String(contentsOf: updated.backingFileURL, encoding: .utf8)
 
-        #expect(updated.backingFileURL.lastPathComponent == "scenic_route_01.gpx")
-        #expect(updated.name == "scenic_route_01")
+        #expect(updated.backingFileURL.lastPathComponent == "20270115_080000_scenic_route_01.gpx")
+        #expect(updated.name == "Scenic Route 01")
         #expect(updated.notes == "Water near creek")
-        #expect(reparsed.name == "scenic_route_01")
+        #expect(reparsed.name == "Scenic Route 01")
+        #expect(contents.contains("<metadata>\n    <name>Scenic Route 01</name>"))
+        #expect(contents.contains("<trk>\n    <name>Scenic Route 01</name>"))
         #expect(reparsed.notes == "Water near creek")
         #expect(contents.contains("<desc>Water near creek</desc>"))
     }
