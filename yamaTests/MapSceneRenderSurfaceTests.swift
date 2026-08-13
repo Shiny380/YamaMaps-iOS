@@ -103,6 +103,18 @@ struct MapSceneRenderSurfaceTests {
         #expect(state.initialCamera == SavedMapCamera(latitude: -35, longitude: 149, zoom: 7, bearing: 0, pitch: 0))
     }
 
+    @Test func routeStartPointUsesFirstPointAndSupportsSinglePointRoute() {
+        let first = RecordedTrackPoint(latitude: -35, longitude: 149, timeEpochMilliseconds: 1_000)
+        let second = RecordedTrackPoint(latitude: -34, longitude: 150, timeEpochMilliseconds: 2_000)
+
+        #expect(routeStartPoint(from: []) == nil)
+        #expect(routeStartPoint(from: [first]) == first)
+        #expect(routeStartPoint(from: [first, second]) == first)
+        #expect(routeEndPoint(from: []) == nil)
+        #expect(routeEndPoint(from: [first]) == nil)
+        #expect(routeEndPoint(from: [first, second]) == second)
+    }
+
     @Test func renderSurfaceCarriesDisplayedRouteAndRecordingPoints() throws {
         let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
         let input = MapSceneInput(

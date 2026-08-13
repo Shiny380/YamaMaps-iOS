@@ -64,6 +64,14 @@ func shouldDeferGeometryCameraRequest(regionFitLockPending: Bool) -> Bool {
     regionFitLockPending
 }
 
+func routeStartPoint(from points: [RecordedTrackPoint]) -> RecordedTrackPoint? {
+    points.first
+}
+
+func routeEndPoint(from points: [RecordedTrackPoint]) -> RecordedTrackPoint? {
+    points.count >= 2 ? points.last : nil
+}
+
 struct MapSceneRenderSurface: View {
     let state: MapSceneRenderSurfaceState
     let mapBridge: OfflineRegionMapBridge?
@@ -170,6 +178,23 @@ private let temporaryRegionFitMinimumZoomLevel = 1.0
 
 private final class DisplayedRoutePolyline: MLNPolyline {}
 private final class ActiveRecordingPolyline: MLNPolyline {}
+private final class DisplayedRouteStartPoint: MLNPointAnnotation {}
+private final class ActiveRecordingStartPoint: MLNPointAnnotation {}
+private final class DisplayedRouteEndPoint: MLNPointAnnotation {}
+private let routeStartMarkerImageReuseIdentifier = "route-start-marker"
+private let routeEndMarkerImageReuseIdentifier = "route-end-marker"
+private let routeStartMarkerImage = routeMarkerImage(color: .systemGreen)
+private let routeEndMarkerImage = routeMarkerImage(
+    color: UIColor(red: 1, green: 214 / 255, blue: 10 / 255, alpha: 1)
+)
+
+private func routeMarkerImage(color: UIColor) -> UIImage {
+    let size = CGSize(width: 20, height: 20)
+    return UIGraphicsImageRenderer(size: size).image { _ in
+        color.setFill()
+        UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).fill()
+    }
+}
 
 private struct MapSceneNativeMapView: UIViewRepresentable {
     let state: MapSceneRenderSurfaceState
@@ -219,6 +244,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         return URL(string: styleURLString)
     }
 
+    @MainActor
     final class Coordinator: NSObject, MLNMapViewDelegate {
         var onStyleLoaded: (String?, String?) -> Void
         var onMapViewReady: (MLNMapView) -> Void
@@ -242,6 +268,9 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         private var lastAppliedActiveRecordingPoints: [RecordedTrackPoint] = []
         private weak var displayedRouteAnnotation: DisplayedRoutePolyline?
         private weak var activeRecordingAnnotation: ActiveRecordingPolyline?
+        private weak var displayedRouteStartAnnotation: DisplayedRouteStartPoint?
+        private weak var activeRecordingStartAnnotation: ActiveRecordingStartPoint?
+        private weak var displayedRouteEndAnnotation: DisplayedRouteEndPoint?
         private var isApplyingCenterClamp = false
         private var regionFitRequestVersion = 0
         private var isRegionFitLockPending = false
@@ -366,6 +395,25 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         }
 
 
+        func mapView(_ mapView: MLNMapView, imageFor annotation: MLNAnnotation) -> MLNAnnotationImage? {
+            switch annotation {
+            case is DisplayedRouteStartPoint, is ActiveRecordingStartPoint:
+                return mapView.dequeueReusableAnnotationImage(withIdentifier: routeStartMarkerImageReuseIdentifier)
+                    ?? MLNAnnotationImage(
+                        image: routeStartMarkerImage,
+                        reuseIdentifier: routeStartMarkerImageReuseIdentifier
+                    )
+            case is DisplayedRouteEndPoint:
+                return mapView.dequeueReusableAnnotationImage(withIdentifier: routeEndMarkerImageReuseIdentifier)
+                    ?? MLNAnnotationImage(
+                        image: routeEndMarkerImage,
+                        reuseIdentifier: routeEndMarkerImageReuseIdentifier
+                    )
+            default:
+                return nil
+            }
+        }
+
         func mapView(_ mapView: MLNMapView, strokeColorForShapeAnnotation annotation: MLNShape) -> UIColor {
             switch annotation {
             case is ActiveRecordingPolyline:
@@ -397,6 +445,20 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                     DisplayedRoutePolyline(coordinates: coordinates, count: count)
                 }
             )
+            applyRoutePoint(
+                state.displayedRoutePoints,
+                to: &displayedRouteStartAnnotation,
+                on: mapView,
+                point: routeStartPoint,
+                makeAnnotation: DisplayedRouteStartPoint.init
+            )
+            applyRoutePoint(
+                state.displayedRoutePoints,
+                to: &displayedRouteEndAnnotation,
+                on: mapView,
+                point: routeEndPoint,
+                makeAnnotation: DisplayedRouteEndPoint.init
+            )
             applyPolyline(
                 state.activeRecordingPoints,
                 to: &activeRecordingAnnotation,
@@ -405,6 +467,33 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                     ActiveRecordingPolyline(coordinates: coordinates, count: count)
                 }
             )
+            applyRoutePoint(
+                state.activeRecordingPoints,
+                to: &activeRecordingStartAnnotation,
+                on: mapView,
+                point: routeStartPoint,
+                makeAnnotation: ActiveRecordingStartPoint.init
+            )
+        }
+
+        private func applyRoutePoint<T: MLNPointAnnotation>(
+            _ points: [RecordedTrackPoint],
+            to annotation: inout T?,
+            on mapView: MLNMapView,
+            point: ([RecordedTrackPoint]) -> RecordedTrackPoint?,
+            makeAnnotation: () -> T
+        ) {
+            if let existing = annotation {
+                mapView.removeAnnotation(existing)
+                annotation = nil
+            }
+            guard let point = point(points) else {
+                return
+            }
+            let annotationPoint = makeAnnotation()
+            annotationPoint.coordinate = CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude)
+            annotation = annotationPoint
+            mapView.addAnnotation(annotationPoint)
         }
 
         private func applyPolyline<T: MLNPolyline>(
