@@ -14,6 +14,12 @@ enum KeychainStoreError: Error, Equatable {
 
 struct KeychainStore: KeychainStoring {
     let service: String
+    let accessibility: CFString?
+
+    init(service: String, accessibility: CFString? = nil) {
+        self.service = service
+        self.accessibility = accessibility
+    }
 
     func set(_ value: Data, for key: String) throws {
         let query = baseQuery(for: key)
@@ -26,6 +32,9 @@ struct KeychainStore: KeychainStoring {
         case errSecItemNotFound:
             var createQuery = query
             createQuery[kSecValueData as String] = value
+            if let accessibility {
+                createQuery[kSecAttrAccessible as String] = accessibility
+            }
             let addStatus = SecItemAdd(createQuery as CFDictionary, nil)
             guard addStatus == errSecSuccess else {
                 throw KeychainStoreError.unexpectedStatus(addStatus)

@@ -6,3 +6,5 @@ GOOGLE_IOS_CLIENT_ID = example-ios-client-id.apps.googleusercontent.com
 GOOGLE_SERVER_CLIENT_ID = example-web-client-id.apps.googleusercontent.com
 GOOGLE_REVERSED_IOS_CLIENT_ID = com.googleusercontent.apps.example-ios-client-id
 MAX_OFFLINE_REGION_TILE_COUNT = 5000
+APPLE_PRO_PRODUCT_ID = com.dmcdev.yama.pro
+SUBSCRIPTIONS_ENABLED = NO

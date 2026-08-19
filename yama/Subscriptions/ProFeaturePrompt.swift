@@ -1,11 +1,16 @@
+import StoreKit
 import SwiftUI
+import UIKit
 
 enum ProFeaturePrompt: Identifiable, Equatable {
+    case subscription
     case region(name: String)
     case layer(name: String)
 
     var id: String {
         switch self {
+        case .subscription:
+            "subscription"
         case let .region(name):
             "region-\(name)"
         case let .layer(name):
@@ -15,6 +20,8 @@ enum ProFeaturePrompt: Identifiable, Equatable {
 
     var featureName: String {
         switch self {
+        case .subscription:
+            "Yama Pro"
         case let .region(name), let .layer(name):
             name
         }
@@ -22,6 +29,8 @@ enum ProFeaturePrompt: Identifiable, Equatable {
 
     var description: String {
         switch self {
+        case .subscription:
+            "Unlock more map regions and layers."
         case .region:
             "This map region is part of Pro."
         case .layer:
@@ -36,21 +45,29 @@ enum ProFeaturePrompt: Identifiable, Equatable {
 
 struct ProFeaturePromptView: View {
     let prompt: ProFeaturePrompt
+    let purchaseState: SubscriptionPurchaseState
+    let subscriptionsEnabled: Bool
+    let onSubscribe: () -> Void
+    let onRestore: () -> Void
+    let onRetry: () -> Void
     let onDismiss: () -> Void
+
+    @State private var isManagingSubscription = false
+    @State private var manageSubscriptionError: String?
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 20) {
-                Image(systemName: "bolt.fill")
+                Image(systemName: purchaseState == .alreadyPro ? "checkmark.seal.fill" : "bolt.fill")
                     .font(.system(size: 40, weight: .semibold))
                     .foregroundStyle(.tint)
                     .accessibilityHidden(true)
 
                 VStack(spacing: 8) {
-                    Text(prompt.featureName)
+                    Text(purchaseState == .alreadyPro ? "Pro is active" : prompt.featureName)
                         .font(.title2.weight(.bold))
                         .multilineTextAlignment(.center)
-                    Text(prompt.description)
+                    Text(purchaseState == .alreadyPro ? "Your Pro access has been confirmed." : prompt.description)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
@@ -61,21 +78,185 @@ struct ProFeaturePromptView: View {
                     .padding(16)
                     .background(AppTheme.chromeSecondary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                Spacer()
+                purchaseContent
 
-                Text("Pro features coming soon!")
-                    .font(.headline)
+                Spacer(minLength: 0)
 
-                Button(action: onDismiss) {
-                    Text("Got it")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
+                actions
             }
             .padding(24)
             .navigationTitle("Pro")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
+        .alert(
+            "Unable to Open Subscription Management",
+            isPresented: Binding(
+                get: { manageSubscriptionError != nil },
+                set: { if !$0 { manageSubscriptionError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(manageSubscriptionError ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private var purchaseContent: some View {
+        if !subscriptionsEnabled {
+            Text("Pro features coming soon!")
+                .font(.title3.weight(.semibold))
+                .frame(maxWidth: .infinity, alignment: .center)
+        } else {
+            switch purchaseState {
+            case .idle, .loadingProduct:
+                ProgressView("Loading subscription options…")
+                    .frame(maxWidth: .infinity)
+            case let .ready(product):
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(product.displayName)
+                        .font(.headline)
+                    if !product.description.isEmpty {
+                        Text(product.description)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(subscriptionPriceDescription(product))
+                        .font(.title3.weight(.semibold))
+                    Text("Payment is charged to your Apple Account. Subscription renews automatically unless cancelled at least 24 hours before current period ends.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 16) {
+                        Link("Privacy Policy", destination: URL(string: "https://yamamaps.com/privacy/")!)
+                        Link("Terms of Use", destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
+                    }
+                    .font(.footnote)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            case .purchasing:
+                ProgressView("Waiting for Apple purchase confirmation…")
+                    .frame(maxWidth: .infinity)
+            case .pendingApproval:
+                Text("Purchase is pending approval. Pro will activate after Apple approves it and verification completes.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            case .verifyingPurchase:
+                ProgressView("Verifying purchase…")
+                    .frame(maxWidth: .infinity)
+            case .restoring:
+                ProgressView("Restoring purchases…")
+                    .frame(maxWidth: .infinity)
+            case .alreadyPro:
+                EmptyView()
+            case let .unavailable(message), let .failed(message, _):
+                Text(message)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        VStack(spacing: 12) {
+            if !subscriptionsEnabled {
+                Button("Got it", action: onDismiss)
+                    .frame(maxWidth: .infinity)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+            } else {
+                switch purchaseState {
+                case .ready:
+                    primaryButton("Continue", action: onSubscribe)
+                    restoreButton
+                case .failed(_, let canRetry):
+                    if canRetry {
+                        primaryButton("Retry", action: onRetry)
+                    }
+                    restoreButton
+                    doneButton
+                case .alreadyPro:
+                    manageSubscriptionButton
+                    doneButton
+                case .pendingApproval:
+                    doneButton
+                case .unavailable:
+                    restoreButton
+                    doneButton
+                case .idle, .loadingProduct, .purchasing, .verifyingPurchase, .restoring:
+                    EmptyView()
+                }
+            }
+        }
+    }
+
+    private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+    }
+
+    private var restoreButton: some View {
+        Button(action: onRestore) {
+            Text("Restore Purchases")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+    }
+
+    private var manageSubscriptionButton: some View {
+        Button {
+            Task { await showManageSubscriptions() }
+        } label: {
+            if isManagingSubscription {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+            } else {
+                Text("Manage Subscription")
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .disabled(isManagingSubscription)
+        .accessibilityLabel("Manage Subscription")
+    }
+
+    private func showManageSubscriptions() async {
+        guard let windowScene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }) else {
+            manageSubscriptionError = "Subscription management is unavailable right now."
+            return
+        }
+
+        isManagingSubscription = true
+        defer { isManagingSubscription = false }
+        do {
+            try await AppStore.showManageSubscriptions(in: windowScene)
+        } catch {
+            manageSubscriptionError = "Apple could not open subscription management. Please try again."
+        }
+    }
+
+    private var doneButton: some View {
+        Button(action: onDismiss) {
+            Text("Done")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+    }
+
+    private func subscriptionPriceDescription(_ product: SubscriptionProductDisplay) -> String {
+        guard let period = product.subscriptionPeriod else {
+            return product.displayPrice
+        }
+        return "\(product.displayPrice) per \(period)"
     }
 }

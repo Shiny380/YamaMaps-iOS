@@ -13,6 +13,9 @@ fileprivate enum SettingsScreenLayout {
 @MainActor
 struct SettingsScreenView: View {
     let state: SettingsScreenState
+    let showsSubscription: Bool
+    let subscriptionStatus: String
+    let onOpenSubscription: () -> Void
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onActionDockSideChange: (MapActionDockSide) -> Void
     let onActiveColorPresetChange: (ActiveColorPreset) -> Void
@@ -32,6 +35,9 @@ struct SettingsScreenView: View {
 
     init(
         state: SettingsScreenState,
+        showsSubscription: Bool = true,
+        subscriptionStatus: String = "Free",
+        onOpenSubscription: @escaping () -> Void = {},
         onSubmitFeedback: @escaping (String?, String?, String) async throws -> Void,
         onActionDockSideChange: @escaping (MapActionDockSide) -> Void,
         onActiveColorPresetChange: @escaping (ActiveColorPreset) -> Void,
@@ -41,6 +47,9 @@ struct SettingsScreenView: View {
         onSignOut: @escaping () async -> Void
     ) {
         self.state = state
+        self.showsSubscription = showsSubscription
+        self.subscriptionStatus = subscriptionStatus
+        self.onOpenSubscription = onOpenSubscription
         self.onSubmitFeedback = onSubmitFeedback
         self.onActionDockSideChange = onActionDockSideChange
         self.onActiveColorPresetChange = onActiveColorPresetChange
@@ -59,6 +68,10 @@ struct SettingsScreenView: View {
         ZStack {
             ScrollView {
                 LazyVStack(spacing: 0) {
+                    if showsSubscription {
+                        subscriptionSection
+                        Divider()
+                    }
                     actionDockSection
                     Divider()
                     activeColorSection
@@ -124,6 +137,22 @@ struct SettingsScreenView: View {
                 self.toastMessage = nil
             }
         }
+    }
+
+    private var subscriptionSection: some View {
+        SettingsListRow(
+            title: "Subscription",
+            supporting: {
+                Text(subscriptionStatus)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+            },
+            trailing: {
+                Button("View") {
+                    onOpenSubscription()
+                }
+            }
+        )
     }
 
     private var actionDockSection: some View {

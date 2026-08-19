@@ -36,6 +36,7 @@
 		A10000012FC91DAE009B15DA /* AppConfig.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = AppConfig.xcconfig; sourceTree = "<group>"; };
 		A10000022FC91DAE009B15DA /* Defaults.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Defaults.xcconfig; sourceTree = "<group>"; };
 		A10000032FC91DAE009B15DA /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig.example; sourceTree = "<group>"; };
+		B10000012FC91DAE009B15DA /* Yama.storekit */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Yama.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -124,6 +125,7 @@
 				A10000012FC91DAE009B15DA /* AppConfig.xcconfig */,
 				A10000022FC91DAE009B15DA /* Defaults.xcconfig */,
 				A10000032FC91DAE009B15DA /* Local.xcconfig.example */,
+				B10000012FC91DAE009B15DA /* Yama.storekit */,
 			);
 			path = Config;
 			sourceTree = "<group>";

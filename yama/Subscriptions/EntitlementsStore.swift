@@ -5,6 +5,8 @@ import Observation
 @Observable
 final class EntitlementsStore {
     private let repository: EntitlementsRepository
+    private let userID: String?
+    private let cacheStore: EntitlementsCacheStore?
     private let refreshInterval: TimeInterval
     private let now: () -> Date
     private var refreshTask: Task<Bool, Never>?
@@ -17,15 +19,24 @@ final class EntitlementsStore {
 
     init(
         repository: EntitlementsRepository,
+        userID: String? = nil,
+        cacheStore: EntitlementsCacheStore? = nil,
         refreshInterval: TimeInterval = 300,
         now: @escaping () -> Date = Date.init
     ) {
         self.repository = repository
+        self.userID = userID?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        self.cacheStore = cacheStore
         self.refreshInterval = refreshInterval
         self.now = now
+        if let userID = self.userID, let cacheStore {
+            current = cacheStore.load(userID: userID, now: now())
+        }
     }
 
     convenience init(
+        userID: String? = nil,
+        cacheStore: EntitlementsCacheStore? = nil,
         refreshInterval: TimeInterval = 300,
         now: @escaping () -> Date = Date.init
     ) {
@@ -35,6 +46,8 @@ final class EntitlementsStore {
                     authRepository: SupabaseAuthRepository(unauthorizedNotifier: UnauthorizedNotifier())
                 )
             ),
+            userID: userID,
+            cacheStore: cacheStore,
             refreshInterval: refreshInterval,
             now: now
         )
@@ -68,7 +81,11 @@ final class EntitlementsStore {
                 }
                 let didChange = self.current != next
                 self.current = next
-                self.lastFetchedAt = self.now()
+                let fetchedAt = self.now()
+                self.lastFetchedAt = fetchedAt
+                if let userID = self.userID, let cacheStore = self.cacheStore {
+                    try? cacheStore.save(next, userID: userID, fetchedAt: fetchedAt)
+                }
                 return didChange
             } catch {
                 guard self.refreshGeneration == generation else {
@@ -80,6 +97,19 @@ final class EntitlementsStore {
         }
         refreshTask = task
         return await task.value
+    }
+
+    @discardableResult
+    func applyVerifiedEntitlements(_ entitlements: UserEntitlements) -> Bool {
+        let didChange = current != entitlements
+        current = entitlements
+        let fetchedAt = now()
+        lastFetchedAt = fetchedAt
+        lastErrorMessage = nil
+        if let userID, let cacheStore {
+            try? cacheStore.save(entitlements, userID: userID, fetchedAt: fetchedAt)
+        }
+        return didChange
     }
 
     @discardableResult
@@ -105,6 +135,12 @@ final class EntitlementsStore {
             return true
         }
         return now().timeIntervalSince(lastFetchedAt) >= refreshInterval
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? {
+        isEmpty ? nil : self
     }
 }
 

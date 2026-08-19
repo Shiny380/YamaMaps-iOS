@@ -45,6 +45,7 @@ struct AppShellView: View {
         .environment(\.appActiveColor, controller.settingsState.activeColorPreset.color)
         .task {
             communityMapOpenRouter.attachHandler(controller)
+            controller.startSubscriptions()
             await controller.loadServerDataIfNeeded()
             controller.flushPendingCommunityMapOpenRequestIfPossible()
         }
@@ -53,10 +54,12 @@ struct AppShellView: View {
                 return
             }
             Task {
+                await controller.refreshSubscriptionsOnForeground()
                 await controller.refreshEntitlementsIfNeeded()
             }
         }
         .onDisappear {
+            controller.stopSubscriptions()
             communityMapOpenRouter.detachHandler(controller)
         }
     }
@@ -125,7 +128,21 @@ private struct AppShellRouteHostView: View {
                 set: { if $0 == nil { controller.dismissProFeaturePrompt() } }
             )
         ) { prompt in
-            ProFeaturePromptView(prompt: prompt, onDismiss: controller.dismissProFeaturePrompt)
+            ProFeaturePromptView(
+                prompt: prompt,
+                purchaseState: controller.subscriptionPurchaseState,
+                subscriptionsEnabled: controller.areSubscriptionsEnabled,
+                onSubscribe: {
+                    Task { await controller.purchaseSubscription() }
+                },
+                onRestore: {
+                    Task { await controller.restoreSubscription() }
+                },
+                onRetry: {
+                    Task { await controller.retrySubscriptionVerification() }
+                },
+                onDismiss: controller.dismissProFeaturePrompt
+            )
         }
         .alert(
             controller.activeExternalFileOpenRequest.map {
@@ -292,6 +309,9 @@ private struct MainMenuShellView: View {
                 MainMenuNavigationContainer {
                     SettingsScreenView(
                         state: controller.settingsState,
+                        showsSubscription: controller.areSubscriptionsEnabled,
+                        subscriptionStatus: controller.subscriptionStatus,
+                        onOpenSubscription: controller.presentSubscriptionOptions,
                         onSubmitFeedback: onSubmitFeedback,
                         onActionDockSideChange: controller.setActionDockSide,
                         onActiveColorPresetChange: controller.setActiveColorPreset,

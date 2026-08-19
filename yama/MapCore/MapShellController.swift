@@ -35,7 +35,25 @@ final class MapShellController: CommunityMapOpenHandling {
     private let runtimeServerEnvironment: RuntimeServerEnvironment
     private let canvasRepository: CanvasRepository
     private let authenticatedHTTPClient: SharedAuthenticatedHTTPClient?
+    private let subscriptionsEnabled: Bool
     let entitlementsStore: EntitlementsStore
+    @ObservationIgnored
+    private lazy var subscriptionCoordinator: SubscriptionCoordinator? = {
+        guard subscriptionsEnabled, let client = authenticatedHTTPClient else {
+            return nil
+        }
+        return SubscriptionCoordinator(
+            userID: user.id,
+            configuration: SubscriptionCoordinator.defaultConfiguration(),
+            storeKit: StoreKitSubscriptionClientAdapter(),
+            syncRepository: AppleSubscriptionSyncRepository(client: client),
+            queue: SubscriptionSyncQueueStore(),
+            entitlementsStore: entitlementsStore,
+            onEntitlementsChanged: { [weak self] in
+                self?.handleEntitlementsChanged()
+            }
+        )
+    }()
     @ObservationIgnored
     private var communityLoadTask: Task<Void, Never>?
     private let mapUIPreferencesStore: MapUIPreferencesStore
@@ -179,6 +197,7 @@ final class MapShellController: CommunityMapOpenHandling {
         forceRefreshStyles: StylesRefresher? = nil,
         authenticatedHTTPClient: SharedAuthenticatedHTTPClient? = nil,
         entitlementsStore: EntitlementsStore? = nil,
+        subscriptionsEnabled: Bool = true,
         loadOfflineRegions: @escaping OfflineRegionsLoader = { .empty },
         currentOfflineRegions: @escaping OfflineRegionsSnapshotLoader = { [] },
         observeOfflineRegions: @escaping OfflineRegionsObserver = { AsyncStream { $0.finish() } },
@@ -203,6 +222,7 @@ final class MapShellController: CommunityMapOpenHandling {
         self.runtimeServerEnvironment = resolvedRuntimeServerEnvironment
         self.canvasRepository = resolvedCanvasRepository
         self.authenticatedHTTPClient = authenticatedHTTPClient
+        self.subscriptionsEnabled = subscriptionsEnabled
         self.entitlementsStore = resolvedEntitlementsStore
         self.mapUIPreferencesStore = resolvedMapUIPreferencesStore
         self.introSeenStore = resolvedIntroSeenStore
@@ -275,7 +295,9 @@ final class MapShellController: CommunityMapOpenHandling {
         let availableRegionsRepository = AvailableRegionsRepository(client: client)
         let baseMapStylesRepository = BaseMapStylesRepository(client: client)
         let entitlementsStore = EntitlementsStore(
-            repository: EntitlementsRepository(client: client)
+            repository: EntitlementsRepository(client: client),
+            userID: user.id,
+            cacheStore: EntitlementsCacheStore()
         )
         let offlineRegionsRepository = OfflineRegionsRepository.shared
 
@@ -304,6 +326,7 @@ final class MapShellController: CommunityMapOpenHandling {
             },
             authenticatedHTTPClient: client,
             entitlementsStore: entitlementsStore,
+            subscriptionsEnabled: SubscriptionFeature.isEnabled,
             loadOfflineRegions: {
                 await offlineRegionsRepository.initializeIfNeeded()
                 return await offlineRegionsRepository.currentBootstrapResult()
@@ -423,8 +446,64 @@ final class MapShellController: CommunityMapOpenHandling {
         entitlementsStore.isLoading
     }
 
+    var areSubscriptionsEnabled: Bool {
+        subscriptionsEnabled
+    }
+
     var hasActiveProEntitlement: Bool {
         entitlements.hasActivePro
+    }
+
+    var subscriptionPurchaseState: SubscriptionPurchaseState {
+        subscriptionCoordinator?.state ?? .unavailable("Subscriptions are unavailable.")
+    }
+
+    var subscriptionStatus: String {
+        guard hasActiveProEntitlement else {
+            return "Free"
+        }
+        guard let expiresAt = entitlements.expiresAt else {
+            return "Pro"
+        }
+        return "Pro until \(expiresAt.formatted(date: .abbreviated, time: .omitted))"
+    }
+
+    func presentSubscriptionOptions() {
+        guard subscriptionsEnabled else {
+            return
+        }
+        proFeaturePrompt = .subscription
+        Task { await subscriptionCoordinator?.preparePaywall() }
+    }
+
+    func startSubscriptions() {
+        subscriptionCoordinator?.start()
+    }
+
+    func stopSubscriptions() {
+        subscriptionCoordinator?.stop()
+    }
+
+    func refreshSubscriptionsOnForeground() async {
+        guard let subscriptionCoordinator else {
+            return
+        }
+        await subscriptionCoordinator.retryPendingSyncs()
+    }
+
+    func purchaseSubscription() async {
+        await subscriptionCoordinator?.purchase()
+    }
+
+    func restoreSubscription() async {
+        await subscriptionCoordinator?.restore()
+    }
+
+    func retrySubscriptionVerification() async {
+        await subscriptionCoordinator?.retryPendingSyncs()
+        if !hasActiveProEntitlement {
+            await subscriptionCoordinator?.preparePaywall()
+        }
     }
 
     func canAccessRegion(_ region: NavRegion) -> Bool {
@@ -458,6 +537,7 @@ final class MapShellController: CommunityMapOpenHandling {
             return
         }
         proFeaturePrompt = .region(name: region.name)
+        Task { await subscriptionCoordinator?.preparePaywall() }
     }
 
     func presentProFeaturePrompt(for layerGroup: LayerGroup) {
@@ -466,6 +546,7 @@ final class MapShellController: CommunityMapOpenHandling {
         }
         sceneUIState = sceneUIState.clearingPresentation()
         proFeaturePrompt = .layer(name: layerGroup.label)
+        Task { await subscriptionCoordinator?.preparePaywall() }
     }
 
     func dismissProFeaturePrompt() {
@@ -1803,6 +1884,11 @@ final class MapShellController: CommunityMapOpenHandling {
         persistSessionSnapshot()
     }
 
+    func handleEntitlementsChanged() {
+        reconcileEntitlementAccess()
+        flushPendingCommunityMapOpenRequestIfPossible()
+    }
+
     private func refreshEntitlements(force: Bool) async {
         let didChange = force
             ? await entitlementsStore.refresh()
@@ -1810,8 +1896,7 @@ final class MapShellController: CommunityMapOpenHandling {
         guard didChange else {
             return
         }
-        reconcileEntitlementAccess()
-        flushPendingCommunityMapOpenRequestIfPossible()
+        handleEntitlementsChanged()
     }
 
     private func reconcileEntitlementAccess() {

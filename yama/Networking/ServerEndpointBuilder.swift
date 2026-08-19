@@ -34,6 +34,10 @@ struct ServerEndpointBuilder {
         try url(pathSegments: ["be", "me", "entitlements"])
     }
 
+    func appleSubscriptionSyncURL() throws -> URL {
+        try url(pathSegments: ["be", "billing", "apple", "sync"])
+    }
+
     func geoJSONPrivateListURL() throws -> URL {
         try url(pathSegments: ["be", "geojson", "list"])
     }
