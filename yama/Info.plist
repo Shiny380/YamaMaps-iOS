@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>SERVER_URL</key>
 	<string>$(SERVER_URL)</string>
 	<key>DEBUG_BUILD</key>
@@ -14,6 +16,10 @@
 	<string>$(GOOGLE_SERVER_CLIENT_ID)</string>
 	<key>MAX_OFFLINE_REGION_TILE_COUNT</key>
 	<string>$(MAX_OFFLINE_REGION_TILE_COUNT)</string>
+	<key>APPLE_PRO_PRODUCT_ID</key>
+	<string>$(APPLE_PRO_PRODUCT_ID)</string>
+	<key>SUBSCRIPTIONS_ENABLED</key>
+	<string>$(SUBSCRIPTIONS_ENABLED)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

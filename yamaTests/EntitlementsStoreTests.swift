@@ -53,6 +53,55 @@ struct EntitlementsStoreTests {
         #expect(client.fetchCallCount == 2)
     }
 
+    @Test func initializesFromValidCachedProEntitlement() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        let cacheStore = EntitlementsCacheStore(storage: EntitlementsStoreCacheStub())
+        let cachedPro = UserEntitlements(
+            isPro: true,
+            expiresAt: Date(timeIntervalSince1970: 1_001),
+            productID: "pro"
+        )
+        try? cacheStore.save(cachedPro, userID: "user-1", fetchedAt: now)
+
+        let store = EntitlementsStore(
+            repository: makeEntitlementsRepository(transport: StubEntitlementsHTTPTransport()),
+            userID: "user-1",
+            cacheStore: cacheStore,
+            now: { now }
+        )
+
+        #expect(store.current == cachedPro)
+        #expect(store.lastFetchedAt == nil)
+    }
+
+    @Test func refreshCachesSuccessfulBackendResponse() async {
+        let now = Date(timeIntervalSince1970: 1_000)
+        let cacheStore = EntitlementsCacheStore(storage: EntitlementsStoreCacheStub())
+        let expected = UserEntitlements(
+            isPro: true,
+            expiresAt: Date(timeIntervalSince1970: 1_001),
+            productID: "pro"
+        )
+        let store = EntitlementsStore(
+            repository: makeEntitlementsRepository(
+                transport: StubEntitlementsHTTPTransport(
+                    entitlements: EntitlementsResponse(
+                        isPro: expected.isPro,
+                        expiresAt: expected.expiresAt,
+                        productID: expected.productID
+                    )
+                )
+            ),
+            userID: "user-1",
+            cacheStore: cacheStore,
+            now: { now }
+        )
+
+        await store.refresh()
+
+        #expect(cacheStore.load(userID: "user-1", now: now) == expected)
+    }
+
     @Test func concurrentRefreshesShareSingleInFlightRequest() async {
         let client = StubEntitlementsHTTPTransport(
             entitlements: EntitlementsResponse(isPro: true, expiresAt: nil, productID: "pro")
@@ -115,5 +164,17 @@ struct EntitlementsStoreTests {
         for _ in 0..<attempts where client.fetchCallCount == 0 {
             await Task.yield()
         }
+    }
+}
+
+private final class EntitlementsStoreCacheStub: EntitlementsCacheKeyValueStoring {
+    private var values: [String: String] = [:]
+
+    func string(forKey key: String) -> String? {
+        values[key]
+    }
+
+    func set(_ value: String?, forKey key: String) {
+        values[key] = value
     }
 }

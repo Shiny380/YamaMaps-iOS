@@ -111,22 +111,22 @@ struct MapSceneLayerSheetView: View {
 
     @ViewBuilder
     private func layerGroupRow(group: LayerGroup, useRadioIcon: Bool) -> some View {
-        let isEnabled = viewState.canAccess(group)
+        let isAccessible = viewState.canAccess(group)
         MapSceneLayerGroupRow(
             group: group,
-            isExpanded: viewState.isExpanded(groupID: group.id) && isEnabled,
+            isExpanded: viewState.isExpanded(groupID: group.id) && isAccessible,
             useRadioIcon: useRadioIcon,
-            isEnabled: isEnabled,
+            isAccessible: isAccessible,
             isLocked: viewState.isLocked(group),
             onExpansionToggle: {
-                guard isEnabled else {
+                guard isAccessible else {
                     onLockedLayerTap(group)
                     return
                 }
                 viewState = viewState.togglingExpanded(groupID: group.id)
             },
             onVisibilityChange: { isVisible in
-                guard isEnabled else {
+                guard isAccessible else {
                     onLockedLayerTap(group)
                     return
                 }
@@ -134,7 +134,7 @@ struct MapSceneLayerSheetView: View {
                 onLayerVisibilityChange(group.id, isVisible)
             },
             onOpacityChange: { opacity in
-                guard isEnabled else {
+                guard isAccessible else {
                     return
                 }
                 viewState = viewState.updatingOpacity(groupID: group.id, opacity: opacity)
@@ -148,7 +148,7 @@ private struct MapSceneLayerGroupRow: View {
     let group: LayerGroup
     let isExpanded: Bool
     let useRadioIcon: Bool
-    let isEnabled: Bool
+    let isAccessible: Bool
     let isLocked: Bool
     let onExpansionToggle: () -> Void
     let onVisibilityChange: (Bool) -> Void
@@ -168,11 +168,11 @@ private struct MapSceneLayerGroupRow: View {
                 } label: {
                     HStack(spacing: 12) {
                         Text(group.label)
-                            .foregroundStyle(isEnabled ? .primary : .secondary)
+                            .foregroundStyle(.primary)
                         if isLocked {
-                            Text("Pro")
+                            Label("Pro", systemImage: "lock.fill")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(.red)
+                                .foregroundStyle(.tint)
                         }
                         Spacer()
                         Image(systemName: symbolName)
@@ -183,7 +183,7 @@ private struct MapSceneLayerGroupRow: View {
                 }
                 .buttonStyle(.plain)
             }
-            .opacity(isEnabled ? 1 : 0.6)
+            .accessibilityHint(isLocked ? "Requires Pro. Opens subscription options." : "")
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: 4) {
@@ -198,7 +198,7 @@ private struct MapSceneLayerGroupRow: View {
                         in: 0...1,
                         step: 0.05
                     )
-                    .disabled(!isEnabled)
+                    .disabled(!isAccessible)
                 }
                 .padding(.leading, 28)
             }
@@ -206,7 +206,7 @@ private struct MapSceneLayerGroupRow: View {
     }
 
     private var symbolName: String {
-        if !isEnabled {
+        if !isAccessible {
             return useRadioIcon ? "circle" : "square"
         }
         if useRadioIcon {

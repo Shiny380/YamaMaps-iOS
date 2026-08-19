@@ -110,7 +110,7 @@ private struct RegionsOnlineContentView: View {
                             ForEach(currentRegion.subRegions, id: \.name) { region in
                                 RegionCard(
                                     region: region,
-                                    isEnabled: controller.isEntitlementsLoading || controller.canAccessRegion(region),
+                                    isAccessPending: controller.isEntitlementsLoading,
                                     isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(region),
                                     onTap: { controller.handleRegionsOnlineRegionTap(region) },
                                     onInfoTap: { onRegionInfoSelected(region) }
@@ -120,8 +120,8 @@ private struct RegionsOnlineContentView: View {
                             ForEach(controller.regionProviders, id: \.id) { provider in
                                 ProviderRegionSection(
                                     provider: provider,
-                                    isRegionEnabled: {
-                                        controller.isEntitlementsLoading || controller.canAccessRegion($0)
+                                    isRegionAccessPending: { _ in
+                                        controller.isEntitlementsLoading
                                     },
                                     isRegionLocked: {
                                         !controller.isEntitlementsLoading && controller.isRegionLocked($0)
@@ -209,7 +209,7 @@ private struct RegionNavigationHeader: View {
 @MainActor
 private struct ProviderRegionSection: View {
     let provider: MapRegionProvider
-    let isRegionEnabled: (NavRegion) -> Bool
+    let isRegionAccessPending: (NavRegion) -> Bool
     let isRegionLocked: (NavRegion) -> Bool
     let onRegionTap: (NavRegion) -> Void
     let onRegionInfoTap: (NavRegion) -> Void
@@ -223,7 +223,7 @@ private struct ProviderRegionSection: View {
             ForEach(provider.navRegions, id: \.name) { region in
                 RegionCard(
                     region: region,
-                    isEnabled: isRegionEnabled(region),
+                    isAccessPending: isRegionAccessPending(region),
                     isLocked: isRegionLocked(region),
                     onTap: { onRegionTap(region) },
                     onInfoTap: { onRegionInfoTap(region) }
@@ -237,7 +237,7 @@ private struct ProviderRegionSection: View {
 @MainActor
 private struct RegionCard: View {
     let region: NavRegion
-    let isEnabled: Bool
+    let isAccessPending: Bool
     let isLocked: Bool
     let onTap: () -> Void
     let onInfoTap: () -> Void
@@ -252,7 +252,7 @@ private struct RegionCard: View {
                 HStack(spacing: 8) {
                     Text(region.name)
                         .font(.headline)
-                        .foregroundStyle(isEnabled ? .primary : .secondary)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
 
                     Spacer(minLength: 8)
@@ -262,9 +262,9 @@ private struct RegionCard: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                     } else if isLocked {
-                        Text("Pro")
+                        Label("Pro", systemImage: "lock.fill")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.tint)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -282,7 +282,8 @@ private struct RegionCard: View {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(Color(uiColor: .separator).opacity(0.18), lineWidth: 1)
             }
-            .opacity(isEnabled ? 1 : 0.6)
+            .opacity(isAccessPending ? 0.6 : 1)
+            .accessibilityHint(isLocked ? "Requires Pro. Opens subscription options." : "")
 
             if showsInfoButton {
                 Button(action: onInfoTap) {

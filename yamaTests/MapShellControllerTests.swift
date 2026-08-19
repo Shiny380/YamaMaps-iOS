@@ -250,7 +250,8 @@ struct MapShellControllerTests {
             refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
             loadCachedStyles: { [] },
             refreshStyles: { [] },
-            entitlementsStore: entitlementsStore
+            entitlementsStore: entitlementsStore,
+            subscriptionsEnabled: false
         )
 
         controller.openOnlineRegionFromRegions(region)
@@ -2165,6 +2166,21 @@ struct MapShellControllerTests {
         #expect(request.selectedSourceIDs == ["roads", "buildings"])
         #expect(controller.offlineRegions == [createdRow])
         #expect(controller.errorMessage == nil)
+    }
+
+    @Test func subscriptionOptionsPresentReusablePaywall() {
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        controller.presentSubscriptionOptions()
+
+        #expect(controller.proFeaturePrompt == .subscription)
     }
 }
 
