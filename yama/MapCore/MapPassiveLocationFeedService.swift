@@ -1,48 +1,25 @@
 import Foundation
 
-struct MapPassiveLocationFeedConfiguration: Equatable, Sendable {
-    let updateIntervalSeconds: TimeInterval
-    let minimumDistanceMeters: Double
-
-    init(
-        updateIntervalSeconds: TimeInterval = 1,
-        minimumDistanceMeters: Double = 0
-    ) {
-        self.updateIntervalSeconds = updateIntervalSeconds
-        self.minimumDistanceMeters = minimumDistanceMeters
-    }
-}
-
 protocol MapPassiveLocationSubscription: AnyObject {
     func stop()
 }
 
 protocol MapPassiveLocationProviding: AnyObject {
-    func lastKnownLocation() async throws -> MapCurrentLocation?
+    func lastKnownLocation() async -> MapCurrentLocation?
 
     func startPassiveUpdates(
-        configuration: MapPassiveLocationFeedConfiguration,
         onUpdate: @escaping @Sendable (MapCurrentLocation) -> Void,
-        onFailure: @escaping @Sendable (Error) -> Void
-    ) throws -> any MapPassiveLocationSubscription
+        onFailure: @escaping @Sendable () -> Void
+    ) -> any MapPassiveLocationSubscription
 }
 
 @MainActor
 final class MapPassiveLocationFeedService {
     private let provider: any MapPassiveLocationProviding
-    private let configuration: MapPassiveLocationFeedConfiguration
-
-    private(set) var activeRestartToken: Int?
-    private(set) var isRunning = false
-
     private var subscription: (any MapPassiveLocationSubscription)?
 
-    init(
-        provider: any MapPassiveLocationProviding,
-        configuration: MapPassiveLocationFeedConfiguration? = nil
-    ) {
+    init(provider: any MapPassiveLocationProviding) {
         self.provider = provider
-        self.configuration = configuration ?? MapPassiveLocationFeedConfiguration()
     }
 
     func refresh(
@@ -60,46 +37,35 @@ final class MapPassiveLocationFeedService {
             return
         }
 
-        if isRunning, activeRestartToken == passiveLocation.restartToken {
+        guard subscription == nil else {
             return
         }
 
-        stop()
-
-        if let location = try? await provider.lastKnownLocation() {
+        if let location = await provider.lastKnownLocation() {
             onLocation(location)
         }
 
-        do {
-            let healthyState = passiveLocation.markingHealthy()
-            subscription = try provider.startPassiveUpdates(
-                configuration: configuration,
-                onUpdate: { location in
-                    Task { @MainActor in
-                        onPassiveLocationState(healthyState)
-                        onLocation(location)
-                    }
-                },
-                onFailure: { _ in
-                    Task { @MainActor in
-                        onPassiveLocationState(unhealthyState)
-                        onFailure()
-                    }
+        let healthyState = passiveLocation.markingHealthy()
+        subscription = provider.startPassiveUpdates(
+            onUpdate: { location in
+                Task { @MainActor in
+                    onPassiveLocationState(healthyState)
+                    onLocation(location)
                 }
-            )
-            activeRestartToken = passiveLocation.restartToken
-            isRunning = true
-            onPassiveLocationState(healthyState)
-        } catch {
-            onPassiveLocationState(unhealthyState)
-            onFailure()
-        }
+            },
+            onFailure: { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.stop()
+                    onPassiveLocationState(unhealthyState)
+                    onFailure()
+                }
+            }
+        )
+        onPassiveLocationState(healthyState)
     }
 
     func stop() {
         subscription?.stop()
         subscription = nil
-        activeRestartToken = nil
-        isRunning = false
     }
 }

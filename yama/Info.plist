@@ -4,6 +4,8 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>SERVER_URL</key>
 	<string>$(SERVER_URL)</string>
 	<key>DEBUG_BUILD</key>

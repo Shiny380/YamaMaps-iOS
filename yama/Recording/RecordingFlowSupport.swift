@@ -55,7 +55,7 @@ func continuePendingRecordingAction(
     action: PendingRecordingAction?,
     session: RecordingSessionStore,
     resolveCurrentRecordingRegionMetadata: () -> RecordingRegionMetadata?,
-    captureController: any RecordingCaptureControlling
+    handleRecordingAction: (RecordingServiceAction) async -> Void
 ) async {
     guard let action else {
         return
@@ -64,9 +64,9 @@ func continuePendingRecordingAction(
     session.ensureDraft(regionMetadata: resolveCurrentRecordingRegionMetadata())
     switch action {
     case .start:
-        await captureController.start()
+        await handleRecordingAction(.start)
     case .resume:
-        await captureController.resume()
+        await handleRecordingAction(.resume)
     }
 }
 
@@ -75,7 +75,7 @@ func applyRecordingExit(
     trigger: RecordingExitTrigger,
     session: RecordingSessionStore,
     setActivityState: (MapActivityState) -> Void,
-    captureController: (any RecordingCaptureControlling)? = nil,
+    stopRecording: (() -> Void)? = nil,
     dismissSaveDialog: () -> Void = {},
     dismissCancelDialog: () -> Void = {},
     clearPendingPermissionAction: () -> Void = {}
@@ -86,7 +86,7 @@ func applyRecordingExit(
     dismissCancelDialog()
 
     if resolution.shouldStopBackgroundCapture {
-        captureController?.stop()
+        stopRecording?()
     }
     if resolution.shouldClearDraft {
         session.clearDraft()

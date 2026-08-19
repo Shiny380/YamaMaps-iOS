@@ -31,17 +31,20 @@ struct MapLocationInteractionState: Equatable, Sendable {
 struct MapLocationInteractionResult: Equatable, Sendable {
     let state: MapLocationInteractionState
     let requestsPermission: Bool
+    let opensSettings: Bool
     let camera: SavedMapCamera?
     let toastMessage: String?
 
     init(
         state: MapLocationInteractionState,
         requestsPermission: Bool = false,
+        opensSettings: Bool = false,
         camera: SavedMapCamera? = nil,
         toastMessage: String? = nil
     ) {
         self.state = state
         self.requestsPermission = requestsPermission
+        self.opensSettings = opensSettings
         self.camera = camera
         self.toastMessage = toastMessage
     }
@@ -72,6 +75,8 @@ enum MapLocationInteractionPolicy {
                 ),
                 requestsPermission: true
             )
+        case .openSettings:
+            return MapLocationInteractionResult(state: state, opensSettings: true)
         case .resolveCurrentLocation:
             return resolvePendingButtonActionIfNeeded(
                 state: MapLocationInteractionState(
@@ -173,8 +178,11 @@ enum MapLocationInteractionPolicy {
     ) -> MapLocationInteractionResult {
         let failedLocationState = state.locationState
             .updatingPassiveLocation(state.locationState.passiveLocation.markingFailure())
-        let shouldNotifyUnavailable = (state.isAwaitingButtonResolution || failedLocationState.followMode.isTrackingActive) && !state.hasShownUnavailableNotice
-        let nextLocationState = (state.isAwaitingButtonResolution || failedLocationState.followMode.isTrackingActive)
+        let isAwaitingLocation = state.isAwaitingButtonResolution || failedLocationState.followMode.isTrackingActive
+        let shouldStopTracking = isAwaitingLocation
+            && (!failedLocationState.permission.isAuthorized || failedLocationState.currentLocation == nil)
+        let shouldNotifyUnavailable = isAwaitingLocation && shouldStopTracking && !state.hasShownUnavailableNotice
+        let nextLocationState = shouldStopTracking
             ? failedLocationState.updatingFollowMode(.none)
             : failedLocationState
         return MapLocationInteractionResult(

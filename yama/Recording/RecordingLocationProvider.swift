@@ -26,9 +26,8 @@ struct RecordingLocationManagerConfiguration: Equatable, Sendable {
 }
 
 @MainActor
-final class MapScreenRecordingLocationProvider: NSObject, RecordingLocationProviding, RecordingCurrentLocationResolving, CLLocationManagerDelegate {
+final class MapScreenRecordingLocationProvider: NSObject, RecordingLocationProviding, CLLocationManagerDelegate {
     private let locationManager = CLLocationManager()
-    private var singleLocationContinuation: CheckedContinuation<MapCurrentLocation?, Never>?
     private var updateSubscription: CLLocationManagerRecordingSubscription?
 
     var hasLocationPermission = false
@@ -46,16 +45,6 @@ final class MapScreenRecordingLocationProvider: NSObject, RecordingLocationProvi
 
     func lastKnownLocation() async throws -> MapCurrentLocation? {
         fallbackLocation ?? locationManager.location.map(recordingMapCurrentLocation)
-    }
-
-    func resolveCurrentLocation() async throws -> MapCurrentLocation? {
-        if let fallbackLocation {
-            return fallbackLocation
-        }
-        return await withCheckedContinuation { continuation in
-            singleLocationContinuation = continuation
-            locationManager.requestLocation()
-        }
     }
 
     func startRecordingUpdates(
@@ -82,10 +71,6 @@ final class MapScreenRecordingLocationProvider: NSObject, RecordingLocationProvi
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         let resolvedLocations = locations.map(recordingMapCurrentLocation)
-        if let continuation = singleLocationContinuation {
-            singleLocationContinuation = nil
-            continuation.resume(returning: resolvedLocations.last)
-        }
         fallbackLocation = resolvedLocations.last ?? fallbackLocation
         updateSubscription?.onAvailabilityChange?(true)
         if !resolvedLocations.isEmpty {
@@ -97,10 +82,6 @@ final class MapScreenRecordingLocationProvider: NSObject, RecordingLocationProvi
         if let coreLocationError = error as? CLError,
            coreLocationError.code == .locationUnknown {
             return
-        }
-        if let continuation = singleLocationContinuation {
-            singleLocationContinuation = nil
-            continuation.resume(returning: nil)
         }
         updateSubscription?.onFailure?(error)
     }

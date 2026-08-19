@@ -33,7 +33,8 @@ func calculateRecordedRouteDistanceMeters(_ points: [RecordedTrackPoint]) -> Dou
 
 func calculateRecordedRouteStats(
     points: [RecordedTrackPoint],
-    recordedDurationMilliseconds: Int64?
+    recordedDurationMilliseconds: Int64?,
+    minimumPaceDistanceMeters: Double = 0
 ) -> RecordedRouteStats {
     let totalDistanceMeters = calculateRecordedRouteDistanceMeters(points)
     let elevationChange = calculateRecordedRouteElevationChange(points)
@@ -41,10 +42,12 @@ func calculateRecordedRouteStats(
         totalDistanceMeters: totalDistanceMeters,
         totalAscentMeters: elevationChange.ascentMeters,
         totalDescentMeters: elevationChange.descentMeters,
-        averagePaceMillisecondsPerKilometer: calculateAveragePaceMillisecondsPerKilometer(
-            totalDistanceMeters: totalDistanceMeters,
-            recordedDurationMilliseconds: recordedDurationMilliseconds
-        )
+        averagePaceMillisecondsPerKilometer: totalDistanceMeters >= minimumPaceDistanceMeters
+            ? calculateAveragePaceMillisecondsPerKilometer(
+                totalDistanceMeters: totalDistanceMeters,
+                recordedDurationMilliseconds: recordedDurationMilliseconds
+            )
+            : nil
     )
 }
 

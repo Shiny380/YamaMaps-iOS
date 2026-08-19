@@ -2,80 +2,44 @@ import Foundation
 import UserNotifications
 
 private let recordingNotificationRequestIdentifier = "route_recording"
-private let recordingNotificationCategoryStart = "route_recording_start"
-private let recordingNotificationCategoryResume = "route_recording_resume"
-private let recordingNotificationCategoryPause = "route_recording_pause"
-private let recordingNotificationActionStart = "route_recording_action_start"
-private let recordingNotificationActionResume = "route_recording_action_resume"
-private let recordingNotificationActionPause = "route_recording_action_pause"
-private let recordingNotificationActionStop = "route_recording_action_stop"
 
-func resolveRecordingNotificationCategoryIdentifier(_ action: RecordingNotificationAction) -> String {
-    switch action {
-    case .start:
-        recordingNotificationCategoryStart
-    case .resume:
-        recordingNotificationCategoryResume
-    case .pause:
-        recordingNotificationCategoryPause
-    }
+struct RecordingNotificationModel: Equatable, Sendable {
+    let title: String
+    let contentText: String
 }
 
-func resolveRecordingServiceAction(notificationActionIdentifier: String) -> RecordingServiceAction? {
-    switch notificationActionIdentifier {
-    case recordingNotificationActionStart:
-        .start
-    case recordingNotificationActionResume:
-        .resume
-    case recordingNotificationActionPause:
-        .pause
-    case recordingNotificationActionStop:
-        .stop
-    default:
-        nil
-    }
+func resolveRecordingNotificationModel(_ state: RecordingPresentationState) -> RecordingNotificationModel {
+    RecordingNotificationModel(
+        title: "Route recording",
+        contentText: state.message
+    )
 }
 
 @MainActor
-final class RecordingNotificationCoordinator: NSObject {
+final class RecordingNotificationCoordinator {
     private let center: UNUserNotificationCenter
-    private var actionHandler: ((RecordingServiceAction) async -> Void)?
+    private(set) var isActive = false
 
     init(center: UNUserNotificationCenter = .current()) {
         self.center = center
-        super.init()
     }
 
-    func configure() {
-        center.delegate = self
-        center.setNotificationCategories([
-            makeCategory(
-                identifier: recordingNotificationCategoryStart,
-                primaryActionIdentifier: recordingNotificationActionStart,
-                primaryActionTitle: "Start"
-            ),
-            makeCategory(
-                identifier: recordingNotificationCategoryResume,
-                primaryActionIdentifier: recordingNotificationActionResume,
-                primaryActionTitle: "Resume"
-            ),
-            makeCategory(
-                identifier: recordingNotificationCategoryPause,
-                primaryActionIdentifier: recordingNotificationActionPause,
-                primaryActionTitle: "Pause"
-            )
-        ])
+    func activate() {
+        isActive = true
     }
 
-    func setActionHandler(_ actionHandler: @escaping (RecordingServiceAction) async -> Void) {
-        self.actionHandler = actionHandler
+    func deactivate() {
+        clear()
+        isActive = false
     }
 
     func publish(_ model: RecordingNotificationModel) {
+        guard isActive else {
+            return
+        }
         let content = UNMutableNotificationContent()
         content.title = model.title
         content.body = model.contentText
-        content.categoryIdentifier = resolveRecordingNotificationCategoryIdentifier(model.action)
         content.sound = nil
         content.threadIdentifier = recordingNotificationRequestIdentifier
         if #available(iOS 15.0, *) {
@@ -95,65 +59,5 @@ final class RecordingNotificationCoordinator: NSObject {
     func clear() {
         center.removePendingNotificationRequests(withIdentifiers: [recordingNotificationRequestIdentifier])
         center.removeDeliveredNotifications(withIdentifiers: [recordingNotificationRequestIdentifier])
-    }
-
-    private func makeCategory(
-        identifier: String,
-        primaryActionIdentifier: String,
-        primaryActionTitle: String
-    ) -> UNNotificationCategory {
-        UNNotificationCategory(
-            identifier: identifier,
-            actions: [
-                UNNotificationAction(
-                    identifier: primaryActionIdentifier,
-                    title: primaryActionTitle
-                ),
-                UNNotificationAction(
-                    identifier: recordingNotificationActionStop,
-                    title: "Stop",
-                    options: [.destructive]
-                )
-            ],
-            intentIdentifiers: [],
-            options: []
-        )
-    }
-}
-
-extension RecordingNotificationCoordinator: UNUserNotificationCenterDelegate {
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        []
-    }
-
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
-        let action: RecordingServiceAction?
-        switch response.actionIdentifier {
-        case recordingNotificationActionStart:
-            action = .start
-        case recordingNotificationActionResume:
-            action = .resume
-        case recordingNotificationActionPause:
-            action = .pause
-        case recordingNotificationActionStop:
-            action = .stop
-        default:
-            action = nil
-        }
-        guard let action else {
-            return
-        }
-        await MainActor.run {
-            let handler = self.actionHandler
-            Task {
-                await handler?(action)
-            }
-        }
     }
 }

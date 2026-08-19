@@ -350,6 +350,10 @@ enum MapLocationPermissionState: String, Equatable, Sendable, Codable {
     var isAuthorized: Bool {
         isAuthorizedForMap
     }
+
+    var canRequestAuthorization: Bool {
+        self == .notDetermined
+    }
 }
 
 struct MapCurrentLocation: Equatable, Sendable, Codable {
@@ -505,36 +509,21 @@ enum MapFollowMode: String, Equatable, Sendable, Codable {
 
 struct MapPassiveLocationState: Equatable, Sendable, Codable {
     let isHealthy: Bool
-    let restartToken: Int
 
-    init(
-        isHealthy: Bool = false,
-        restartToken: Int = 0
-    ) {
+    init(isHealthy: Bool = false) {
         self.isHealthy = isHealthy
-        self.restartToken = max(0, restartToken)
     }
 
     func markingHealthy() -> MapPassiveLocationState {
-        MapPassiveLocationState(isHealthy: true, restartToken: restartToken)
+        MapPassiveLocationState(isHealthy: true)
     }
 
     func markingFailure() -> MapPassiveLocationState {
-        MapPassiveLocationState(isHealthy: false, restartToken: restartToken)
+        MapPassiveLocationState(isHealthy: false)
     }
 
     func syncingPermission(isAuthorized: Bool) -> MapPassiveLocationState {
         isAuthorized ? self : markingFailure()
-    }
-
-    func requestingRestartIfNeeded(hasPermission: Bool) -> MapPassiveLocationState {
-        guard hasPermission, !isHealthy else {
-            return self
-        }
-        return MapPassiveLocationState(
-            isHealthy: isHealthy,
-            restartToken: restartToken + 1
-        )
     }
 }
 

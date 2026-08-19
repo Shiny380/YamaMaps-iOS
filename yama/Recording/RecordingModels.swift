@@ -8,7 +8,6 @@ enum RecordingStatus: String, Equatable, Sendable, Codable {
 
 enum RecordingInterruptionReason: String, Equatable, Sendable, Codable {
     case permissionLost
-    case notificationPermissionRequired
     case locationUnavailable
     case providerInterrupted
     case providerCallbackFailed
