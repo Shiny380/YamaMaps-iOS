@@ -20,13 +20,16 @@ struct EntitlementsResponse: Codable, Equatable, Sendable {
 struct EntitlementsRepository {
     private let client: SharedAuthenticatedHTTPClient
     private let endpoints: ServerEndpointBuilder
+    private let now: () -> Date
 
     init(
         client: SharedAuthenticatedHTTPClient,
-        endpoints: ServerEndpointBuilder
+        endpoints: ServerEndpointBuilder,
+        now: @escaping () -> Date = Date.init
     ) {
         self.client = client
         self.endpoints = endpoints
+        self.now = now
     }
 
     init(client: SharedAuthenticatedHTTPClient) {
@@ -44,10 +47,14 @@ struct EntitlementsRepository {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let entitlements = try decoder.decode(EntitlementsResponse.self, from: response.body)
-        return UserEntitlements(
+        let resolvedEntitlements = UserEntitlements(
             isPro: entitlements.isPro,
             expiresAt: entitlements.expiresAt,
             productID: entitlements.productID
         )
+        guard resolvedEntitlements.hasActivePro(at: now()) else {
+            return .free
+        }
+        return resolvedEntitlements
     }
 }

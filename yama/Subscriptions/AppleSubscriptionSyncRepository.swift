@@ -83,7 +83,7 @@ struct AppleSubscriptionSyncRepository: AppleSubscriptionSyncing {
         guard let decoded = try? decoder.decode(AppleSubscriptionSyncResponse.self, from: response.body),
               decoded.provider == "apple",
               decoded.productID == Self.backendProProductID,
-              !decoded.isPro || (decoded.expiresAt ?? .distantPast) > Date() else {
+              !decoded.isPro || decoded.entitlements.hasActivePro(at: Date()) else {
             throw AppleSubscriptionSyncError.invalidResponse
         }
         return decoded

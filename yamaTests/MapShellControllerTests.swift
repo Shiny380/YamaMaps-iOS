@@ -148,7 +148,11 @@ struct MapShellControllerTests {
     @Test func loadServerDataIfNeededRefreshesEntitlementsBeforeServerData() async {
         var events: [String] = []
         let client = StubEntitlementsHTTPTransport(
-            entitlements: EntitlementsResponse(isPro: true, expiresAt: nil, productID: "pro"),
+            entitlements: EntitlementsResponse(
+                isPro: true,
+                expiresAt: .distantFuture,
+                productID: "pro"
+            ),
             onFetch: { events.append("entitlements") }
         )
         let controller = MapShellController(
@@ -177,7 +181,11 @@ struct MapShellControllerTests {
 
     @Test func proRegionTapWaitsForEntitlementVerificationThenOpens() async {
         let client = StubEntitlementsHTTPTransport(
-            entitlements: EntitlementsResponse(isPro: true, expiresAt: nil, productID: "pro")
+            entitlements: EntitlementsResponse(
+                isPro: true,
+                expiresAt: .distantFuture,
+                productID: "pro"
+            )
         )
         client.responseDelayNanoseconds = 100_000_000
         let entitlementsStore = EntitlementsStore(
@@ -288,7 +296,11 @@ struct MapShellControllerTests {
 
     @Test func refreshEntitlementsIfNeededClearsSelectedRegionAfterDowngrade() async {
         let client = StubEntitlementsHTTPTransport(
-            entitlements: EntitlementsResponse(isPro: true, expiresAt: nil, productID: "pro")
+            entitlements: EntitlementsResponse(
+                isPro: true,
+                expiresAt: .distantFuture,
+                productID: "pro"
+            )
         )
         let store = EntitlementsStore(
             repository: makeEntitlementsRepository(transport: client),
@@ -379,7 +391,7 @@ struct MapShellControllerTests {
         #expect(controller.selectedTarget == nil)
     }
 
-    @Test func restoresMainMenuTabStateFromPersistedSessionSnapshot() throws {
+    @Test func startsOnRegionsWhenSnapshotHasPersistedMainMenuTab() throws {
         let store = StubMapSessionStore(
             snapshot: MapSessionSnapshot(
                 selectedMainMenuTab: .library,
@@ -397,7 +409,7 @@ struct MapShellControllerTests {
             refreshStyles: { [] }
         )
 
-        #expect(controller.selectedMainMenuTab == .library)
+        #expect(controller.selectedMainMenuTab == .regions)
         #expect(controller.mapReturnTab == .settings)
         #expect(controller.selectedRegionsTab == .offline)
     }
@@ -437,7 +449,7 @@ struct MapShellControllerTests {
         #expect(controller.selectedRegionsTab == .offline)
         let savedSnapshot = try #require(store.savedSnapshots.last)
         let persistedSnapshot = try #require(savedSnapshot)
-        #expect(persistedSnapshot.selectedMainMenuTab == .library)
+        #expect(persistedSnapshot.selectedMainMenuTab == nil)
         #expect(persistedSnapshot.mapReturnTab == .settings)
         #expect(persistedSnapshot.selectedRegionsTab == .offline)
     }

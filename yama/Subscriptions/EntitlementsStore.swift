@@ -84,7 +84,7 @@ final class EntitlementsStore {
                 let fetchedAt = self.now()
                 self.lastFetchedAt = fetchedAt
                 if let userID = self.userID, let cacheStore = self.cacheStore {
-                    try? cacheStore.save(next, userID: userID, fetchedAt: fetchedAt)
+                    try? cacheStore.save(next, userID: userID)
                 }
                 return didChange
             } catch {
@@ -107,7 +107,7 @@ final class EntitlementsStore {
         lastFetchedAt = fetchedAt
         lastErrorMessage = nil
         if let userID, let cacheStore {
-            try? cacheStore.save(entitlements, userID: userID, fetchedAt: fetchedAt)
+            try? cacheStore.save(entitlements, userID: userID)
         }
         return didChange
     }

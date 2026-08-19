@@ -10,7 +10,11 @@ struct EntitlementsRepositoryTests {
             headers: [:],
             body: Data("{\"is_pro\":true,\"expires_at\":\"2026-08-01T12:00:00Z\",\"product_id\":\"pro\"}".utf8)
         ))
-        let repository = makeRepository(transport: transport, accessToken: "access-token")
+        let repository = makeRepository(
+            transport: transport,
+            accessToken: "access-token",
+            now: { Date(timeIntervalSince1970: 1_700_000_000) }
+        )
 
         let entitlements = try await repository.fetchCurrentUserEntitlements()
 
@@ -23,6 +27,29 @@ struct EntitlementsRepositoryTests {
         #expect(transport.requests[0].method == .get)
         #expect(transport.requests[0].url.absoluteString == "https://example.com/v1/be/me/entitlements")
         #expect(transport.requests[0].headers["Authorization"] == "Bearer access-token")
+    }
+
+    @Test func fetchCurrentUserEntitlementsTreatsProWithoutExpiryAsFree() async throws {
+        let repository = makeRepository(transport: EntitlementsHTTPTransport(response: HTTPResponse(
+            statusCode: 200,
+            headers: [:],
+            body: Data("{\"is_pro\":true,\"expires_at\":null,\"product_id\":\"pro\"}".utf8)
+        )))
+
+        #expect(try await repository.fetchCurrentUserEntitlements() == .free)
+    }
+
+    @Test func fetchCurrentUserEntitlementsTreatsExpiredProAsFree() async throws {
+        let repository = makeRepository(
+            transport: EntitlementsHTTPTransport(response: HTTPResponse(
+                statusCode: 200,
+                headers: [:],
+                body: Data("{\"is_pro\":true,\"expires_at\":\"2026-08-01T12:00:00Z\",\"product_id\":\"pro\"}".utf8)
+            )),
+            now: { Date(timeIntervalSince1970: 1_800_000_000) }
+        )
+
+        #expect(try await repository.fetchCurrentUserEntitlements() == .free)
     }
 
     @Test func fetchCurrentUserEntitlementsParsesFreeResponse() async throws {
@@ -50,7 +77,8 @@ struct EntitlementsRepositoryTests {
 
     private func makeRepository(
         transport: any HTTPTransporting,
-        accessToken: String? = nil
+        accessToken: String? = nil,
+        now: @escaping () -> Date = Date.init
     ) -> EntitlementsRepository {
         EntitlementsRepository(
             client: SharedAuthenticatedHTTPClient(
@@ -61,7 +89,8 @@ struct EntitlementsRepositoryTests {
             endpoints: ServerEndpointBuilder(environmentProvider: RuntimeServerEnvironment(
                 configProvider: StubServerBaseURLProvider(serverURL: "https://example.com"),
                 allowsRuntimeOverride: true
-            ))
+            )),
+            now: now
         )
     }
 }

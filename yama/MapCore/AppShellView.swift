@@ -5,6 +5,7 @@ struct AppShellView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var controller: MapShellController
     private let communityMapOpenRouter: CommunityMapOpenRouter
+    private let sessionHealth: AuthSessionHealth
     private let pendingExternalOpenURL: URL?
     private let onConsumePendingExternalOpenURL: () -> Void
     private let onSubmitFeedback: (String?, String?, String) async throws -> Void
@@ -12,6 +13,7 @@ struct AppShellView: View {
 
     init(
         user: User,
+        sessionHealth: AuthSessionHealth,
         unauthorizedNotifier: UnauthorizedNotifier,
         communityMapOpenRouter: CommunityMapOpenRouter,
         pendingExternalOpenURL: URL? = nil,
@@ -27,6 +29,7 @@ struct AppShellView: View {
             )
         )
         self.communityMapOpenRouter = communityMapOpenRouter
+        self.sessionHealth = sessionHealth
         self.pendingExternalOpenURL = pendingExternalOpenURL
         self.onConsumePendingExternalOpenURL = onConsumePendingExternalOpenURL
         self.onSubmitFeedback = onSubmitFeedback
@@ -48,6 +51,14 @@ struct AppShellView: View {
             controller.startSubscriptions()
             await controller.loadServerDataIfNeeded()
             controller.flushPendingCommunityMapOpenRequestIfPossible()
+        }
+        .onChange(of: sessionHealth) { previous, current in
+            guard didRecoverSession(from: previous, to: current) else {
+                return
+            }
+            Task {
+                await controller.refreshEntitlementsAfterSessionRecovery()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else {

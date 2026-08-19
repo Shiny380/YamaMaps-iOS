@@ -45,4 +45,11 @@ struct AuthStateTests {
         #expect(AuthState.signedIn(sessionHealth: .degraded).isSessionDegraded)
         #expect(AuthState.signedIn(sessionHealth: .reauthenticationRequired).isReauthenticationRequired)
     }
+
+    @Test func detectsSessionRecovery() {
+        #expect(didRecoverSession(from: .initializing, to: .healthy))
+        #expect(didRecoverSession(from: .reauthenticationRequired, to: .healthy))
+        #expect(didRecoverSession(from: .healthy, to: .healthy) == false)
+        #expect(didRecoverSession(from: .initializing, to: .degraded) == false)
+    }
 }
