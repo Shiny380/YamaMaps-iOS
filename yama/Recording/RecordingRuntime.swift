@@ -11,6 +11,7 @@ final class SharedRecordingRuntime {
     let entryService: RecordingEntryService
     let captureController: RecordingCaptureController
     let notificationCoordinator: RecordingNotificationCoordinator
+    let liveActivityCoordinator: RecordingLiveActivityCoordinator
     let backgroundShell: RecordingBackgroundShell
 
     private let notificationPermissionState = RecordingNotificationPermissionState()
@@ -21,7 +22,7 @@ final class SharedRecordingRuntime {
         self.session = session
         self.locationProvider = locationProvider
         let notificationCoordinator = RecordingNotificationCoordinator()
-        self.entryService = RecordingEntryService(currentLocationResolver: locationProvider)
+        self.entryService = RecordingEntryService()
         self.captureController = RecordingCaptureController(
             session: session,
             locationProvider: locationProvider,
@@ -30,32 +31,54 @@ final class SharedRecordingRuntime {
             }
         )
         self.notificationCoordinator = notificationCoordinator
+        notificationCoordinator.clear()
+        let liveActivityCoordinator = RecordingLiveActivityCoordinator(
+            fallbackActivator: { [notificationCoordinator] in
+                notificationCoordinator.activate()
+            },
+            fallbackPublisher: { [notificationCoordinator] in
+                notificationCoordinator.publish($0)
+            },
+            fallbackDeactivator: { [notificationCoordinator] in
+                notificationCoordinator.deactivate()
+            },
+            fallbackIsAvailable: { [notificationPermissionState] in
+                notificationPermissionState.isGranted
+            }
+        )
+        self.liveActivityCoordinator = liveActivityCoordinator
         self.backgroundShell = RecordingBackgroundShell(
             session: session,
             captureController: captureController,
-            hasNotificationPermission: { [notificationPermissionState] in
-                notificationPermissionState.isGranted
-            },
             hasLocationPermission: { [locationProvider] in
                 locationProvider.authorizationStatus == .authorizedAlways
             },
-            publishNotification: { [notificationCoordinator] in
-                notificationCoordinator.publish($0)
-            },
-            clearNotification: { [notificationCoordinator] in
-                notificationCoordinator.clear()
-            }
+            presentationPublisher: liveActivityCoordinator
         )
         captureController.onRecordingStateChange = { [weak self] in
-            self?.backgroundShell.refreshNotificationIfNeeded()
+            Task {
+                await self?.backgroundShell.refreshPresentationIfNeeded()
+            }
         }
-        notificationCoordinator.setActionHandler { [weak self] action in
-            guard let self else {
+        RouteRecordingLiveActivityActionHandler.handler = { [weak self] action in
+            guard let action = RecordingServiceAction(rawValue: action.rawValue) else {
                 return
             }
-            _ = await self.refreshNotificationPermission()
-            _ = await self.backgroundShell.handle(action: action)
+            await self?.handleRecordingAction(action)
         }
+    }
+
+    func handleRecordingAction(_ action: RecordingServiceAction) async {
+        _ = await refreshNotificationPermission()
+        _ = await backgroundShell.handle(action: action)
+    }
+
+    func reconcileRecordingPresentation() async {
+        await liveActivityCoordinator.reconcile(snapshot: session.currentSnapshot())
+    }
+
+    func refreshRecordingPresentation() async {
+        await backgroundShell.refreshPresentationIfNeeded()
     }
 
     func updateMapLocationContext(
@@ -64,10 +87,6 @@ final class SharedRecordingRuntime {
     ) {
         locationProvider.fallbackLocation = fallbackLocation
         locationProvider.hasLocationPermission = hasLocationPermission
-    }
-
-    func configureNotifications() {
-        notificationCoordinator.configure()
     }
 
     func refreshLocationPermission() -> Bool {

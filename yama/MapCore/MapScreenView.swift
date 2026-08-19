@@ -1,6 +1,7 @@
 import CoreLocation
 import MapLibre
 import SwiftUI
+import UIKit
 import UserNotifications
 
 func makeSavedCanvasContextKey(_ savedCanvases: [SavedCanvas]) -> String {
@@ -254,10 +255,6 @@ struct MapScreenView: View {
         recordingRuntime.entryService
     }
 
-    private var recordingCaptureController: RecordingCaptureController {
-        recordingRuntime.captureController
-    }
-
     private var recordingSnapshot: RecordingSessionSnapshot {
         recordingSession.snapshot
     }
@@ -266,9 +263,7 @@ struct MapScreenView: View {
         guard recordingSnapshot.hasDraft else {
             return nil
         }
-        return recordingSession.recordedDurationMilliseconds(
-            nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds()
-        )
+        return recordingSession.liveRecordedDurationMilliseconds
     }
 
     private var recordingStats: RecordedRouteStats? {
@@ -278,7 +273,8 @@ struct MapScreenView: View {
         }
         return calculateRecordedRouteStats(
             points: recordingSnapshot.points,
-            recordedDurationMilliseconds: recordedDurationMilliseconds
+            recordedDurationMilliseconds: recordedDurationMilliseconds,
+            minimumPaceDistanceMeters: RecordingCapturePolicy.minimumLivePaceDistanceMeters
         )
     }
 
@@ -637,7 +633,9 @@ struct MapScreenView: View {
                 onRecordingsTap: { onPresentSheet(.recordingPicker) },
                 onRecordingStatusTap: handleRecordingStatusChipTap,
                 onStartOrResumeRecording: handleStartOrResumeRecording,
-                onPauseRecording: { recordingCaptureController.pause() },
+                onPauseRecording: {
+                    Task { await recordingRuntime.handleRecordingAction(.pause) }
+                },
                 onCancelRecording: handleCancelRecording,
                 onSaveRecording: handleSaveRecordingTap,
                 onCloseRecording: handleCloseRecording,
@@ -944,21 +942,7 @@ struct MapScreenView: View {
         if bearingBoxCamera == nil {
             bearingBoxCamera = input.initialCamera
         }
-        let seededPermission = MapLocationPermissionState(authorizationStatus: authorizationController.authorizationStatus)
-        syncRecordingLocationContext(hasLocationPermission: seededPermission.isAuthorized)
-        syncCompassUpdates(for: seededPermission)
-        locationInteractionState = locationInteractionState.updatingLocationState(
-            locationInteractionState.locationState.updatingPermission(seededPermission)
-        )
-        apply(
-            MapLocationInteractionPolicy.resolveAuthorizationChange(
-                state: locationInteractionState,
-                permission: seededPermission,
-                currentCamera: currentCamera,
-                nowUptimeSeconds: ProcessInfo.processInfo.systemUptime,
-                activeRegionBounds: activeRegionBounds
-            )
-        )
+        handleAuthorizationChange(authorizationController.authorizationStatus)
     }
 
     private func resetCameraStateForNewMapInput() {
@@ -1172,14 +1156,13 @@ struct MapScreenView: View {
             let outcome = await recordingEntryService.beginRouteRecordingForActiveRegion(
                 hasActiveRegion: recordingRegionID != nil,
                 sessionSnapshot: recordingSnapshot,
-                locationState: locationInteractionState.locationState,
-                activeRegionBounds: activeRegionBounds
+                locationState: locationInteractionState.locationState
             )
             switch outcome {
             case .blockedNoActiveRegion:
                 break
             case .requestLocationPermission:
-                authorizationController.requestWhenInUseAuthorization()
+                requestLocationPermissionOrOpenSettings()
             case .enterRecordSession:
                 enterRecordMode()
             case .notifyOutsideRegion:
@@ -1209,17 +1192,17 @@ struct MapScreenView: View {
         case .idle:
             break
         case .requestNotificationPermission:
-            let granted = await requestNotificationPermission()
+            _ = await requestNotificationPermission()
             let continuation = recordingPermissionPipeline.resolveNotificationPermissionResult(
-                granted: granted,
                 locationPermission: locationInteractionState.locationState.permission,
                 session: recordingSession,
-                nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds(),
                 resolveCurrentRecordingRegionMetadata: resolveRecordingRegionMetadataForContinuation
             )
             await handleRecordingPermissionOutcome(continuation)
         case .requestLocationPermission:
-            authorizationController.requestWhenInUseAuthorization()
+            requestLocationPermissionOrOpenSettings()
+        case .openSettings:
+            openAppSettings()
         case .requestAlwaysLocationPermission:
             authorizationController.requestAlwaysAuthorization()
         case let .continuePendingAction(action):
@@ -1227,7 +1210,9 @@ struct MapScreenView: View {
                 action: action,
                 session: recordingSession,
                 resolveCurrentRecordingRegionMetadata: resolveRecordingRegionMetadataForContinuation,
-                captureController: recordingCaptureController
+                handleRecordingAction: { action in
+                    await recordingRuntime.handleRecordingAction(action)
+                }
             )
         }
     }
@@ -1263,7 +1248,9 @@ struct MapScreenView: View {
             trigger: trigger,
             session: recordingSession,
             setActivityState: onActivityStateChange,
-            captureController: recordingCaptureController,
+            stopRecording: {
+                Task { await recordingRuntime.handleRecordingAction(.stop) }
+            },
             dismissSaveDialog: { isPresentingSaveRouteDialog = false },
             dismissCancelDialog: { isPresentingRecordingCancelDialog = false },
             clearPendingPermissionAction: recordingPermissionPipeline.clearPendingAction
@@ -1630,10 +1617,24 @@ struct MapScreenView: View {
         Int64(ProcessInfo.processInfo.systemUptime * 1_000)
     }
 
+    private func requestLocationPermissionOrOpenSettings() {
+        if locationInteractionState.locationState.permission.canRequestAuthorization {
+            authorizationController.requestWhenInUseAuthorization()
+        } else {
+            openAppSettings()
+        }
+    }
+
+    private func openAppSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else {
+            return
+        }
+        UIApplication.shared.open(url)
+    }
+
     private func handleAuthorizationChange(_ status: CLAuthorizationStatus) {
         let permission = MapLocationPermissionState(authorizationStatus: status)
         syncCompassUpdates(for: permission)
-        syncRecordingLocationContext(hasLocationPermission: permission.isAuthorized)
         apply(
             MapLocationInteractionPolicy.resolveAuthorizationChange(
                 state: locationInteractionState,
@@ -1643,16 +1644,8 @@ struct MapScreenView: View {
                 activeRegionBounds: activeRegionBounds
             )
         )
-        syncRecordingLocationContext(hasLocationPermission: permission.isAuthorized)
-        if !permission.isAuthorizedForBackgroundRecording, recordingSession.currentSnapshot().hasDraft {
-            recordingCaptureController.pause()
-            recordingSession.pause(
-                nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds(),
-                interruptionReason: .permissionLost,
-                interruptionMessage: "Location permission required to continue recording"
-            )
-        }
-        if recordingPermissionPipeline.pendingAction != nil, status != .notDetermined {
+        let hasPendingRecordingPermissionAction = recordingPermissionPipeline.pendingAction != nil
+        if hasPendingRecordingPermissionAction, status != .notDetermined {
             Task {
                 await handleRecordingPermissionOutcome(
                     recordingPermissionPipeline.resolveLocationPermissionResult(
@@ -1662,6 +1655,20 @@ struct MapScreenView: View {
                         resolveCurrentRecordingRegionMetadata: resolveRecordingRegionMetadataForContinuation
                     )
                 )
+            }
+        }
+        if !hasPendingRecordingPermissionAction,
+           !permission.isAuthorizedForBackgroundRecording,
+           recordingSession.currentSnapshot().hasDraft {
+            let interruptionMessage = resolveRecordingLocationPermissionInterruptionMessage(for: permission)
+            Task {
+                await recordingRuntime.handleRecordingAction(.pause)
+                recordingSession.pause(
+                    nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds(),
+                    interruptionReason: .permissionLost,
+                    interruptionMessage: interruptionMessage
+                )
+                await recordingRuntime.refreshRecordingPresentation()
             }
         }
     }
@@ -1845,7 +1852,7 @@ struct MapScreenView: View {
 
     private var passiveLocationFeedKey: String {
         let locationState = locationInteractionState.locationState
-        return "\(locationState.permission.rawValue)-\(locationState.passiveLocation.isHealthy)-\(locationState.passiveLocation.restartToken)"
+        return "\(locationState.permission.rawValue)-\(locationState.passiveLocation.isHealthy)"
     }
 
     private func refreshPassiveLocationFeed() async {
@@ -1882,7 +1889,10 @@ struct MapScreenView: View {
             showToast(toastMessage)
         }
         if result.requestsPermission {
-            authorizationController.requestWhenInUseAuthorization()
+            requestLocationPermissionOrOpenSettings()
+        }
+        if result.opensSettings {
+            openAppSettings()
         }
     }
 

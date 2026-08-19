@@ -7,9 +7,6 @@ struct RecordingRuntimeLifecycleHostTests {
     @Test func startRefreshesLocationAndNotificationPermissionAndSyncsShell() async {
         var events: [String] = []
         let host = RecordingRuntimeLifecycleHost(
-            configureNotifications: {
-                events.append("configure")
-            },
             locationPermissionRefresher: {
                 events.append("location")
                 return true
@@ -27,13 +24,12 @@ struct RecordingRuntimeLifecycleHostTests {
         await host.start()
 
         #expect(host.hasStarted)
-        #expect(events == ["configure", "location", "notification", "sync"])
+        #expect(events == ["location", "notification", "sync"])
     }
 
     @Test func activeSceneRunsLocationHealthCheckAfterShellSynchronization() async {
         var events: [String] = []
         let host = RecordingRuntimeLifecycleHost(
-            configureNotifications: {},
             locationPermissionRefresher: { true },
             notificationPermissionRefresher: { true },
             backgroundShellHandler: {
@@ -56,9 +52,6 @@ struct RecordingRuntimeLifecycleHostTests {
     @Test func scenePhaseHandlingRefreshesPermissionsOnActiveOnly() async {
         var events: [String] = []
         let host = RecordingRuntimeLifecycleHost(
-            configureNotifications: {
-                events.append("configure")
-            },
             locationPermissionRefresher: {
                 events.append("location")
                 return true

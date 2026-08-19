@@ -53,40 +53,27 @@ enum RecordingPrimaryAction: Equatable, Sendable {
     case pause
 }
 
+private let legacyRecordingSessionSnapshotKey = "recording_session_snapshot_json"
+
+func clearLegacyRecordingSessionSnapshot(using defaults: UserDefaults = .standard) {
+    defaults.removeObject(forKey: legacyRecordingSessionSnapshotKey)
+}
+
 @MainActor
 @Observable
 final class RecordingSessionStore {
     static let shared: RecordingSessionStore = {
-        let store = RecordingSessionSnapshotStore()
-        let loadedSnapshot = (try? store.loadSnapshot()) ?? nil
-        let initialSnapshot = loadedSnapshot.map {
-            recoverRecordingSessionSnapshotForCurrentProcess(
-                $0,
-                nowElapsedRealtimeMilliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1_000)
-            )
-        } ?? RecordingSessionSnapshot()
-        return RecordingSessionStore(
-            initialSnapshot: initialSnapshot,
-            onSnapshotChange: { snapshot in
-                try? store.saveSnapshot(snapshot)
-            }
-        )
+        clearLegacyRecordingSessionSnapshot()
+        return RecordingSessionStore()
     }()
 
-    private let onSnapshotChange: ((RecordingSessionSnapshot) -> Void)?
+    private(set) var snapshot: RecordingSessionSnapshot
+    private(set) var liveRecordedDurationMilliseconds: Int64
 
-    private(set) var snapshot: RecordingSessionSnapshot {
-        didSet {
-            onSnapshotChange?(snapshot)
-        }
-    }
-
-    init(
-        initialSnapshot: RecordingSessionSnapshot? = nil,
-        onSnapshotChange: ((RecordingSessionSnapshot) -> Void)? = nil
-    ) {
-        self.snapshot = initialSnapshot ?? RecordingSessionSnapshot()
-        self.onSnapshotChange = onSnapshotChange
+    init(initialSnapshot: RecordingSessionSnapshot? = nil) {
+        let snapshot = initialSnapshot ?? RecordingSessionSnapshot()
+        self.snapshot = snapshot
+        self.liveRecordedDurationMilliseconds = snapshot.accumulatedRecordedMilliseconds
     }
 
     func currentSnapshot() -> RecordingSessionSnapshot {
@@ -184,10 +171,18 @@ final class RecordingSessionStore {
                 interruptionMessage: interruptionMessage
             )
         }
+        liveRecordedDurationMilliseconds = accumulatedRecordedMilliseconds
+    }
+
+    func refreshLiveRecordedDuration(nowElapsedRealtimeMilliseconds: Int64) {
+        liveRecordedDurationMilliseconds = recordedDurationMilliseconds(
+            nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds
+        )
     }
 
     func clearDraft() {
         snapshot = RecordingSessionSnapshot()
+        liveRecordedDurationMilliseconds = 0
     }
 
     func appendPoint(_ point: RecordedTrackPoint) {
@@ -295,6 +290,7 @@ final class RecordingSessionStore {
                 interruptionMessage: nil
             )
         }
+        liveRecordedDurationMilliseconds = snapshot.accumulatedRecordedMilliseconds
     }
 
     private func activeRecordedMilliseconds(nowElapsedRealtimeMilliseconds: Int64) -> Int64 {

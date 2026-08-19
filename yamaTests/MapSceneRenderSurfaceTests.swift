@@ -115,6 +115,15 @@ struct MapSceneRenderSurfaceTests {
         #expect(routeEndPoint(from: [first, second]) == second)
     }
 
+    @Test func activeRecordingLineRequiresTwoPoints() {
+        let first = RecordedTrackPoint(latitude: -35, longitude: 149, timeEpochMilliseconds: 1_000)
+        let second = RecordedTrackPoint(latitude: -34, longitude: 150, timeEpochMilliseconds: 2_000)
+
+        #expect(activeRecordingLinePoints(from: []) == nil)
+        #expect(activeRecordingLinePoints(from: [first]) == nil)
+        #expect(activeRecordingLinePoints(from: [first, second]) == [first, second])
+    }
+
     @Test func renderSurfaceCarriesDisplayedRouteAndRecordingPoints() throws {
         let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
         let input = MapSceneInput(

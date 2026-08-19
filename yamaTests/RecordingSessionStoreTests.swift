@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import yama
 
@@ -6,6 +7,28 @@ struct RecordingSessionStoreTests {
     @Test func runtimeExposesOneGlobalSessionStoreSingleton() {
         #expect(RecordingRuntime.session === RecordingRuntime.session)
         #expect(RecordingSessionStore.shared === RecordingRuntime.session)
+    }
+
+    @Test func freshStoresDoNotRestoreAnotherStoreDraft() {
+        let first = RecordingSessionStore()
+        first.ensureDraft(regionMetadata: nil)
+        first.start(nowElapsedRealtimeMilliseconds: 100)
+        first.appendPoint(RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 100))
+
+        let restartedStore = RecordingSessionStore()
+
+        #expect(restartedStore.currentSnapshot() == RecordingSessionSnapshot())
+    }
+
+    @Test func legacySnapshotIsCleared() {
+        let suiteName = "RecordingSessionStoreTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set("legacy", forKey: "recording_session_snapshot_json")
+
+        clearLegacyRecordingSessionSnapshot(using: defaults)
+
+        #expect(defaults.string(forKey: "recording_session_snapshot_json") == nil)
     }
 
     @Test func idleSessionDoesNotTreatRegionMetadataAsDraft() {
@@ -67,6 +90,22 @@ struct RecordingSessionStoreTests {
         store.resume(nowElapsedRealtimeMilliseconds: 9_000)
 
         #expect(store.recordedDurationMilliseconds(nowElapsedRealtimeMilliseconds: 11_000) == 5_000)
+    }
+
+    @Test func liveDurationChangesOnlyWhenRefreshedForLocationUpdate() {
+        let store = RecordingSessionStore()
+        store.ensureDraft(regionMetadata: nil)
+        store.start(nowElapsedRealtimeMilliseconds: 1_000)
+
+        #expect(store.liveRecordedDurationMilliseconds == 0)
+
+        store.refreshLiveRecordedDuration(nowElapsedRealtimeMilliseconds: 6_000)
+        #expect(store.liveRecordedDurationMilliseconds == 5_000)
+
+        #expect(store.liveRecordedDurationMilliseconds == 5_000)
+
+        store.pause(nowElapsedRealtimeMilliseconds: 9_000)
+        #expect(store.liveRecordedDurationMilliseconds == 8_000)
     }
 
     @Test func saveVisibilityIsOnlyTrueWhenPausedAndPointsExist() {

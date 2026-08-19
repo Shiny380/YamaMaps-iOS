@@ -2,7 +2,6 @@ import SwiftUI
 
 @MainActor
 final class RecordingRuntimeLifecycleHost {
-    private let configureNotifications: () -> Void
     private let locationPermissionRefresher: () -> Bool
     private let notificationPermissionRefresher: () async -> Bool
     private let backgroundShellHandler: () async -> RecordingBackgroundShellResult
@@ -12,16 +11,12 @@ final class RecordingRuntimeLifecycleHost {
 
     init(
         runtime: SharedRecordingRuntime? = nil,
-        configureNotifications: (() -> Void)? = nil,
         locationPermissionRefresher: (() -> Bool)? = nil,
         notificationPermissionRefresher: (() async -> Bool)? = nil,
         backgroundShellHandler: (() async -> RecordingBackgroundShellResult)? = nil,
         locationHealthChecker: (() -> Void)? = nil
     ) {
         let runtime = runtime ?? RecordingRuntime.shared
-        self.configureNotifications = configureNotifications ?? {
-            runtime.configureNotifications()
-        }
         self.locationPermissionRefresher = locationPermissionRefresher ?? {
             runtime.refreshLocationPermission()
         }
@@ -29,7 +24,8 @@ final class RecordingRuntimeLifecycleHost {
             await runtime.refreshNotificationPermission()
         }
         self.backgroundShellHandler = backgroundShellHandler ?? {
-            await runtime.backgroundShell.handle(action: nil)
+            await runtime.reconcileRecordingPresentation()
+            return await runtime.backgroundShell.handle(action: nil)
         }
         self.locationHealthChecker = locationHealthChecker ?? {
             runtime.captureController.checkLocationHealth()
@@ -41,7 +37,6 @@ final class RecordingRuntimeLifecycleHost {
             return
         }
         hasStarted = true
-        configureNotifications()
         await synchronizeForActiveScene()
     }
 

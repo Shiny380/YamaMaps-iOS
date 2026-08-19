@@ -5,6 +5,7 @@ enum RecordingCapturePolicy {
     static let maximumHorizontalAccuracyMeters = 100.0
     static let minimumPointIntervalMilliseconds: Int64 = 1_000
     static let minimumPointDistanceMeters = 3.0
+    static let minimumLivePaceDistanceMeters = 50.0
     static let maximumPointAgeMilliseconds: Int64 = 15_000
 
     static func shouldRecordPoint(

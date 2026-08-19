@@ -354,19 +354,12 @@ struct MapSceneRuntimeStateTests {
         #expect(trackingCompass.resetting() == .none)
     }
 
-    @Test func passiveLocationStateTracksHealthAndRestartToken() {
+    @Test func passiveLocationStateTracksHealth() {
         let started = MapPassiveLocationState().markingHealthy()
         let failed = started.markingFailure()
-        let retried = failed.requestingRestartIfNeeded(hasPermission: true)
 
         #expect(started.isHealthy)
-        #expect(started.restartToken == 0)
         #expect(failed.isHealthy == false)
-        #expect(failed.restartToken == 0)
-        #expect(retried.isHealthy == false)
-        #expect(retried.restartToken == 1)
-        #expect(retried.requestingRestartIfNeeded(hasPermission: false) == retried)
-        #expect(started.requestingRestartIfNeeded(hasPermission: true) == started)
     }
 
     @Test func locationStateTracksPermissionAndResolvedLocation() {
@@ -381,7 +374,7 @@ struct MapSceneRuntimeStateTests {
         let updated = state
             .updatingPermission(.authorizedWhenInUse)
             .updatingCurrentLocation(resolvedLocation)
-            .updatingPassiveLocation(MapPassiveLocationState(isHealthy: true, restartToken: 2))
+            .updatingPassiveLocation(MapPassiveLocationState(isHealthy: true))
             .updatingFollowMode(.tracking)
 
         #expect(state.hasPermission == false)
@@ -391,7 +384,7 @@ struct MapSceneRuntimeStateTests {
         #expect(updated.hasPermission)
         #expect(updated.currentLocation == resolvedLocation)
         #expect(updated.hasResolvedLocation)
-        #expect(updated.passiveLocation == MapPassiveLocationState(isHealthy: true, restartToken: 2))
+        #expect(updated.passiveLocation == MapPassiveLocationState(isHealthy: true))
         #expect(updated.followMode == .tracking)
     }
 
@@ -399,7 +392,7 @@ struct MapSceneRuntimeStateTests {
         let state = MapLocationState(
             permission: .authorizedWhenInUse,
             currentLocation: nil,
-            passiveLocation: MapPassiveLocationState(isHealthy: true, restartToken: 4),
+            passiveLocation: MapPassiveLocationState(isHealthy: true),
             followMode: .trackingCompass
         )
 
@@ -407,7 +400,6 @@ struct MapSceneRuntimeStateTests {
 
         #expect(updated.permission == .denied)
         #expect(updated.passiveLocation.isHealthy == false)
-        #expect(updated.passiveLocation.restartToken == 4)
         #expect(updated.followMode == .none)
     }
 
@@ -451,7 +443,7 @@ struct MapSceneRuntimeStateTests {
         let locationState = MapLocationState(
             permission: .authorizedWhenInUse,
             currentLocation: location,
-            passiveLocation: MapPassiveLocationState(isHealthy: true, restartToken: 3),
+            passiveLocation: MapPassiveLocationState(isHealthy: true),
             followMode: .trackingCompass
         )
 
@@ -477,7 +469,7 @@ struct MapSceneRuntimeStateTests {
         #expect(state.locationState == locationState)
         #expect(state.locationState.hasPermission)
         #expect(state.locationState.currentLocation == location)
-        #expect(state.locationState.passiveLocation == MapPassiveLocationState(isHealthy: true, restartToken: 3))
+        #expect(state.locationState.passiveLocation == MapPassiveLocationState(isHealthy: true))
         #expect(state.locationState.followMode == .trackingCompass)
         #expect(state.bearingBoxState == bearingBoxState)
         #expect(state.bearingBoxState.isExpanded)

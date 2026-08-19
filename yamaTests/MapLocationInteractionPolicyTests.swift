@@ -19,6 +19,21 @@ struct MapLocationInteractionPolicyTests {
         #expect(result.toastMessage == nil)
     }
 
+    @Test func buttonTapOpensSettingsWhenPermissionIsDenied() {
+        let result = MapLocationInteractionPolicy.resolveButtonTap(
+            state: MapLocationInteractionState(
+                locationState: MapLocationState(permission: .denied)
+            ),
+            currentCamera: nil,
+            nowUptimeSeconds: 100,
+            activeRegionBounds: nil
+        )
+
+        #expect(result.opensSettings)
+        #expect(result.requestsPermission == false)
+        #expect(result.state.isAwaitingButtonResolution == false)
+    }
+
     @Test func authorizationGrantCompletesPendingFollowActivationWhenFreshFixExists() {
         let currentLocation = MapCurrentLocation(
             latitude: -36.4560494,
@@ -210,6 +225,54 @@ struct MapLocationInteractionPolicyTests {
         #expect(firstResult.state.locationState.followMode == .none)
         #expect(firstResult.state.isAwaitingButtonResolution == false)
         #expect(secondResult.toastMessage == nil)
+    }
+
+    @Test func locationFailureKeepsTrackingWhenCachedLocationExists() {
+        let cachedLocation = MapCurrentLocation(
+            latitude: -36.4560494,
+            longitude: 148.2636783,
+            timestamp: Date(timeIntervalSince1970: 1),
+            capturedAtUptimeSeconds: 1,
+            horizontalAccuracyMeters: 500,
+            sourceDescription: "Core Location"
+        )
+        let state = MapLocationInteractionState(
+            locationState: MapLocationState(
+                permission: .authorizedWhenInUse,
+                currentLocation: cachedLocation,
+                followMode: .tracking
+            )
+        )
+
+        let result = MapLocationInteractionPolicy.resolveLocationFailure(state: state)
+
+        #expect(result.state.locationState.currentLocation?.latitude == cachedLocation.latitude)
+        #expect(result.state.locationState.currentLocation?.longitude == cachedLocation.longitude)
+        #expect(result.state.locationState.followMode == .tracking)
+        #expect(result.toastMessage == nil)
+    }
+
+    @Test func locationFailureStopsTrackingWhenPermissionIsLost() {
+        let cachedLocation = MapCurrentLocation(
+            latitude: -36.4560494,
+            longitude: 148.2636783,
+            timestamp: Date(timeIntervalSince1970: 1),
+            capturedAtUptimeSeconds: 1,
+            horizontalAccuracyMeters: 500,
+            sourceDescription: "Core Location"
+        )
+        let state = MapLocationInteractionState(
+            locationState: MapLocationState(
+                permission: .denied,
+                currentLocation: cachedLocation,
+                followMode: .tracking
+            )
+        )
+
+        let result = MapLocationInteractionPolicy.resolveLocationFailure(state: state)
+
+        #expect(result.state.locationState.followMode == .none)
+        #expect(result.toastMessage == MapLocationInteractionPolicy.unavailableMessage)
     }
 
     @Test func trackingResetClearsCustomFollowStateWithoutToast() {

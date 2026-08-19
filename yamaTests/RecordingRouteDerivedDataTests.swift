@@ -42,6 +42,20 @@ struct RecordingRouteDerivedDataTests {
         #expect(pace <= 301_000)
     }
 
+    @Test func calculateRecordedRouteStatsHidesPaceBelowMinimumDistance() {
+        let stats = calculateRecordedRouteStats(
+            points: [
+                RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 1),
+                RecordedTrackPoint(latitude: -36.0001, longitude: 148, timeEpochMilliseconds: 2)
+            ],
+            recordedDurationMilliseconds: 60_000,
+            minimumPaceDistanceMeters: RecordingCapturePolicy.minimumLivePaceDistanceMeters
+        )
+
+        #expect(stats.totalDistanceMeters < RecordingCapturePolicy.minimumLivePaceDistanceMeters)
+        #expect(stats.averagePaceMillisecondsPerKilometer == nil)
+    }
+
     @Test func derivedDurationAndStartTimeIgnoreInvalidTimes() {
         let route = RecordedRoute(
             name: "Import",

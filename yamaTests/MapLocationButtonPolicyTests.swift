@@ -3,14 +3,24 @@ import Testing
 @testable import yama
 
 struct MapLocationButtonPolicyTests {
-    @Test func requestsPermissionWhenPermissionIsMissing() {
+    @Test func requestsPermissionWhenAuthorizationIsUndetermined() {
+        let action = MapLocationButtonPolicy.resolveAction(
+            locationState: MapLocationState(permission: .notDetermined),
+            nowUptimeSeconds: 100,
+            activeRegionBounds: nil
+        )
+
+        #expect(action == .requestPermission)
+    }
+
+    @Test func opensSettingsWhenPermissionIsDenied() {
         let action = MapLocationButtonPolicy.resolveAction(
             locationState: MapLocationState(permission: .denied),
             nowUptimeSeconds: 100,
             activeRegionBounds: nil
         )
 
-        #expect(action == .requestPermission)
+        #expect(action == .openSettings)
     }
 
     @Test func resolvesCurrentLocationWhenFixIsMissingOrStale() {

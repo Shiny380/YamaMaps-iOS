@@ -1,10 +1,16 @@
+import Foundation
 import Testing
 @testable import yama
 
 @MainActor
 struct RecordingPermissionPipelineTests {
+    @Test func backgroundLocationPermissionUsesAlwaysRequiredMessage() {
+        #expect(resolveRecordingLocationPermissionInterruptionMessage(for: .authorizedWhenInUse) == "Background recording requires Always location permission")
+        #expect(resolveRecordingLocationPermissionInterruptionMessage(for: .denied) == "Location permission required to continue recording")
+    }
+
     @Test func prepareToRecordRequestsNotificationPermissionFirst() {
-        let pipeline = RecordingPermissionPipeline()
+        let pipeline = makePipeline()
         let session = RecordingSessionStore()
 
         let outcome = pipeline.prepareToRecord(
@@ -21,7 +27,23 @@ struct RecordingPermissionPipelineTests {
     }
 
     @Test func prepareToRecordRequestsLocationPermissionAfterNotifications() {
-        let pipeline = RecordingPermissionPipeline()
+        let pipeline = makePipeline()
+        let session = RecordingSessionStore()
+
+        let outcome = pipeline.prepareToRecord(
+            action: .resume,
+            notificationPermissionGranted: true,
+            locationPermission: .notDetermined,
+            session: session,
+            resolveCurrentRecordingRegionMetadata: { nil }
+        )
+
+        #expect(outcome == .requestLocationPermission)
+        #expect(pipeline.pendingAction == .resume)
+    }
+
+    @Test func prepareToRecordOpensSettingsWhenLocationPermissionIsDenied() {
+        let pipeline = makePipeline()
         let session = RecordingSessionStore()
 
         let outcome = pipeline.prepareToRecord(
@@ -32,13 +54,12 @@ struct RecordingPermissionPipelineTests {
             resolveCurrentRecordingRegionMetadata: { nil }
         )
 
-        #expect(outcome == .requestLocationPermission)
+        #expect(outcome == .openSettings)
         #expect(pipeline.pendingAction == .resume)
-        #expect(session.currentSnapshot().hasDraft == false)
     }
 
     @Test func prepareToRecordRequestsAlwaysPermissionWhenMapPermissionIsWhenInUse() {
-        let pipeline = RecordingPermissionPipeline()
+        let pipeline = makePipeline()
         let session = RecordingSessionStore()
 
         let outcome = pipeline.prepareToRecord(
@@ -53,154 +74,157 @@ struct RecordingPermissionPipelineTests {
         #expect(pipeline.pendingAction == .start)
     }
 
-    @Test func prepareToRecordEnsuresDraftThenContinuesPendingAction() {
-        let pipeline = RecordingPermissionPipeline()
+    @Test func refusedAlwaysPermissionPausesAndOpensSettings() {
+        let pipeline = makePipeline()
         let session = RecordingSessionStore()
-        let metadata = RecordingRegionMetadata(
-            regionID: "region-1",
-            regionName: "Region One",
-            regionSlug: "region_one",
-            source: "online"
+        session.ensureDraft(regionMetadata: nil)
+        _ = pipeline.prepareToRecord(
+            action: .start,
+            notificationPermissionGranted: true,
+            locationPermission: .authorizedWhenInUse,
+            session: session,
+            resolveCurrentRecordingRegionMetadata: { nil }
+        )
+
+        let outcome = pipeline.resolveLocationPermissionResult(
+            locationPermission: .authorizedWhenInUse,
+            session: session,
+            nowElapsedRealtimeMilliseconds: 1_000,
+            resolveCurrentRecordingRegionMetadata: { nil }
+        )
+
+        #expect(outcome == .openSettings)
+        #expect(pipeline.pendingAction == nil)
+        #expect(session.currentSnapshot().interruptionMessage == "Background recording requires Always location permission")
+    }
+
+    @Test func refusedAlwaysPermissionOpensSettingsAfterRelaunch() {
+        let defaults = makeUserDefaults()
+        let session = RecordingSessionStore()
+        let firstPipeline = RecordingPermissionPipeline(userDefaults: defaults)
+        _ = firstPipeline.prepareToRecord(
+            action: .start,
+            notificationPermissionGranted: true,
+            locationPermission: .authorizedWhenInUse,
+            session: session,
+            resolveCurrentRecordingRegionMetadata: { nil }
+        )
+        _ = firstPipeline.resolveLocationPermissionResult(
+            locationPermission: .authorizedWhenInUse,
+            session: session,
+            nowElapsedRealtimeMilliseconds: 1_000,
+            resolveCurrentRecordingRegionMetadata: { nil }
+        )
+
+        let relaunchedPipeline = RecordingPermissionPipeline(userDefaults: defaults)
+        let outcome = relaunchedPipeline.prepareToRecord(
+            action: .resume,
+            notificationPermissionGranted: true,
+            locationPermission: .authorizedWhenInUse,
+            session: session,
+            resolveCurrentRecordingRegionMetadata: { nil }
+        )
+
+        #expect(outcome == .openSettings)
+    }
+
+    @Test func authorizedAlwaysClearsRefusalAndContinuesRecording() {
+        let defaults = makeUserDefaults()
+        let session = RecordingSessionStore()
+        let pipeline = RecordingPermissionPipeline(userDefaults: defaults)
+        _ = pipeline.prepareToRecord(
+            action: .start,
+            notificationPermissionGranted: true,
+            locationPermission: .authorizedWhenInUse,
+            session: session,
+            resolveCurrentRecordingRegionMetadata: { nil }
+        )
+        _ = pipeline.resolveLocationPermissionResult(
+            locationPermission: .authorizedWhenInUse,
+            session: session,
+            nowElapsedRealtimeMilliseconds: 1_000,
+            resolveCurrentRecordingRegionMetadata: { nil }
         )
 
         let outcome = pipeline.prepareToRecord(
-            action: .start,
+            action: .resume,
             notificationPermissionGranted: true,
             locationPermission: .authorizedAlways,
             session: session,
-            resolveCurrentRecordingRegionMetadata: { metadata }
-        )
-
-        #expect(outcome == .continuePendingAction(.start))
-        #expect(pipeline.pendingAction == nil)
-        #expect(session.currentSnapshot().status == .paused)
-        #expect(session.currentSnapshot().regionMetadata == metadata)
-    }
-
-    @Test func notificationPermissionDenialPausesDraftWithNotificationInterruption() {
-        let pipeline = RecordingPermissionPipeline()
-        let session = RecordingSessionStore()
-        session.ensureDraft(regionMetadata: nil)
-        _ = pipeline.prepareToRecord(
-            action: .start,
-            notificationPermissionGranted: false,
-            locationPermission: .authorizedWhenInUse,
-            session: session,
             resolveCurrentRecordingRegionMetadata: { nil }
-        )
-
-        let outcome = pipeline.resolveNotificationPermissionResult(
-            granted: false,
-            locationPermission: .authorizedWhenInUse,
-            session: session,
-            nowElapsedRealtimeMilliseconds: 1_000,
-            resolveCurrentRecordingRegionMetadata: { nil }
-        )
-
-        #expect(outcome == .idle)
-        #expect(pipeline.pendingAction == nil)
-        #expect(session.currentSnapshot().status == .paused)
-        #expect(session.currentSnapshot().interruptionReason == .notificationPermissionRequired)
-    }
-
-    @Test func notificationGrantContinuesToLocationPermissionWhenNeeded() {
-        let pipeline = RecordingPermissionPipeline()
-        let session = RecordingSessionStore()
-        _ = pipeline.prepareToRecord(
-            action: .resume,
-            notificationPermissionGranted: false,
-            locationPermission: .denied,
-            session: session,
-            resolveCurrentRecordingRegionMetadata: { nil }
-        )
-
-        let outcome = pipeline.resolveNotificationPermissionResult(
-            granted: true,
-            locationPermission: .denied,
-            session: session,
-            nowElapsedRealtimeMilliseconds: 1_000,
-            resolveCurrentRecordingRegionMetadata: { nil }
-        )
-
-        #expect(outcome == .requestLocationPermission)
-        #expect(pipeline.pendingAction == .resume)
-    }
-
-    @Test func locationPermissionDenialPausesDraftWithPermissionLostInterruption() {
-        let pipeline = RecordingPermissionPipeline()
-        let session = RecordingSessionStore()
-        session.ensureDraft(regionMetadata: nil)
-        _ = pipeline.prepareToRecord(
-            action: .resume,
-            notificationPermissionGranted: true,
-            locationPermission: .denied,
-            session: session,
-            resolveCurrentRecordingRegionMetadata: { nil }
-        )
-
-        let outcome = pipeline.resolveLocationPermissionResult(
-            locationPermission: .denied,
-            session: session,
-            nowElapsedRealtimeMilliseconds: 1_000,
-            resolveCurrentRecordingRegionMetadata: { nil }
-        )
-
-        #expect(outcome == .idle)
-        #expect(pipeline.pendingAction == nil)
-        #expect(session.currentSnapshot().status == .paused)
-        #expect(session.currentSnapshot().interruptionReason == .permissionLost)
-    }
-
-    @Test func alwaysPermissionDenialPausesAndClearsPendingAction() {
-        let pipeline = RecordingPermissionPipeline()
-        let session = RecordingSessionStore()
-        session.ensureDraft(regionMetadata: nil)
-        _ = pipeline.prepareToRecord(
-            action: .start,
-            notificationPermissionGranted: true,
-            locationPermission: .authorizedWhenInUse,
-            session: session,
-            resolveCurrentRecordingRegionMetadata: { nil }
-        )
-
-        let outcome = pipeline.resolveLocationPermissionResult(
-            locationPermission: .authorizedWhenInUse,
-            session: session,
-            nowElapsedRealtimeMilliseconds: 1_000,
-            resolveCurrentRecordingRegionMetadata: { nil }
-        )
-
-        #expect(outcome == .idle)
-        #expect(pipeline.pendingAction == nil)
-        #expect(session.currentSnapshot().interruptionMessage == "Always location permission is required for background recording")
-    }
-
-    @Test func locationPermissionGrantReResolvesMetadataAndContinuesPendingAction() {
-        let pipeline = RecordingPermissionPipeline()
-        let session = RecordingSessionStore()
-        _ = pipeline.prepareToRecord(
-            action: .resume,
-            notificationPermissionGranted: true,
-            locationPermission: .denied,
-            session: session,
-            resolveCurrentRecordingRegionMetadata: { nil }
-        )
-
-        let metadata = RecordingRegionMetadata(
-            regionID: "region-2",
-            regionName: "Region Two",
-            regionSlug: "region_two",
-            source: "offline"
-        )
-        let outcome = pipeline.resolveLocationPermissionResult(
-            locationPermission: .authorizedAlways,
-            session: session,
-            nowElapsedRealtimeMilliseconds: 1_000,
-            resolveCurrentRecordingRegionMetadata: { metadata }
         )
 
         #expect(outcome == .continuePendingAction(.resume))
-        #expect(pipeline.pendingAction == nil)
-        #expect(session.currentSnapshot().regionMetadata == metadata)
+        let nextPipeline = RecordingPermissionPipeline(userDefaults: defaults)
+        #expect(
+            nextPipeline.prepareToRecord(
+                action: .start,
+                notificationPermissionGranted: true,
+                locationPermission: .authorizedWhenInUse,
+                session: session,
+                resolveCurrentRecordingRegionMetadata: { nil }
+            ) == .requestAlwaysLocationPermission
+        )
     }
+
+    @Test func notificationPermissionDenialContinuesWhenLocationIsAuthorized() {
+        let pipeline = makePipeline()
+        let session = RecordingSessionStore()
+        let outcome = pipeline.prepareToRecord(
+            action: .start,
+            notificationPermissionGranted: false,
+            locationPermission: .authorizedAlways,
+            session: session,
+            resolveCurrentRecordingRegionMetadata: { nil }
+        )
+
+        #expect(outcome == .requestNotificationPermission)
+
+        let continuation = pipeline.resolveNotificationPermissionResult(
+            locationPermission: .authorizedAlways,
+            session: session,
+            resolveCurrentRecordingRegionMetadata: { nil }
+        )
+
+        #expect(continuation == .continuePendingAction(.start))
+        #expect(pipeline.pendingAction == nil)
+        #expect(session.currentSnapshot().interruptionReason == nil)
+    }
+
+    @Test func locationPermissionDenialPausesDraftWithPermissionLostInterruption() {
+        let pipeline = makePipeline()
+        let session = RecordingSessionStore()
+        session.ensureDraft(regionMetadata: nil)
+        _ = pipeline.prepareToRecord(
+            action: .resume,
+            notificationPermissionGranted: true,
+            locationPermission: .notDetermined,
+            session: session,
+            resolveCurrentRecordingRegionMetadata: { nil }
+        )
+
+        let outcome = pipeline.resolveLocationPermissionResult(
+            locationPermission: .denied,
+            session: session,
+            nowElapsedRealtimeMilliseconds: 1_000,
+            resolveCurrentRecordingRegionMetadata: { nil }
+        )
+
+        #expect(outcome == .idle)
+        #expect(pipeline.pendingAction == nil)
+        #expect(session.currentSnapshot().interruptionReason == .permissionLost)
+    }
+}
+
+@MainActor
+private func makePipeline() -> RecordingPermissionPipeline {
+    RecordingPermissionPipeline(userDefaults: makeUserDefaults())
+}
+
+@MainActor
+private func makeUserDefaults() -> UserDefaults {
+    let suiteName = "RecordingPermissionPipelineTests.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.removePersistentDomain(forName: suiteName)
+    return defaults
 }

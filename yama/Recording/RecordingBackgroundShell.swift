@@ -8,127 +8,66 @@ enum RecordingServiceAction: String, Equatable, Sendable, Codable {
 }
 
 struct RecordingServiceRestartResolution: Equatable, Sendable {
-    let shouldEnterForeground: Bool
+    let shouldStartPresentation: Bool
     let shouldSyncWithSession: Bool
-    let shouldStopSelf: Bool
+    let shouldStopShell: Bool
 }
 
-func resolveRecordingServiceRestart(
-    snapshot: RecordingSessionSnapshot,
-    hasNotificationPermission: Bool
-) -> RecordingServiceRestartResolution {
+func resolveRecordingServiceRestart(snapshot: RecordingSessionSnapshot) -> RecordingServiceRestartResolution {
     guard snapshot.hasDraft else {
-        return RecordingServiceRestartResolution(
-            shouldEnterForeground: false,
-            shouldSyncWithSession: false,
-            shouldStopSelf: true
-        )
-    }
-    guard hasNotificationPermission else {
-        return RecordingServiceRestartResolution(
-            shouldEnterForeground: false,
-            shouldSyncWithSession: false,
-            shouldStopSelf: true
-        )
+        return RecordingServiceRestartResolution(shouldStartPresentation: false, shouldSyncWithSession: false, shouldStopShell: true)
     }
     return RecordingServiceRestartResolution(
-        shouldEnterForeground: true,
+        shouldStartPresentation: true,
         shouldSyncWithSession: snapshot.status == .recording,
-        shouldStopSelf: false
+        shouldStopShell: false
     )
 }
 
-enum RecordingNotificationAction: Equatable, Sendable {
-    case start
-    case resume
-    case pause
-}
 
-struct RecordingNotificationModel: Equatable, Sendable {
-    let title: String
-    let contentText: String
-    let action: RecordingNotificationAction
-    let isOngoing: Bool
-}
-
-func resolveRecordingNotificationAction(_ snapshot: RecordingSessionSnapshot) -> RecordingNotificationAction {
-    if snapshot.status == .recording {
-        return .pause
-    }
-    return snapshot.points.isEmpty ? .start : .resume
-}
-
-func resolveRecordingNotificationContentText(_ snapshot: RecordingSessionSnapshot) -> String {
-    switch snapshot.status {
-    case .recording:
-        snapshot.recordingWarningMessage ?? "Recording in progress"
-    case .paused:
-        snapshot.interruptionMessage ?? "Recording paused"
-    case .idle:
-        "Recording ready"
-    }
-}
-
-enum RecordingBackgroundShellResult: Equatable, Sendable {
-    case keepRunning
-    case stopShell
-}
+enum RecordingBackgroundShellResult: Equatable, Sendable { case keepRunning, stopShell }
 
 @MainActor
 final class RecordingBackgroundShell {
     private let session: RecordingSessionStore
     private let captureController: any RecordingCaptureControlling
-    private let hasNotificationPermission: () -> Bool
     private let hasLocationPermission: () -> Bool
     private let nowElapsedRealtimeMilliseconds: () -> Int64
-    private let publishNotification: (RecordingNotificationModel) -> Void
-    private let clearNotification: () -> Void
+    private let presentationPublisher: any RecordingPresentationPublishing
 
-    private(set) var isForegroundRunning = false
-    private(set) var lastNotification: RecordingNotificationModel?
+    private(set) var isPresentationRunning = false
+    private var lastPresentedState: RecordingPresentationState?
 
     init(
         session: RecordingSessionStore,
         captureController: any RecordingCaptureControlling,
-        hasNotificationPermission: @escaping () -> Bool,
         hasLocationPermission: @escaping () -> Bool,
-        nowElapsedRealtimeMilliseconds: @escaping () -> Int64 = {
-            Int64(ProcessInfo.processInfo.systemUptime * 1_000)
-        },
-        publishNotification: @escaping (RecordingNotificationModel) -> Void = { _ in },
-        clearNotification: @escaping () -> Void = {}
+        nowElapsedRealtimeMilliseconds: @escaping () -> Int64 = { Int64(ProcessInfo.processInfo.systemUptime * 1_000) },
+        presentationPublisher: any RecordingPresentationPublishing
     ) {
         self.session = session
         self.captureController = captureController
-        self.hasNotificationPermission = hasNotificationPermission
         self.hasLocationPermission = hasLocationPermission
         self.nowElapsedRealtimeMilliseconds = nowElapsedRealtimeMilliseconds
-        self.publishNotification = publishNotification
-        self.clearNotification = clearNotification
+        self.presentationPublisher = presentationPublisher
     }
 
     func handle(action: RecordingServiceAction?) async -> RecordingBackgroundShellResult {
         let snapshot = session.currentSnapshot()
-        if snapshot.hasDraft,
-           requiresPermissionLossFailSafe(action: action) {
-            applyLocationPermissionLossFailSafe()
+        if snapshot.hasDraft, requiresPermissionLossFailSafe(action: action) {
+            await applyLocationPermissionLossFailSafe()
             return .stopShell
         }
 
         guard let action else {
-            let restartResolution = resolveRecordingServiceRestart(
-                snapshot: snapshot,
-                hasNotificationPermission: hasNotificationPermission()
-            )
-            if restartResolution.shouldEnterForeground {
-                startForeground(using: snapshot)
-            }
-            if restartResolution.shouldSyncWithSession {
+            let resolution = resolveRecordingServiceRestart(snapshot: snapshot)
+            if resolution.shouldStartPresentation { await startPresentation(using: snapshot) }
+            if resolution.shouldSyncWithSession {
                 captureController.syncWithSession()
-                refreshNotificationIfNeeded()
+                await refreshPresentationIfNeeded()
             }
-            if restartResolution.shouldStopSelf {
-                stopForeground()
+            if resolution.shouldStopShell {
+                await stopPresentation()
                 return .stopShell
             }
             return .keepRunning
@@ -137,55 +76,35 @@ final class RecordingBackgroundShell {
         switch action {
         case .stop:
             captureController.stop()
-            stopForeground()
+            await stopPresentation()
             return .stopShell
         case .pause:
             captureController.pause()
             let pausedSnapshot = session.currentSnapshot()
-            if pausedSnapshot.hasDraft && hasNotificationPermission() {
-                startForeground(using: pausedSnapshot)
-            }
+            if pausedSnapshot.hasDraft { await startPresentation(using: pausedSnapshot) }
             return .keepRunning
         case .start, .resume:
             break
         }
 
-        guard hasNotificationPermission() else {
-            captureController.pause()
-            session.pause(
-                nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds(),
-                interruptionReason: .notificationPermissionRequired,
-                interruptionMessage: "Notification permission required to continue recording"
-            )
-            stopForeground()
-            return .stopShell
-        }
 
-        startForeground(using: snapshot)
+        await startPresentation(using: snapshot)
         switch action {
-        case .start:
-            await captureController.start()
-        case .resume:
-            await captureController.resume()
-        case .pause, .stop:
-            break
+        case .start: await captureController.start()
+        case .resume: await captureController.resume()
+        case .pause, .stop: break
         }
-        refreshNotificationIfNeeded()
+        await refreshPresentationIfNeeded()
         return .keepRunning
     }
 
-    func refreshNotificationIfNeeded() {
-        guard isForegroundRunning else {
-            return
-        }
-        startForeground(using: session.currentSnapshot())
+    func refreshPresentationIfNeeded() async {
+        guard isPresentationRunning else { return }
+        await startPresentation(using: session.currentSnapshot())
     }
 
     private func requiresPermissionLossFailSafe(action: RecordingServiceAction?) -> Bool {
-        guard !hasLocationPermission() else {
-            return false
-        }
-
+        guard !hasLocationPermission() else { return false }
         switch action {
         case nil, .start, .resume:
             return true
@@ -194,34 +113,25 @@ final class RecordingBackgroundShell {
         }
     }
 
-    private func applyLocationPermissionLossFailSafe() {
+    private func applyLocationPermissionLossFailSafe() async {
         captureController.pause()
-        session.pause(
-            nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds(),
-            interruptionReason: .permissionLost,
-            interruptionMessage: "Location permission required to continue recording"
-        )
-        stopForeground()
+        session.pause(nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds(), interruptionReason: .permissionLost, interruptionMessage: "Location permission required to continue recording")
+        await stopPresentation()
     }
 
-    private func startForeground(using snapshot: RecordingSessionSnapshot) {
-        let model = RecordingNotificationModel(
-            title: "Route recording",
-            contentText: resolveRecordingNotificationContentText(snapshot),
-            action: resolveRecordingNotificationAction(snapshot),
-            isOngoing: true
-        )
-        let shouldPublish = !isForegroundRunning || lastNotification != model
-        isForegroundRunning = true
-        lastNotification = model
+    private func startPresentation(using snapshot: RecordingSessionSnapshot) async {
+        let state = resolveRecordingPresentationState(snapshot)
+        let shouldPublish = !isPresentationRunning || lastPresentedState != state
+        isPresentationRunning = true
+        lastPresentedState = state
         if shouldPublish {
-            publishNotification(model)
+            await presentationPublisher.publish(state)
         }
     }
 
-    private func stopForeground() {
-        isForegroundRunning = false
-        lastNotification = nil
-        clearNotification()
+    private func stopPresentation() async {
+        isPresentationRunning = false
+        lastPresentedState = nil
+        await presentationPublisher.clear()
     }
 }

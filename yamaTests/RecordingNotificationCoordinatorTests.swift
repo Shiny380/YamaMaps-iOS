@@ -2,17 +2,16 @@ import Testing
 @testable import yama
 
 struct RecordingNotificationCoordinatorTests {
-    @Test func notificationCategoryMatchesPrimaryAction() {
-        #expect(resolveRecordingNotificationCategoryIdentifier(.start) == "route_recording_start")
-        #expect(resolveRecordingNotificationCategoryIdentifier(.resume) == "route_recording_resume")
-        #expect(resolveRecordingNotificationCategoryIdentifier(.pause) == "route_recording_pause")
-    }
+    @Test func notificationModelUsesPresentationMessage() {
+        let model = resolveRecordingNotificationModel(.init(
+            status: .recording,
+            message: "Recording",
+            primaryAction: .pause,
+            accumulatedRecordedMilliseconds: 0,
+            activeRecordingStartedElapsedRealtimeMilliseconds: 1
+        ))
 
-    @Test func notificationActionIdentifiersMapBackToServiceActions() {
-        #expect(resolveRecordingServiceAction(notificationActionIdentifier: "route_recording_action_start") == .start)
-        #expect(resolveRecordingServiceAction(notificationActionIdentifier: "route_recording_action_resume") == .resume)
-        #expect(resolveRecordingServiceAction(notificationActionIdentifier: "route_recording_action_pause") == .pause)
-        #expect(resolveRecordingServiceAction(notificationActionIdentifier: "route_recording_action_stop") == .stop)
-        #expect(resolveRecordingServiceAction(notificationActionIdentifier: "unknown") == nil)
+        #expect(model.title == "Route recording")
+        #expect(model.contentText == "Recording")
     }
 }

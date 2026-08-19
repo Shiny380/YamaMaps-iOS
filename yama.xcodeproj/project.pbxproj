@@ -7,12 +7,23 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7353B3875F60FBD0D1B60405 /* yamaRecordingLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EC4BD7C3E5649335C794AD27 /* yamaRecordingLiveActivity.appex */; };
+		76C84D5BD02CC9BF3B12A225 /* RouteRecordingLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99CF625B6377F66325FC5230 /* RouteRecordingLiveActivity.swift */; };
+		778D8BD542BE3129420074CC /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 990545D1274BD6CEA20790DD /* Foundation.framework */; };
 		A10000052FC91DAE009B15DA /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = A10000062FC91DAE009B15DA /* GoogleSignIn */; };
 		A10000072FC91DAE009B15DA /* MapLibre in Frameworks */ = {isa = PBXBuildFile; productRef = A10000082FC91DAE009B15DA /* MapLibre */; };
 		A10000092FC91DAE009B15DA /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = A100000A2FC91DAE009B15DA /* Supabase */; };
+		EEB37EE067CB112F4339E88A /* RouteRecordingLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DB2FF734905DBE3431EA43B /* RouteRecordingLiveActivityWidget.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		3A014A0544CC39F9EC238D2A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9A7CB2C02FC91DAE009B15DA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DD0B31357E1B590D587E4F25;
+			remoteInfo = yamaRecordingLiveActivity;
+		};
 		9A7CB2D62FC91DB0009B15DA /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 9A7CB2C02FC91DAE009B15DA /* Project object */;
@@ -29,7 +40,24 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		84E2A2D27822F95504FFCB64 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				7353B3875F60FBD0D1B60405 /* yamaRecordingLiveActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		5DB2FF734905DBE3431EA43B /* RouteRecordingLiveActivityWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RouteRecordingLiveActivityWidget.swift; sourceTree = "<group>"; };
+		990545D1274BD6CEA20790DD /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		99CF625B6377F66325FC5230 /* RouteRecordingLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = RouteRecordingLiveActivity.swift; path = yama/Recording/RouteRecordingLiveActivity.swift; sourceTree = "<group>"; };
 		9A7CB2C82FC91DAE009B15DA /* yama.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = yama.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9A7CB2D52FC91DB0009B15DA /* yamaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = yamaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9A7CB2DF2FC91DB0009B15DA /* yamaUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = yamaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -37,6 +65,7 @@
 		A10000022FC91DAE009B15DA /* Defaults.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Defaults.xcconfig; sourceTree = "<group>"; };
 		A10000032FC91DAE009B15DA /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig.example; sourceTree = "<group>"; };
 		B10000012FC91DAE009B15DA /* Yama.storekit */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Yama.storekit; sourceTree = "<group>"; };
+		EC4BD7C3E5649335C794AD27 /* yamaRecordingLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = yamaRecordingLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -95,9 +124,25 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CF0EBEB954112041749E3196 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				778D8BD542BE3129420074CC /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		0A28DEF77536DB650CD0453E /* yamaRecordingLiveActivity */ = {
+			isa = PBXGroup;
+			children = (
+				5DB2FF734905DBE3431EA43B /* RouteRecordingLiveActivityWidget.swift */,
+			);
+			path = yamaRecordingLiveActivity;
+			sourceTree = "<group>";
+		};
 		9A7CB2BF2FC91DAE009B15DA = {
 			isa = PBXGroup;
 			children = (
@@ -106,6 +151,9 @@
 				9A7CB2D82FC91DB0009B15DA /* yamaTests */,
 				9A7CB2E22FC91DB0009B15DA /* yamaUITests */,
 				9A7CB2C92FC91DAE009B15DA /* Products */,
+				0A28DEF77536DB650CD0453E /* yamaRecordingLiveActivity */,
+				99CF625B6377F66325FC5230 /* RouteRecordingLiveActivity.swift */,
+				F2515EEE2591E7753136B90E /* Frameworks */,
 			);
 			sourceTree = "<group>";
 		};
@@ -115,6 +163,7 @@
 				9A7CB2C82FC91DAE009B15DA /* yama.app */,
 				9A7CB2D52FC91DB0009B15DA /* yamaTests.xctest */,
 				9A7CB2DF2FC91DB0009B15DA /* yamaUITests.xctest */,
+				EC4BD7C3E5649335C794AD27 /* yamaRecordingLiveActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -130,6 +179,22 @@
 			path = Config;
 			sourceTree = "<group>";
 		};
+		F2515EEE2591E7753136B90E /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				F835C9B6B1602FE3978B46A5 /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		F835C9B6B1602FE3978B46A5 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				990545D1274BD6CEA20790DD /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -140,10 +205,12 @@
 				9A7CB2C42FC91DAE009B15DA /* Sources */,
 				9A7CB2C52FC91DAE009B15DA /* Frameworks */,
 				9A7CB2C62FC91DAE009B15DA /* Resources */,
+				84E2A2D27822F95504FFCB64 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				08058B330AEBAD482F499F9D /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				9A7CB2CA2FC91DAE009B15DA /* yama */,
@@ -175,8 +242,6 @@
 				9A7CB2D82FC91DB0009B15DA /* yamaTests */,
 			);
 			name = yamaTests;
-			packageProductDependencies = (
-			);
 			productName = yamaTests;
 			productReference = 9A7CB2D52FC91DB0009B15DA /* yamaTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -198,11 +263,26 @@
 				9A7CB2E22FC91DB0009B15DA /* yamaUITests */,
 			);
 			name = yamaUITests;
-			packageProductDependencies = (
-			);
 			productName = yamaUITests;
 			productReference = 9A7CB2DF2FC91DB0009B15DA /* yamaUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		DD0B31357E1B590D587E4F25 /* yamaRecordingLiveActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2E4F10E0C04EAD38729FB5D0 /* Build configuration list for PBXNativeTarget "yamaRecordingLiveActivity" */;
+			buildPhases = (
+				A7FB397063B3095B989F498D /* Sources */,
+				CF0EBEB954112041749E3196 /* Frameworks */,
+				5FF195A5CB942977C39C3996 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = yamaRecordingLiveActivity;
+			productName = yamaRecordingLiveActivity;
+			productReference = EC4BD7C3E5649335C794AD27 /* yamaRecordingLiveActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -249,11 +329,19 @@
 				9A7CB2C72FC91DAE009B15DA /* yama */,
 				9A7CB2D42FC91DB0009B15DA /* yamaTests */,
 				9A7CB2DE2FC91DB0009B15DA /* yamaUITests */,
+				DD0B31357E1B590D587E4F25 /* yamaRecordingLiveActivity */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		5FF195A5CB942977C39C3996 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		9A7CB2C62FC91DAE009B15DA /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -299,9 +387,24 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A7FB397063B3095B989F498D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EEB37EE067CB112F4339E88A /* RouteRecordingLiveActivityWidget.swift in Sources */,
+				76C84D5BD02CC9BF3B12A225 /* RouteRecordingLiveActivity.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		08058B330AEBAD482F499F9D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = yamaRecordingLiveActivity;
+			target = DD0B31357E1B590D587E4F25 /* yamaRecordingLiveActivity */;
+			targetProxy = 3A014A0544CC39F9EC238D2A /* PBXContainerItemProxy */;
+		};
 		9A7CB2D72FC91DB0009B15DA /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 9A7CB2C72FC91DAE009B15DA /* yama */;
@@ -315,6 +418,43 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		47922AC2A5A5E6D4B84C74CF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CURRENT_PROJECT_VERSION = 7;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = yamaRecordingLiveActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				MARKETING_VERSION = 0.2.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dmcdev.yama.liveactivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		7D19334BE875E924D3FC3187 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CURRENT_PROJECT_VERSION = 7;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = yamaRecordingLiveActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				MARKETING_VERSION = 0.2.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dmcdev.yama.liveactivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 		9A7CB2E72FC91DB0009B15DA /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -607,6 +747,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		2E4F10E0C04EAD38729FB5D0 /* Build configuration list for PBXNativeTarget "yamaRecordingLiveActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7D19334BE875E924D3FC3187 /* Release */,
+				47922AC2A5A5E6D4B84C74CF /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		9A7CB2C32FC91DAE009B15DA /* Build configuration list for PBXProject "yama" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

@@ -2,6 +2,7 @@ import Foundation
 
 enum MapLocationButtonAction: Equatable, Sendable {
     case requestPermission
+    case openSettings
     case resolveCurrentLocation
     case notifyOutsideRegion
     case cycleFollowMode
@@ -14,7 +15,7 @@ enum MapLocationButtonPolicy {
         activeRegionBounds: RegionBounds?
     ) -> MapLocationButtonAction {
         guard locationState.hasPermission else {
-            return .requestPermission
+            return locationState.permission.canRequestAuthorization ? .requestPermission : .openSettings
         }
         guard let currentLocation = locationState.currentLocation,
               currentLocation.isFresh(nowUptimeSeconds: nowUptimeSeconds) else {

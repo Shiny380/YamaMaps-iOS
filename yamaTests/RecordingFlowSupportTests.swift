@@ -40,25 +40,25 @@ struct RecordingFlowSupportTests {
 
     @Test func continuePendingRecordingActionEnsuresDraftThenStartsRequestedAction() async {
         let session = RecordingSessionStore()
-        let controller = FakeRecordingCaptureController()
+        var actions: [RecordingServiceAction] = []
         let metadata = RecordingRegionMetadata(regionID: "region-1", regionName: "Region 1", regionSlug: "region-1", source: "online")
 
         await continuePendingRecordingAction(
             action: .resume,
             session: session,
             resolveCurrentRecordingRegionMetadata: { metadata },
-            captureController: controller
+            handleRecordingAction: { actions.append($0) }
         )
 
         #expect(session.currentSnapshot().status == .paused)
         #expect(session.currentSnapshot().regionMetadata == metadata)
-        #expect(controller.events == ["resume"])
+        #expect(actions == [.resume])
     }
 
     @Test func applyRecordingExitStopsCaptureAndClearsDraftWhenNeeded() {
         let session = RecordingSessionStore()
         session.ensureDraft(regionMetadata: nil)
-        let controller = FakeRecordingCaptureController()
+        var stopCount = 0
         var activity: MapActivityState = .record
         var dismissedSave = false
         var dismissedCancel = false
@@ -68,7 +68,7 @@ struct RecordingFlowSupportTests {
             trigger: .discard,
             session: session,
             setActivityState: { activity = $0 },
-            captureController: controller,
+            stopRecording: { stopCount += 1 },
             dismissSaveDialog: { dismissedSave = true },
             dismissCancelDialog: { dismissedCancel = true },
             clearPendingPermissionAction: { clearedPending = true }
@@ -76,21 +76,9 @@ struct RecordingFlowSupportTests {
 
         #expect(activity == .default)
         #expect(session.currentSnapshot().status == .idle)
-        #expect(controller.events == ["stop"])
+        #expect(stopCount == 1)
         #expect(dismissedSave)
         #expect(dismissedCancel)
         #expect(clearedPending)
     }
-}
-
-@MainActor
-private final class FakeRecordingCaptureController: RecordingCaptureControlling {
-    var events: [String] = []
-
-    func start() async { events.append("start") }
-    func resume() async { events.append("resume") }
-    func pause() { events.append("pause") }
-    func stop() { events.append("stop") }
-    func syncWithSession() { events.append("sync") }
-    func checkLocationHealth() { events.append("health") }
 }

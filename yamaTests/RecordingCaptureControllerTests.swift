@@ -25,7 +25,7 @@ struct RecordingCaptureControllerTests {
         #expect(controller.isRunning == false)
     }
 
-    @Test func startPausesWhenLastKnownLocationIsUnavailable() async {
+    @Test func startWaitsForUpdateWhenNoBaselineLocationExists() async {
         let session = RecordingSessionStore()
         session.ensureDraft(regionMetadata: nil)
         let provider = FakeRecordingLocationProvider(lastKnownLocation: nil)
@@ -39,13 +39,13 @@ struct RecordingCaptureControllerTests {
 
         await controller.start()
 
-        #expect(session.currentSnapshot().status == .paused)
-        #expect(session.currentSnapshot().interruptionReason == .locationUnavailable)
-        #expect(provider.lastKnownLocationRequestCount == 1)
-        #expect(provider.startRequestCount == 0)
+        #expect(session.currentSnapshot().status == .recording)
+        #expect(session.currentSnapshot().recordingWarningMessage == "Waiting for an accurate location update")
+        #expect(provider.lastKnownLocationRequestCount == 0)
+        #expect(provider.startRequestCount == 1)
     }
 
-    @Test func startRejectsStaleOrInaccurateBaselineLocation() async {
+    @Test func startWaitsForUpdateWhenBaselineLocationIsStaleOrInaccurate() async {
         let session = RecordingSessionStore()
         session.ensureDraft(regionMetadata: nil)
         let provider = FakeRecordingLocationProvider(lastKnownLocation: MapCurrentLocation(
@@ -66,12 +66,13 @@ struct RecordingCaptureControllerTests {
 
         await controller.start()
 
-        #expect(session.currentSnapshot().status == .paused)
-        #expect(session.currentSnapshot().interruptionReason == .locationUnavailable)
-        #expect(provider.startRequestCount == 0)
+        #expect(session.currentSnapshot().status == .recording)
+        #expect(session.currentSnapshot().recordingWarningMessage == "Waiting for an accurate location update")
+        #expect(provider.lastKnownLocationRequestCount == 0)
+        #expect(provider.startRequestCount == 1)
     }
 
-    @Test func startMarksSessionRecordingAndStartsLiveUpdatesWhenBaselineLocationExists() async {
+    @Test func startMarksSessionRecordingAndStartsLiveUpdatesImmediately() async {
         let session = RecordingSessionStore()
         session.ensureDraft(regionMetadata: nil)
         let provider = FakeRecordingLocationProvider(lastKnownLocation: MapCurrentLocation(
@@ -94,7 +95,8 @@ struct RecordingCaptureControllerTests {
 
         #expect(session.currentSnapshot().status == .recording)
         #expect(session.currentSnapshot().hasStartedRecording)
-        #expect(provider.lastKnownLocationRequestCount == 1)
+        #expect(session.currentSnapshot().recordingWarningMessage == "Waiting for an accurate location update")
+        #expect(provider.lastKnownLocationRequestCount == 0)
         #expect(provider.startRequestCount == 1)
         #expect(controller.isRunning)
     }
@@ -151,6 +153,11 @@ struct RecordingCaptureControllerTests {
 
         #expect(session.currentSnapshot().status == .recording)
         #expect(session.currentSnapshot().recordingWarningMessage == "Location temporarily unavailable")
+
+        provider.emitAvailability(true)
+        await Task.yield()
+
+        #expect(session.currentSnapshot().recordingWarningMessage == "Waiting for an accurate location update")
     }
 
     @Test func poorAccuracyWarnsWithoutPausingAndAcceptedPointClearsWarning() async {
@@ -160,6 +167,8 @@ struct RecordingCaptureControllerTests {
         let controller = makeController(session: session, provider: provider)
 
         await controller.start()
+        #expect(session.currentSnapshot().recordingWarningMessage == "Waiting for an accurate location update")
+
         provider.emitUpdate([location(accuracy: 101, timestamp: 19)])
 
         #expect(session.currentSnapshot().status == .recording)
@@ -169,6 +178,31 @@ struct RecordingCaptureControllerTests {
 
         #expect(session.currentSnapshot().points.count == 1)
         #expect(session.currentSnapshot().recordingWarningMessage == nil)
+    }
+
+    @Test func locationCallbackRefreshesLiveDuration() async {
+        let session = RecordingSessionStore()
+        session.ensureDraft(regionMetadata: nil)
+        let provider = FakeRecordingLocationProvider(lastKnownLocation: baselineLocation())
+        var now: Int64 = 1_000
+        let controller = RecordingCaptureController(
+            session: session,
+            locationProvider: provider,
+            elapsedRealtimeMilliseconds: { now },
+            nowEpochMilliseconds: { 20_000 },
+            hasLocationPermission: { true }
+        )
+
+        await controller.start()
+        now = 5_000
+        provider.emitUpdate([location(accuracy: 75, timestamp: 20)])
+        #expect(session.liveRecordedDurationMilliseconds == 4_000)
+
+        now = 8_000
+        #expect(session.liveRecordedDurationMilliseconds == 4_000)
+
+        provider.emitUpdate([location(accuracy: 75, timestamp: 21)])
+        #expect(session.liveRecordedDurationMilliseconds == 7_000)
     }
 
     @Test func callbackBatchRecordsEveryAcceptedPoint() async {

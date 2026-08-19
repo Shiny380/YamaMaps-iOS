@@ -13,15 +13,14 @@ final class MapScreenPassiveLocationProvider: NSObject, MapPassiveLocationProvid
         locationManager.distanceFilter = kCLDistanceFilterNone
     }
 
-    func lastKnownLocation() async throws -> MapCurrentLocation? {
+    func lastKnownLocation() async -> MapCurrentLocation? {
         locationManager.location.map { MapCurrentLocation(location: $0, sourceDescription: "Core Location") }
     }
 
     func startPassiveUpdates(
-        configuration: MapPassiveLocationFeedConfiguration,
         onUpdate: @escaping @Sendable (MapCurrentLocation) -> Void,
-        onFailure: @escaping @Sendable (Error) -> Void
-    ) throws -> any MapPassiveLocationSubscription {
+        onFailure: @escaping @Sendable () -> Void
+    ) -> any MapPassiveLocationSubscription {
         let subscription = CLLocationManagerPassiveSubscription { [weak self] in
             self?.locationManager.stopUpdatingLocation()
             self?.subscription = nil
@@ -29,7 +28,6 @@ final class MapScreenPassiveLocationProvider: NSObject, MapPassiveLocationProvid
         subscription.onUpdate = onUpdate
         subscription.onFailure = onFailure
         self.subscription = subscription
-        locationManager.distanceFilter = configuration.minimumDistanceMeters
         locationManager.startUpdatingLocation()
         return subscription
     }
@@ -45,14 +43,14 @@ final class MapScreenPassiveLocationProvider: NSObject, MapPassiveLocationProvid
         guard (error as? CLError)?.code != .locationUnknown else {
             return
         }
-        subscription?.onFailure?(error)
+        subscription?.onFailure?()
     }
 }
 
 private final class CLLocationManagerPassiveSubscription: MapPassiveLocationSubscription {
     let onStop: () -> Void
     var onUpdate: (@Sendable (MapCurrentLocation) -> Void)?
-    var onFailure: (@Sendable (Error) -> Void)?
+    var onFailure: (@Sendable () -> Void)?
 
     init(onStop: @escaping () -> Void) {
         self.onStop = onStop
