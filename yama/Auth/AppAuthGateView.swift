@@ -24,6 +24,7 @@ struct AppAuthGateView: View {
             if let user = sessionController.currentUser {
                 AppShellView(
                     user: user,
+                    sessionHealth: sessionController.authState.sessionHealth ?? .initializing,
                     unauthorizedNotifier: sessionController.unauthorizedNotifier,
                     communityMapOpenRouter: communityMapOpenRouter,
                     pendingExternalOpenURL: pendingExternalOpenURL,

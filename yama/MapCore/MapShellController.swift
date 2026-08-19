@@ -243,7 +243,7 @@ final class MapShellController: CommunityMapOpenHandling {
 
         let restoredSnapshot = (try? mapSessionStore.loadSnapshot()) ?? nil
         self.selectedTarget = restoredSnapshot?.selectedTarget
-        self.selectedMainMenuTab = restoredSnapshot?.selectedMainMenuTab ?? .regions
+        self.selectedMainMenuTab = .regions
         self.mapReturnTab = restoredSnapshot?.mapReturnTab ?? .regions
         self.selectedRegionsTab = restoredSnapshot?.selectedRegionsTab ?? .online
         self.lastMapOpenKey = restoredSnapshot?.lastMapOpenKey.flatMap(MapOpenKey.init(rawValue:))
@@ -623,6 +623,10 @@ final class MapShellController: CommunityMapOpenHandling {
 
     func refreshEntitlementsIfNeeded() async {
         await refreshEntitlements(force: false)
+    }
+
+    func refreshEntitlementsAfterSessionRecovery() async {
+        await refreshEntitlements(force: true)
     }
 
     @discardableResult
@@ -2145,7 +2149,7 @@ final class MapShellController: CommunityMapOpenHandling {
     private func persistSessionSnapshot() {
         let snapshot = MapSessionSnapshot(
             selectedTarget: selectedTarget,
-            selectedMainMenuTab: selectedMainMenuTab == .regions ? nil : selectedMainMenuTab,
+            selectedMainMenuTab: nil,
             mapReturnTab: mapReturnTab == .regions ? nil : mapReturnTab,
             selectedRegionsTab: selectedRegionsTab == .online ? nil : selectedRegionsTab,
             lastMapOpenKey: lastMapOpenKey?.rawValue,

@@ -14,7 +14,7 @@ struct EntitlementsCacheStoreTests {
             productID: "pro"
         )
 
-        try store.save(pro, userID: "user-1", fetchedAt: now)
+        try store.save(pro, userID: "user-1")
 
         #expect(store.load(userID: "user-1", now: now) == pro)
     }
@@ -27,8 +27,7 @@ struct EntitlementsCacheStoreTests {
                 expiresAt: Date(timeIntervalSince1970: 999),
                 productID: "pro"
             ),
-            userID: "user-1",
-            fetchedAt: now
+            userID: "user-1"
         )
 
         #expect(store.load(userID: "user-1", now: now) == .free)
@@ -38,8 +37,7 @@ struct EntitlementsCacheStoreTests {
         let store = EntitlementsCacheStore(storage: EntitlementsCacheStoreStub())
         try store.save(
             UserEntitlements(isPro: true, expiresAt: nil, productID: "pro"),
-            userID: "user-1",
-            fetchedAt: now
+            userID: "user-1"
         )
 
         #expect(store.load(userID: "user-1", now: now) == .free)
@@ -52,7 +50,7 @@ struct EntitlementsCacheStoreTests {
             expiresAt: Date(timeIntervalSince1970: 1_001),
             productID: "pro"
         )
-        try store.save(pro, userID: "user-1", fetchedAt: now)
+        try store.save(pro, userID: "user-1")
 
         #expect(store.load(userID: "user-2", now: now) == .free)
         #expect(store.load(userID: "user-1", now: now) == pro)
@@ -65,8 +63,8 @@ struct EntitlementsCacheStoreTests {
             expiresAt: Date(timeIntervalSince1970: 1_001),
             productID: "pro"
         )
-        try store.save(pro, userID: "user-1", fetchedAt: now)
-        try store.save(.free, userID: "user-1", fetchedAt: now)
+        try store.save(pro, userID: "user-1")
+        try store.save(.free, userID: "user-1")
 
         #expect(store.load(userID: "user-1", now: now) == .free)
     }

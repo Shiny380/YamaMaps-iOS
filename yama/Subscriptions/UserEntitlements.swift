@@ -37,6 +37,10 @@ struct UserEntitlements: Equatable, Codable, Sendable {
         isPro
     }
 
+    func hasActivePro(at date: Date) -> Bool {
+        isPro && (expiresAt ?? .distantPast) > date
+    }
+
     func allows(_ accessLevel: EntitlementAccessLevel) -> Bool {
         switch accessLevel {
         case .free:

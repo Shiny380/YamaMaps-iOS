@@ -12,6 +12,13 @@ enum AuthSessionHealth: Equatable, Sendable {
     case reauthenticationRequired
 }
 
+func didRecoverSession(
+    from previous: AuthSessionHealth,
+    to current: AuthSessionHealth
+) -> Bool {
+    previous != .healthy && current == .healthy
+}
+
 enum AuthStateSnapshot: String, Equatable, Sendable {
     case signedOut
     case restoring

@@ -33,9 +33,14 @@ final class StubEntitlementsHTTPTransport: HTTPTransporting {
 
 @MainActor
 func makeEntitlementsRepository(
-    transport: any HTTPTransporting
+    transport: any HTTPTransporting,
+    now: @escaping () -> Date = { Date(timeIntervalSince1970: 0) }
 ) -> EntitlementsRepository {
-    EntitlementsRepository(client: makeEntitlementsHTTPClient(transport: transport))
+    EntitlementsRepository(
+        client: makeEntitlementsHTTPClient(transport: transport),
+        endpoints: ServerEndpointBuilder(),
+        now: now
+    )
 }
 
 @MainActor

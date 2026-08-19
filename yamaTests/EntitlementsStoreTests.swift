@@ -61,7 +61,7 @@ struct EntitlementsStoreTests {
             expiresAt: Date(timeIntervalSince1970: 1_001),
             productID: "pro"
         )
-        try? cacheStore.save(cachedPro, userID: "user-1", fetchedAt: now)
+        try? cacheStore.save(cachedPro, userID: "user-1")
 
         let store = EntitlementsStore(
             repository: makeEntitlementsRepository(transport: StubEntitlementsHTTPTransport()),
@@ -104,7 +104,11 @@ struct EntitlementsStoreTests {
 
     @Test func concurrentRefreshesShareSingleInFlightRequest() async {
         let client = StubEntitlementsHTTPTransport(
-            entitlements: EntitlementsResponse(isPro: true, expiresAt: nil, productID: "pro")
+            entitlements: EntitlementsResponse(
+                isPro: true,
+                expiresAt: Date(timeIntervalSince1970: 1_000),
+                productID: "pro"
+            )
         )
         client.responseDelayNanoseconds = 100_000_000
         let store = EntitlementsStore(repository: makeEntitlementsRepository(transport: client))

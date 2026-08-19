@@ -2,7 +2,6 @@ import Foundation
 
 struct EntitlementCacheSnapshot: Codable, Equatable, Sendable {
     let entitlements: UserEntitlements
-    let fetchedAt: Date
 }
 
 protocol EntitlementsCacheKeyValueStoring {
@@ -33,31 +32,16 @@ struct EntitlementsCacheStore {
 
     func load(userID: String, now: Date) -> UserEntitlements {
         guard let snapshot = loadSnapshots()[normalizedUserID(userID)],
-              snapshot.entitlements.isPro,
-              let expiresAt = snapshot.entitlements.expiresAt,
-              expiresAt > now else {
+              snapshot.entitlements.hasActivePro(at: now) else {
             return .free
         }
         return snapshot.entitlements
     }
 
-    func save(_ entitlements: UserEntitlements, userID: String, fetchedAt: Date) throws {
+    func save(_ entitlements: UserEntitlements, userID: String) throws {
         var snapshots = loadSnapshots()
-        snapshots[normalizedUserID(userID)] = EntitlementCacheSnapshot(
-            entitlements: entitlements,
-            fetchedAt: fetchedAt
-        )
+        snapshots[normalizedUserID(userID)] = EntitlementCacheSnapshot(entitlements: entitlements)
         try saveSnapshots(snapshots)
-    }
-
-    func remove(userID: String) throws {
-        var snapshots = loadSnapshots()
-        snapshots.removeValue(forKey: normalizedUserID(userID))
-        try saveSnapshots(snapshots)
-    }
-
-    func keyName() -> String {
-        Keys.snapshotsJSON
     }
 
     private func normalizedUserID(_ userID: String) -> String {
