@@ -4,6 +4,7 @@ import Observation
 struct RecordingSessionSnapshot: Equatable, Sendable, Codable {
     let status: RecordingStatus
     let points: [RecordedTrackPoint]
+    let routeTotals: RecordingRouteTotals
     let accumulatedRecordedMilliseconds: Int64
     let activeRecordingStartedElapsedRealtimeMilliseconds: Int64?
     let hasStartedRecording: Bool
@@ -15,6 +16,7 @@ struct RecordingSessionSnapshot: Equatable, Sendable, Codable {
     init(
         status: RecordingStatus = .idle,
         points: [RecordedTrackPoint] = [],
+        routeTotals: RecordingRouteTotals = RecordingRouteTotals(),
         accumulatedRecordedMilliseconds: Int64 = 0,
         activeRecordingStartedElapsedRealtimeMilliseconds: Int64? = nil,
         hasStartedRecording: Bool = false,
@@ -25,6 +27,7 @@ struct RecordingSessionSnapshot: Equatable, Sendable, Codable {
     ) {
         self.status = status
         self.points = points
+        self.routeTotals = routeTotals
         self.accumulatedRecordedMilliseconds = max(0, accumulatedRecordedMilliseconds)
         self.activeRecordingStartedElapsedRealtimeMilliseconds = activeRecordingStartedElapsedRealtimeMilliseconds
         self.hasStartedRecording = hasStartedRecording
@@ -68,12 +71,9 @@ final class RecordingSessionStore {
     }()
 
     private(set) var snapshot: RecordingSessionSnapshot
-    private(set) var liveRecordedDurationMilliseconds: Int64
 
     init(initialSnapshot: RecordingSessionSnapshot? = nil) {
-        let snapshot = initialSnapshot ?? RecordingSessionSnapshot()
-        self.snapshot = snapshot
-        self.liveRecordedDurationMilliseconds = snapshot.accumulatedRecordedMilliseconds
+        snapshot = initialSnapshot ?? RecordingSessionSnapshot()
     }
 
     func currentSnapshot() -> RecordingSessionSnapshot {
@@ -88,6 +88,7 @@ final class RecordingSessionStore {
                 RecordingSessionSnapshot(
                     status: .paused,
                     points: snapshot.points,
+                    routeTotals: snapshot.routeTotals,
                     accumulatedRecordedMilliseconds: snapshot.accumulatedRecordedMilliseconds,
                     activeRecordingStartedElapsedRealtimeMilliseconds: snapshot.activeRecordingStartedElapsedRealtimeMilliseconds,
                     hasStartedRecording: snapshot.hasStartedRecording,
@@ -106,6 +107,7 @@ final class RecordingSessionStore {
                 RecordingSessionSnapshot(
                     status: snapshot.status,
                     points: snapshot.points,
+                    routeTotals: snapshot.routeTotals,
                     accumulatedRecordedMilliseconds: snapshot.accumulatedRecordedMilliseconds,
                     activeRecordingStartedElapsedRealtimeMilliseconds: snapshot.activeRecordingStartedElapsedRealtimeMilliseconds,
                     hasStartedRecording: snapshot.hasStartedRecording,
@@ -127,6 +129,7 @@ final class RecordingSessionStore {
             RecordingSessionSnapshot(
                 status: snapshot.status,
                 points: snapshot.points,
+                routeTotals: snapshot.routeTotals,
                 accumulatedRecordedMilliseconds: snapshot.accumulatedRecordedMilliseconds,
                 activeRecordingStartedElapsedRealtimeMilliseconds: snapshot.activeRecordingStartedElapsedRealtimeMilliseconds,
                 hasStartedRecording: snapshot.hasStartedRecording,
@@ -162,6 +165,7 @@ final class RecordingSessionStore {
             RecordingSessionSnapshot(
                 status: .paused,
                 points: snapshot.points,
+                routeTotals: snapshot.routeTotals,
                 accumulatedRecordedMilliseconds: accumulatedRecordedMilliseconds,
                 activeRecordingStartedElapsedRealtimeMilliseconds: nil,
                 hasStartedRecording: snapshot.hasStartedRecording,
@@ -171,18 +175,10 @@ final class RecordingSessionStore {
                 interruptionMessage: interruptionMessage
             )
         }
-        liveRecordedDurationMilliseconds = accumulatedRecordedMilliseconds
-    }
-
-    func refreshLiveRecordedDuration(nowElapsedRealtimeMilliseconds: Int64) {
-        liveRecordedDurationMilliseconds = recordedDurationMilliseconds(
-            nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds
-        )
     }
 
     func clearDraft() {
         snapshot = RecordingSessionSnapshot()
-        liveRecordedDurationMilliseconds = 0
     }
 
     func appendPoint(_ point: RecordedTrackPoint) {
@@ -194,6 +190,7 @@ final class RecordingSessionStore {
             RecordingSessionSnapshot(
                 status: snapshot.status,
                 points: snapshot.points + [point],
+                routeTotals: snapshot.routeTotals.addingSegment(from: snapshot.points.last, to: point),
                 accumulatedRecordedMilliseconds: snapshot.accumulatedRecordedMilliseconds,
                 activeRecordingStartedElapsedRealtimeMilliseconds: snapshot.activeRecordingStartedElapsedRealtimeMilliseconds,
                 hasStartedRecording: snapshot.hasStartedRecording,
@@ -217,6 +214,7 @@ final class RecordingSessionStore {
             RecordingSessionSnapshot(
                 status: snapshot.status,
                 points: snapshot.points,
+                routeTotals: snapshot.routeTotals,
                 accumulatedRecordedMilliseconds: snapshot.accumulatedRecordedMilliseconds,
                 activeRecordingStartedElapsedRealtimeMilliseconds: snapshot.activeRecordingStartedElapsedRealtimeMilliseconds,
                 hasStartedRecording: snapshot.hasStartedRecording,
@@ -237,6 +235,7 @@ final class RecordingSessionStore {
             RecordingSessionSnapshot(
                 status: snapshot.status,
                 points: snapshot.points,
+                routeTotals: snapshot.routeTotals,
                 accumulatedRecordedMilliseconds: snapshot.accumulatedRecordedMilliseconds,
                 activeRecordingStartedElapsedRealtimeMilliseconds: snapshot.activeRecordingStartedElapsedRealtimeMilliseconds,
                 hasStartedRecording: snapshot.hasStartedRecording,
@@ -281,6 +280,7 @@ final class RecordingSessionStore {
             RecordingSessionSnapshot(
                 status: .recording,
                 points: snapshot.points,
+                routeTotals: snapshot.routeTotals,
                 accumulatedRecordedMilliseconds: snapshot.accumulatedRecordedMilliseconds,
                 activeRecordingStartedElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds,
                 hasStartedRecording: true,
@@ -290,7 +290,6 @@ final class RecordingSessionStore {
                 interruptionMessage: nil
             )
         }
-        liveRecordedDurationMilliseconds = snapshot.accumulatedRecordedMilliseconds
     }
 
     private func activeRecordedMilliseconds(nowElapsedRealtimeMilliseconds: Int64) -> Int64 {

@@ -19,6 +19,55 @@ func resolveRecordingActivityReconciliation(
     )
 }
 
+struct RouteRecordingActivityStatsUpdatePolicy {
+    static let distanceMeters = 25.0
+    static let elevationMeters = 25.0
+    static let paceMillisecondsPerKilometer: Int64 = 25_000
+
+    static func contentState(
+        _ next: RouteRecordingActivityAttributes.ContentState,
+        preservingStatsFrom previous: RouteRecordingActivityAttributes.ContentState?
+    ) -> RouteRecordingActivityAttributes.ContentState {
+        guard let previous else {
+            return next
+        }
+        guard shouldUpdateStats(next, from: previous) else {
+            return RouteRecordingActivityAttributes.ContentState(
+                status: next.status,
+                message: next.message,
+                primaryAction: next.primaryAction,
+                accumulatedRecordedMilliseconds: next.accumulatedRecordedMilliseconds,
+                timerStartDate: next.timerStartDate,
+                totalDistanceMeters: previous.totalDistanceMeters,
+                totalAscentMeters: previous.totalAscentMeters,
+                totalDescentMeters: previous.totalDescentMeters,
+                averagePaceMillisecondsPerKilometer: previous.averagePaceMillisecondsPerKilometer
+            )
+        }
+        return next
+    }
+
+    private static func shouldUpdateStats(
+        _ next: RouteRecordingActivityAttributes.ContentState,
+        from previous: RouteRecordingActivityAttributes.ContentState
+    ) -> Bool {
+        abs(next.totalDistanceMeters - previous.totalDistanceMeters) >= distanceMeters
+            || abs(next.totalAscentMeters - previous.totalAscentMeters) >= elevationMeters
+            || abs(next.totalDescentMeters - previous.totalDescentMeters) >= elevationMeters
+            || paceChanged(
+                next.averagePaceMillisecondsPerKilometer,
+                previous.averagePaceMillisecondsPerKilometer
+            )
+    }
+
+    private static func paceChanged(_ next: Int64?, _ previous: Int64?) -> Bool {
+        guard let next, let previous else {
+            return next != previous
+        }
+        return abs(next - previous) >= paceMillisecondsPerKilometer
+    }
+}
+
 @MainActor
 final class RecordingLiveActivityCoordinator: RecordingPresentationPublishing {
     enum PresentationMode: Equatable {
@@ -88,7 +137,10 @@ final class RecordingLiveActivityCoordinator: RecordingPresentationPublishing {
         await reconcileExistingActivities()
         fallbackDeactivator()
         mode = .none
-        let content = contentState(for: state)
+        let content = RouteRecordingActivityStatsUpdatePolicy.contentState(
+            contentState(for: state),
+            preservingStatsFrom: lastState
+        )
         do {
             if let activity {
                 guard lastState != content else {
@@ -161,13 +213,30 @@ final class RecordingLiveActivityCoordinator: RecordingPresentationPublishing {
         case .resume: primaryAction = .resume
         case .pause: primaryAction = .pause
         }
+        let recordedDurationMilliseconds = recordedDurationMilliseconds(for: state)
+        let routeStats = calculateLiveRecordingStats(
+            hasRecordedPoints: state.hasRecordedPoints,
+            routeTotals: state.routeTotals,
+            recordedDurationMilliseconds: recordedDurationMilliseconds
+        ).routeStats
         return RouteRecordingActivityAttributes.ContentState(
             status: state.status == .recording ? .recording : .paused,
             message: state.message,
             primaryAction: primaryAction,
             accumulatedRecordedMilliseconds: state.accumulatedRecordedMilliseconds,
-            timerStartDate: timerStartDate(for: state)
+            timerStartDate: timerStartDate(for: state),
+            totalDistanceMeters: state.routeTotals.totalDistanceMeters,
+            totalAscentMeters: state.routeTotals.totalAscentMeters,
+            totalDescentMeters: state.routeTotals.totalDescentMeters,
+            averagePaceMillisecondsPerKilometer: routeStats?.averagePaceMillisecondsPerKilometer
         )
+    }
+
+    private func recordedDurationMilliseconds(for state: RecordingPresentationState) -> Int64 {
+        guard let activeStart = state.activeRecordingStartedElapsedRealtimeMilliseconds else {
+            return state.accumulatedRecordedMilliseconds
+        }
+        return state.accumulatedRecordedMilliseconds + max(0, nowElapsedRealtimeMilliseconds() - activeStart)
     }
 
     private func timerStartDate(for state: RecordingPresentationState) -> Date? {
@@ -176,10 +245,10 @@ final class RecordingLiveActivityCoordinator: RecordingPresentationPublishing {
             return nil
         }
         if cachedActiveStartElapsedRealtimeMilliseconds != activeStart {
-            let activeElapsed = max(0, nowElapsedRealtimeMilliseconds() - activeStart)
-            let totalElapsed = state.accumulatedRecordedMilliseconds + activeElapsed
             cachedActiveStartElapsedRealtimeMilliseconds = activeStart
-            cachedTimerStartDate = now().addingTimeInterval(-Double(totalElapsed) / 1_000)
+            cachedTimerStartDate = now().addingTimeInterval(
+                -Double(recordedDurationMilliseconds(for: state)) / 1_000
+            )
         }
         return cachedTimerStartDate
     }

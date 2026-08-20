@@ -180,31 +180,6 @@ struct RecordingCaptureControllerTests {
         #expect(session.currentSnapshot().recordingWarningMessage == nil)
     }
 
-    @Test func locationCallbackRefreshesLiveDuration() async {
-        let session = RecordingSessionStore()
-        session.ensureDraft(regionMetadata: nil)
-        let provider = FakeRecordingLocationProvider(lastKnownLocation: baselineLocation())
-        var now: Int64 = 1_000
-        let controller = RecordingCaptureController(
-            session: session,
-            locationProvider: provider,
-            elapsedRealtimeMilliseconds: { now },
-            nowEpochMilliseconds: { 20_000 },
-            hasLocationPermission: { true }
-        )
-
-        await controller.start()
-        now = 5_000
-        provider.emitUpdate([location(accuracy: 75, timestamp: 20)])
-        #expect(session.liveRecordedDurationMilliseconds == 4_000)
-
-        now = 8_000
-        #expect(session.liveRecordedDurationMilliseconds == 4_000)
-
-        provider.emitUpdate([location(accuracy: 75, timestamp: 21)])
-        #expect(session.liveRecordedDurationMilliseconds == 7_000)
-    }
-
     @Test func callbackBatchRecordsEveryAcceptedPoint() async {
         let session = RecordingSessionStore()
         session.ensureDraft(regionMetadata: nil)

@@ -191,9 +191,6 @@ final class RecordingCaptureController: RecordingCaptureControlling {
 
         let nowElapsedRealtimeMilliseconds = elapsedRealtimeMilliseconds()
         lastLocationCallbackElapsedRealtimeMilliseconds = nowElapsedRealtimeMilliseconds
-        session.refreshLiveRecordedDuration(
-            nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds
-        )
         consecutiveSilentStallRestartCount = 0
         nextLocationRestartAllowedElapsedRealtimeMilliseconds = 0
         var acceptedLocation = false

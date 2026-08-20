@@ -9,6 +9,10 @@ struct RouteRecordingActivityAttributes: ActivityAttributes {
         let primaryAction: RouteRecordingActivityAction
         let accumulatedRecordedMilliseconds: Int64
         let timerStartDate: Date?
+        let totalDistanceMeters: Double
+        let totalAscentMeters: Double
+        let totalDescentMeters: Double
+        let averagePaceMillisecondsPerKilometer: Int64?
     }
 
     let name: String
