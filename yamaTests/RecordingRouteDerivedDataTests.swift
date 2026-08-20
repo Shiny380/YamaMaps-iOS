@@ -16,6 +16,39 @@ struct RecordingRouteDerivedDataTests {
         )
     }
 
+    @Test func calculateLiveRecordingStatsKeepsDurationWithoutRouteStatsBeforeFirstPoint() {
+        let liveStats = calculateLiveRecordingStats(
+            hasRecordedPoints: false,
+            routeTotals: RecordingRouteTotals(),
+            recordedDurationMilliseconds: 1_000
+        )
+
+        #expect(liveStats.recordedDurationMilliseconds == 1_000)
+        #expect(liveStats.routeStats == nil)
+    }
+
+    @Test func calculateLiveRecordingStatsBuildsAllRouteStatsTogether() {
+        let liveStats = calculateLiveRecordingStats(
+            hasRecordedPoints: true,
+            routeTotals: calculateRecordedRouteTotals(routePoints),
+            recordedDurationMilliseconds: 300_000
+        )
+
+        #expect(liveStats.recordedDurationMilliseconds == 300_000)
+        #expect((liveStats.routeStats?.totalDistanceMeters ?? 0) > RecordingCapturePolicy.minimumLivePaceDistanceMeters)
+        #expect(liveStats.routeStats?.averagePaceMillisecondsPerKilometer != nil)
+    }
+
+    @Test func calculateLiveRecordingStatsHidesPaceBelowMinimumDistance() {
+        let liveStats = calculateLiveRecordingStats(
+            hasRecordedPoints: true,
+            routeTotals: RecordingRouteTotals(totalDistanceMeters: 10),
+            recordedDurationMilliseconds: 60_000
+        )
+
+        #expect(liveStats.routeStats?.averagePaceMillisecondsPerKilometer == nil)
+    }
+
     @Test func calculateRecordedRouteStatsSumsAscentAndDescent() {
         let stats = calculateRecordedRouteStats(
             points: [

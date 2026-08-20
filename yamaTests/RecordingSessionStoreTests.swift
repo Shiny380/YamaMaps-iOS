@@ -92,20 +92,55 @@ struct RecordingSessionStoreTests {
         #expect(store.recordedDurationMilliseconds(nowElapsedRealtimeMilliseconds: 11_000) == 5_000)
     }
 
-    @Test func liveDurationChangesOnlyWhenRefreshedForLocationUpdate() {
+    @Test func appendPointAccumulatesTotalsMatchingFullRouteStats() {
         let store = RecordingSessionStore()
         store.ensureDraft(regionMetadata: nil)
         store.start(nowElapsedRealtimeMilliseconds: 1_000)
+        [
+            RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 1, elevationMeters: 100),
+            RecordedTrackPoint(latitude: -36.0001, longitude: 148.0001, timeEpochMilliseconds: 2, elevationMeters: 112),
+            RecordedTrackPoint(latitude: -36.0002, longitude: 148.0002, timeEpochMilliseconds: 3, elevationMeters: 107.5),
+            RecordedTrackPoint(latitude: -36.0003, longitude: 148.0003, timeEpochMilliseconds: 4, elevationMeters: 121)
+        ].forEach(store.appendPoint)
 
-        #expect(store.liveRecordedDurationMilliseconds == 0)
+        let snapshot = store.currentSnapshot()
+        let fullStats = calculateRecordedRouteStats(
+            points: snapshot.points,
+            recordedDurationMilliseconds: 900_000
+        )
 
-        store.refreshLiveRecordedDuration(nowElapsedRealtimeMilliseconds: 6_000)
-        #expect(store.liveRecordedDurationMilliseconds == 5_000)
+        #expect(abs(snapshot.routeTotals.totalDistanceMeters - fullStats.totalDistanceMeters) < 0.0001)
+        #expect(abs(snapshot.routeTotals.totalAscentMeters - fullStats.totalAscentMeters) < 0.0001)
+        #expect(abs(snapshot.routeTotals.totalDescentMeters - fullStats.totalDescentMeters) < 0.0001)
+    }
 
-        #expect(store.liveRecordedDurationMilliseconds == 5_000)
+    @Test func appendPointKeepsTotalsZeroForFirstPointAndMissingElevation() {
+        let store = RecordingSessionStore()
+        store.ensureDraft(regionMetadata: nil)
+        store.start(nowElapsedRealtimeMilliseconds: 1_000)
+        store.appendPoint(RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 1))
 
-        store.pause(nowElapsedRealtimeMilliseconds: 9_000)
-        #expect(store.liveRecordedDurationMilliseconds == 8_000)
+        #expect(store.currentSnapshot().routeTotals == RecordingRouteTotals())
+
+        store.appendPoint(
+            RecordedTrackPoint(latitude: -36.0001, longitude: 148.0001, timeEpochMilliseconds: 2, elevationMeters: 112)
+        )
+        let totals = store.currentSnapshot().routeTotals
+        #expect(totals.totalDistanceMeters > 0)
+        #expect(totals.totalAscentMeters == 0)
+        #expect(totals.totalDescentMeters == 0)
+    }
+
+    @Test func clearDraftResetsRouteTotals() {
+        let store = RecordingSessionStore()
+        store.ensureDraft(regionMetadata: nil)
+        store.start(nowElapsedRealtimeMilliseconds: 1_000)
+        store.appendPoint(RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 1))
+        store.appendPoint(RecordedTrackPoint(latitude: -36.0001, longitude: 148.0001, timeEpochMilliseconds: 2))
+
+        store.clearDraft()
+
+        #expect(store.currentSnapshot().routeTotals == RecordingRouteTotals())
     }
 
     @Test func saveVisibilityIsOnlyTrueWhenPausedAndPointsExist() {

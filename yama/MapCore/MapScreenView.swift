@@ -112,7 +112,7 @@ struct MapScreenView: View {
     @State private var recordingExportDocument: ExportedRecordingDocument?
     @State private var canvasCoordinator: MapScreenCanvasCoordinator
     @State private var savedRouteSelectionRequestToken = 0
-    @State private var recordingClockTick = 0
+    @State private var liveRecordingStats: LiveRecordingStats?
     @State private var drawingOverlayCameraVersion = 0
     @State private var isBearingBoxExpanded = false
     @State private var mapCrosshairElevationMeters: Double?
@@ -263,18 +263,24 @@ struct MapScreenView: View {
         guard recordingSnapshot.hasDraft else {
             return nil
         }
-        return recordingSession.liveRecordedDurationMilliseconds
+        return liveRecordingStats?.recordedDurationMilliseconds
     }
 
     private var recordingStats: RecordedRouteStats? {
-        guard !recordingSnapshot.points.isEmpty,
-              let recordedDurationMilliseconds else {
-            return nil
+        liveRecordingStats?.routeStats
+    }
+
+    private func refreshLiveRecordingStats() {
+        let snapshot = recordingSession.currentSnapshot()
+        guard snapshot.status == .recording else {
+            return
         }
-        return calculateRecordedRouteStats(
-            points: recordingSnapshot.points,
-            recordedDurationMilliseconds: recordedDurationMilliseconds,
-            minimumPaceDistanceMeters: RecordingCapturePolicy.minimumLivePaceDistanceMeters
+        liveRecordingStats = calculateLiveRecordingStats(
+            hasRecordedPoints: !snapshot.points.isEmpty,
+            routeTotals: snapshot.routeTotals,
+            recordedDurationMilliseconds: recordingSession.recordedDurationMilliseconds(
+                nowElapsedRealtimeMilliseconds: Int64(ProcessInfo.processInfo.systemUptime * 1_000)
+            )
         )
     }
 
@@ -859,7 +865,15 @@ struct MapScreenView: View {
             }
             while recordingSession.currentSnapshot().status == .recording {
                 try? await Task.sleep(for: .seconds(1))
-                recordingClockTick += 1
+                guard !Task.isCancelled else {
+                    return
+                }
+                refreshLiveRecordingStats()
+            }
+        }
+        .task(id: recordingSnapshot.hasDraft) {
+            if !recordingSnapshot.hasDraft {
+                liveRecordingStats = nil
             }
         }
         .task(id: input.routeDisplay.displayedRoute) {

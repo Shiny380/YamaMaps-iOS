@@ -17,6 +17,26 @@ struct RecordingPresentationState: Equatable, Sendable {
     let primaryAction: RecordingPresentationPrimaryAction
     let accumulatedRecordedMilliseconds: Int64
     let activeRecordingStartedElapsedRealtimeMilliseconds: Int64?
+    let routeTotals: RecordingRouteTotals
+    let hasRecordedPoints: Bool
+
+    init(
+        status: RecordingPresentationStatus,
+        message: String,
+        primaryAction: RecordingPresentationPrimaryAction,
+        accumulatedRecordedMilliseconds: Int64,
+        activeRecordingStartedElapsedRealtimeMilliseconds: Int64?,
+        routeTotals: RecordingRouteTotals = .init(),
+        hasRecordedPoints: Bool = false
+    ) {
+        self.status = status
+        self.message = message
+        self.primaryAction = primaryAction
+        self.accumulatedRecordedMilliseconds = accumulatedRecordedMilliseconds
+        self.activeRecordingStartedElapsedRealtimeMilliseconds = activeRecordingStartedElapsedRealtimeMilliseconds
+        self.routeTotals = routeTotals
+        self.hasRecordedPoints = hasRecordedPoints
+    }
 }
 
 func resolveRecordingPresentationState(_ snapshot: RecordingSessionSnapshot) -> RecordingPresentationState {
@@ -32,7 +52,9 @@ func resolveRecordingPresentationState(_ snapshot: RecordingSessionSnapshot) -> 
         accumulatedRecordedMilliseconds: snapshot.accumulatedRecordedMilliseconds,
         activeRecordingStartedElapsedRealtimeMilliseconds: isRecording
             ? snapshot.activeRecordingStartedElapsedRealtimeMilliseconds
-            : nil
+            : nil,
+        routeTotals: snapshot.routeTotals,
+        hasRecordedPoints: !snapshot.points.isEmpty
     )
 }
 

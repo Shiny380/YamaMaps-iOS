@@ -7,6 +7,51 @@ struct RecordedRouteStats: Equatable, Sendable {
     let averagePaceMillisecondsPerKilometer: Int64?
 }
 
+struct RecordingRouteTotals: Equatable, Sendable, Codable {
+    let totalDistanceMeters: Double
+    let totalAscentMeters: Double
+    let totalDescentMeters: Double
+
+    init(
+        totalDistanceMeters: Double = 0,
+        totalAscentMeters: Double = 0,
+        totalDescentMeters: Double = 0
+    ) {
+        self.totalDistanceMeters = max(0, totalDistanceMeters)
+        self.totalAscentMeters = max(0, totalAscentMeters)
+        self.totalDescentMeters = max(0, totalDescentMeters)
+    }
+
+    func addingSegment(
+        from start: RecordedTrackPoint?,
+        to end: RecordedTrackPoint
+    ) -> RecordingRouteTotals {
+        guard let start else {
+            return self
+        }
+
+        let elevationDelta = if let startElevation = start.elevationMeters,
+                                let endElevation = end.elevationMeters {
+            endElevation - startElevation
+        } else {
+            0.0
+        }
+        return RecordingRouteTotals(
+            totalDistanceMeters: totalDistanceMeters + RecordingCapturePolicy.distanceMeters(
+                from: start,
+                to: end
+            ),
+            totalAscentMeters: totalAscentMeters + max(0.0, elevationDelta),
+            totalDescentMeters: totalDescentMeters + max(0.0, -elevationDelta)
+        )
+    }
+}
+
+struct LiveRecordingStats: Equatable, Sendable {
+    let recordedDurationMilliseconds: Int64
+    let routeStats: RecordedRouteStats?
+}
+
 struct ElevationProfileSample: Equatable, Sendable {
     let distanceMeters: Double
     let elevationMeters: Double
@@ -25,10 +70,34 @@ func calculateRecordedRouteStats(_ route: RecordedRoute) -> RecordedRouteStats {
     )
 }
 
-func calculateRecordedRouteDistanceMeters(_ points: [RecordedTrackPoint]) -> Double {
-    zip(points, points.dropFirst()).reduce(0) { partialResult, pair in
-        partialResult + RecordingCapturePolicy.distanceMeters(from: pair.0, to: pair.1)
+func calculateRecordedRouteTotals(_ points: [RecordedTrackPoint]) -> RecordingRouteTotals {
+    zip(points, points.dropFirst()).reduce(RecordingRouteTotals()) { totals, segment in
+        totals.addingSegment(from: segment.0, to: segment.1)
     }
+}
+
+func calculateRecordedRouteDistanceMeters(_ points: [RecordedTrackPoint]) -> Double {
+    zip(points, points.dropFirst()).reduce(0) { distanceMeters, segment in
+        distanceMeters + RecordingCapturePolicy.distanceMeters(from: segment.0, to: segment.1)
+    }
+}
+
+func calculateLiveRecordingStats(
+    hasRecordedPoints: Bool,
+    routeTotals: RecordingRouteTotals,
+    recordedDurationMilliseconds: Int64
+) -> LiveRecordingStats {
+    let routeStats = hasRecordedPoints
+        ? recordedRouteStats(
+            routeTotals: routeTotals,
+            recordedDurationMilliseconds: recordedDurationMilliseconds,
+            minimumPaceDistanceMeters: RecordingCapturePolicy.minimumLivePaceDistanceMeters
+        )
+        : nil
+    return LiveRecordingStats(
+        recordedDurationMilliseconds: recordedDurationMilliseconds,
+        routeStats: routeStats
+    )
 }
 
 func calculateRecordedRouteStats(
@@ -36,15 +105,25 @@ func calculateRecordedRouteStats(
     recordedDurationMilliseconds: Int64?,
     minimumPaceDistanceMeters: Double = 0
 ) -> RecordedRouteStats {
-    let totalDistanceMeters = calculateRecordedRouteDistanceMeters(points)
-    let elevationChange = calculateRecordedRouteElevationChange(points)
-    return RecordedRouteStats(
-        totalDistanceMeters: totalDistanceMeters,
-        totalAscentMeters: elevationChange.ascentMeters,
-        totalDescentMeters: elevationChange.descentMeters,
-        averagePaceMillisecondsPerKilometer: totalDistanceMeters >= minimumPaceDistanceMeters
+    recordedRouteStats(
+        routeTotals: calculateRecordedRouteTotals(points),
+        recordedDurationMilliseconds: recordedDurationMilliseconds,
+        minimumPaceDistanceMeters: minimumPaceDistanceMeters
+    )
+}
+
+private func recordedRouteStats(
+    routeTotals: RecordingRouteTotals,
+    recordedDurationMilliseconds: Int64?,
+    minimumPaceDistanceMeters: Double
+) -> RecordedRouteStats {
+    RecordedRouteStats(
+        totalDistanceMeters: routeTotals.totalDistanceMeters,
+        totalAscentMeters: routeTotals.totalAscentMeters,
+        totalDescentMeters: routeTotals.totalDescentMeters,
+        averagePaceMillisecondsPerKilometer: routeTotals.totalDistanceMeters >= minimumPaceDistanceMeters
             ? calculateAveragePaceMillisecondsPerKilometer(
-                totalDistanceMeters: totalDistanceMeters,
+                totalDistanceMeters: routeTotals.totalDistanceMeters,
                 recordedDurationMilliseconds: recordedDurationMilliseconds
             )
             : nil
@@ -198,21 +277,6 @@ func downsampleElevationProfileSamples(
     }
 
     return selectedIndices.sorted().map { samples[$0] }
-}
-
-private func calculateRecordedRouteElevationChange(_ points: [RecordedTrackPoint]) -> (ascentMeters: Double, descentMeters: Double) {
-    zip(points, points.dropFirst()).reduce(into: (0.0, 0.0)) { partialResult, pair in
-        guard let startElevation = pair.0.elevationMeters,
-              let endElevation = pair.1.elevationMeters else {
-            return
-        }
-        let delta = endElevation - startElevation
-        if delta > 0 {
-            partialResult.0 += delta
-        } else if delta < 0 {
-            partialResult.1 += -delta
-        }
-    }
 }
 
 private func calculateAveragePaceMillisecondsPerKilometer(

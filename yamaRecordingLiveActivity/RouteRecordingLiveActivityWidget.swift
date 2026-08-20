@@ -11,6 +11,8 @@ struct RouteRecordingLiveActivityWidgetBundle: WidgetBundle {
 }
 
 struct RouteRecordingLiveActivityWidget: Widget {
+    private let displayLocale = Locale(identifier: "en_US_POSIX")
+
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RouteRecordingActivityAttributes.self) { context in
             VStack(alignment: .leading, spacing: 8) {
@@ -20,6 +22,7 @@ struct RouteRecordingLiveActivityWidget: Widget {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 durationView(for: context.state)
+                statsView(for: context.state)
                 primaryButton(for: context.state.primaryAction)
             }
             .padding()
@@ -38,6 +41,7 @@ struct RouteRecordingLiveActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 8) {
                         durationView(for: context.state)
+                        statsView(for: context.state)
                         primaryButton(for: context.state.primaryAction)
                     }
                 }
@@ -71,8 +75,51 @@ struct RouteRecordingLiveActivityWidget: Widget {
     }
 
     private func formattedDuration(_ milliseconds: Int64) -> String {
-        let seconds = max(0, milliseconds / 1_000)
-        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+        let totalSeconds = max(0, milliseconds / 1_000)
+        let hours = totalSeconds / 3_600
+        let minutes = (totalSeconds % 3_600) / 60
+        let seconds = totalSeconds % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", locale: displayLocale, hours, minutes, seconds)
+        }
+        return String(format: "%02d:%02d", locale: displayLocale, minutes, seconds)
+    }
+
+    private func statsView(for state: RouteRecordingActivityAttributes.ContentState) -> some View {
+        HStack(spacing: 8) {
+            statItem(label: "Distance", value: formattedDistance(state.totalDistanceMeters))
+            statItem(label: "Pace", value: state.averagePaceMillisecondsPerKilometer.map(formattedDuration) ?? "--:--")
+            statItem(label: "Ascent", value: formattedElevation(state.totalAscentMeters))
+            statItem(label: "Descent", value: formattedElevation(state.totalDescentMeters))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func statItem(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(value)
+                .font(.subheadline)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func formattedDistance(_ meters: Double) -> String {
+        if meters >= 1_000 {
+            return String(format: "%.2f km", locale: displayLocale, meters / 1_000)
+        }
+        return String(format: "%.0f m", locale: displayLocale, meters)
+    }
+
+    private func formattedElevation(_ meters: Double) -> String {
+        String(format: "%.0f m", locale: displayLocale, meters)
     }
 
     @ViewBuilder
