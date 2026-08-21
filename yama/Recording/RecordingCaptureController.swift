@@ -161,7 +161,7 @@ final class RecordingCaptureController: RecordingCaptureControlling {
         guard hasLocationPermission() else {
             pauseForInterruption(
                 reason: .permissionLost,
-                message: "Location permission required to continue recording"
+                message: RecordingPermissionMessage.alwaysLocationRequired
             )
             return
         }
@@ -169,7 +169,7 @@ final class RecordingCaptureController: RecordingCaptureControlling {
         isAwaitingFirstAcceptedLocation = session.currentSnapshot().points.isEmpty
         onRecordingActivated(elapsedRealtimeMilliseconds())
         if isAwaitingFirstAcceptedLocation {
-            session.setRecordingWarning("Waiting for an accurate location update")
+            session.setRecordingWarning("Getting location...")
         }
         ensureBarometricAltitudeUpdates()
         ensureLocationUpdates()
@@ -200,7 +200,7 @@ final class RecordingCaptureController: RecordingCaptureControlling {
         } catch {
             pauseForInterruption(
                 reason: .providerInterrupted,
-                message: "Location provider interrupted"
+                message: "location interrupted"
             )
         }
     }
@@ -226,17 +226,17 @@ final class RecordingCaptureController: RecordingCaptureControlling {
             if let barometricAltitudeFailureMessage {
                 session.setRecordingWarning(barometricAltitudeFailureMessage)
             } else if isAwaitingFreshBarometricAltitude {
-                session.setRecordingWarning("Waiting for fresh barometer data")
+                session.setRecordingWarning("Getting location...")
             } else if session.currentSnapshot().elevationCalibration == nil {
-                session.setRecordingWarning("Waiting for elevation calibration")
+                session.setRecordingWarning("Getting location...")
             } else {
                 session.clearRecordingWarning()
             }
         } else if let latestLocation = locations.last,
                   latestLocation.hasUnusableHorizontalAccuracy {
-            session.setRecordingWarning("GPS accuracy is poor; recording will continue")
+            session.setRecordingWarning("GPS accuracy poor")
         } else if isAwaitingFirstAcceptedLocation {
-            session.setRecordingWarning("Waiting for an accurate location update")
+            session.setRecordingWarning("Getting location...")
         } else {
             session.clearRecordingWarning()
         }
@@ -251,7 +251,7 @@ final class RecordingCaptureController: RecordingCaptureControlling {
             return
         }
         if isAvailable, isAwaitingFirstAcceptedLocation {
-            session.setRecordingWarning("Waiting for an accurate location update")
+            session.setRecordingWarning("Getting location...")
         } else if isAvailable {
             session.clearRecordingWarning()
         } else {
@@ -270,7 +270,7 @@ final class RecordingCaptureController: RecordingCaptureControlling {
            coreLocationError.code == .denied {
             pauseForInterruption(
                 reason: .permissionLost,
-                message: "Location permission required to continue recording"
+                message: RecordingPermissionMessage.alwaysLocationRequired
             )
             return
         }
@@ -278,7 +278,7 @@ final class RecordingCaptureController: RecordingCaptureControlling {
         // Core Location keeps standard updates active for recoverable errors. Retain
         // subscription so location delivery can resume while app is backgrounded.
         // Active-scene health checks replace it only after sustained callback silence.
-        session.setRecordingWarning("Location updates interrupted; reconnecting")
+        session.setRecordingWarning("Location updates interrupted. reconnecting")
         onRecordingStateChange?()
     }
 
@@ -406,7 +406,7 @@ final class RecordingCaptureController: RecordingCaptureControlling {
             return
         }
         latestBarometricAltitudeSample = nil
-        barometricAltitudeFailureMessage = "Barometer error; elevation stats paused"
+        barometricAltitudeFailureMessage = "Barometer error. elevation stats paused"
         session.setRecordingWarning(barometricAltitudeFailureMessage ?? "")
         onRecordingStateChange?()
     }

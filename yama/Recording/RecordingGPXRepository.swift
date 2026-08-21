@@ -31,21 +31,13 @@ struct RecordingGPXRepository {
         return formatter
     }()
 
-    private static let fileNameDateFormatter: DateFormatter = {
+    private static func routeTitleDateFormatter(timeZone: TimeZone) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "yyyyMMdd_HHmmss"
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "dd-MM-yyyy HH:mm"
         return formatter
-    }()
-
-    private static let routeTitleDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "dd-MM-yyyy_HH:mm"
-        return formatter
-    }()
+    }
 
     private let fileManager: FileManager
     private let filesDirectoryURL: URL
@@ -97,34 +89,32 @@ struct RecordingGPXRepository {
 
     func buildDefaultRouteTitle(
         exportedAtEpochMilliseconds: Int64,
-        regionName: String?
+        regionName: String?,
+        timeZone: TimeZone = .current
     ) -> String {
-        let timestamp = Self.routeTitleDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(exportedAtEpochMilliseconds) / 1_000))
+        let timestamp = Self.routeTitleDateFormatter(timeZone: timeZone).string(from: Date(timeIntervalSince1970: TimeInterval(exportedAtEpochMilliseconds) / 1_000))
         let region = regionName?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? "Region"
-        return "\(timestamp) \(region) Recording"
+        return "\(timestamp) \(region)"
     }
 
     func resolveRouteTitle(
         requestedTitle: String,
         exportedAtEpochMilliseconds: Int64,
-        regionName: String?
+        regionName: String?,
+        timeZone: TimeZone = .current
     ) -> String {
         let title = requestedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         return title.isEmpty
             ? buildDefaultRouteTitle(
                 exportedAtEpochMilliseconds: exportedAtEpochMilliseconds,
-                regionName: regionName
+                regionName: regionName,
+                timeZone: timeZone
             )
             : title
     }
 
-    func buildFileName(
-        exportedAtEpochMilliseconds: Int64,
-        title: String
-    ) -> String {
-        let timestamp = Self.fileNameDateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(exportedAtEpochMilliseconds) / 1_000))
-        let suffix = sanitizeRouteFileStem(title).nilIfEmpty ?? "recording"
-        return "\(timestamp)_\(suffix)"
+    func buildFileName(title: String) -> String {
+        sanitizeRouteFileStem(title).nilIfEmpty ?? "recording"
     }
 
     func sanitizeRouteFileName(_ input: String) -> String {
@@ -172,10 +162,7 @@ struct RecordingGPXRepository {
         guard !renamedRouteName.isEmpty else {
             throw RecordingGPXRepositoryError.emptyActivityTitle
         }
-        let sanitizedFileName = sanitizeRouteFileName(buildFileName(
-            exportedAtEpochMilliseconds: recording.savedAtEpochMilliseconds,
-            title: renamedRouteName
-        ))
+        let sanitizedFileName = sanitizeRouteFileName(buildFileName(title: renamedRouteName))
         let normalizedNotes = requestedNotes.trimmingCharacters(in: .whitespacesAndNewlines)
         let parsed = try readDocument(at: recording.backingFileURL)
         let targetURL = recording.backingFileURL.deletingLastPathComponent().appendingPathComponent(sanitizedFileName, isDirectory: false)
@@ -370,7 +357,7 @@ struct RecordingGPXRepository {
         (input ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
-            .replacingOccurrences(of: "[^a-z0-9_-]+", with: "_", options: .regularExpression)
+            .replacingOccurrences(of: "[^a-z0-9]+", with: "_", options: .regularExpression)
             .replacingOccurrences(of: "_+", with: "_", options: .regularExpression)
             .trimmingCharacters(in: CharacterSet(charactersIn: "_"))
     }

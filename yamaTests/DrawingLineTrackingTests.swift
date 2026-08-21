@@ -229,7 +229,7 @@ struct DrawingLineTrackingTests {
         let drawing = lineDrawing(origin, offsetPoint(origin, eastMeters: 100))
         let result = LineTrackingResult(closestPoint: origin, distanceToStartMeters: 25, distanceToEndMeters: 75)
 
-        #expect(formatLineTrackingDisplay(result: result, drawing: drawing) == "start: 25 m, end: 75 m, total: 100 m")
+        #expect(formatLineTrackingDisplay(result: result, drawing: drawing) == "start: 25m, end: 75m, total: 100m")
         #expect(formatLineTrackingDisplay(result: nil, drawing: nil) == "start: --, end: --, total: --")
     }
 

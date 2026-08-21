@@ -4,9 +4,9 @@ import Testing
 
 @MainActor
 struct RecordingPermissionPipelineTests {
-    @Test func backgroundLocationPermissionUsesAlwaysRequiredMessage() {
-        #expect(resolveRecordingLocationPermissionInterruptionMessage(for: .authorizedWhenInUse) == "Background recording requires Always location permission")
-        #expect(resolveRecordingLocationPermissionInterruptionMessage(for: .denied) == "Location permission required to continue recording")
+    @Test func locationPermissionUsesAlwaysRequiredMessage() {
+        #expect(resolveRecordingLocationPermissionInterruptionMessage(for: .authorizedWhenInUse) == "Always location permission required")
+        #expect(resolveRecordingLocationPermissionInterruptionMessage(for: .denied) == "Always location permission required")
     }
 
     @Test func prepareToRecordRequestsNotificationPermissionFirst() {
@@ -95,7 +95,7 @@ struct RecordingPermissionPipelineTests {
 
         #expect(outcome == .openSettings)
         #expect(pipeline.pendingAction == nil)
-        #expect(session.currentSnapshot().interruptionMessage == "Background recording requires Always location permission")
+        #expect(session.currentSnapshot().interruptionMessage == "Always location permission required")
     }
 
     @Test func refusedAlwaysPermissionOpensSettingsAfterRelaunch() {

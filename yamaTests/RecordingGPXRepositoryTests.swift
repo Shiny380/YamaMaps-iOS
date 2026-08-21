@@ -7,23 +7,26 @@ struct RecordingGPXRepositoryTests {
         let directory = try temporaryDirectory()
         let repository = RecordingGPXRepository(filesDirectoryURL: directory)
 
+        let timeZone = try #require(TimeZone(secondsFromGMT: 0))
         #expect(repository.buildDefaultRouteTitle(
             exportedAtEpochMilliseconds: 1_710_000_000_000,
-            regionName: "Snowy Mountains"
-        ) == "09-03-2024_16:00 Snowy Mountains Recording")
+            regionName: "Snowy Mountains",
+            timeZone: timeZone
+        ) == "09-03-2024 16:00 Snowy Mountains")
         #expect(repository.buildFileName(
-            exportedAtEpochMilliseconds: 1_710_000_000_000,
-            title: "Snowy Mountains Recording"
-        ) == "20240309_160000_snowy_mountains_recording")
+            title: "09-03-2024 16:00 Snowy Mountains"
+        ) == "09_03_2024_16_00_snowy_mountains")
         #expect(repository.resolveRouteTitle(
             requestedTitle: "   ",
             exportedAtEpochMilliseconds: 1_710_000_000_000,
-            regionName: "Snowy Mountains"
-        ) == "09-03-2024_16:00 Snowy Mountains Recording")
+            regionName: "Snowy Mountains",
+            timeZone: timeZone
+        ) == "09-03-2024 16:00 Snowy Mountains")
         #expect(repository.buildDefaultRouteTitle(
             exportedAtEpochMilliseconds: 1_710_000_000_000,
-            regionName: nil
-        ) == "09-03-2024_16:00 Region Recording")
+            regionName: nil,
+            timeZone: timeZone
+        ) == "09-03-2024 16:00 Region")
         #expect(repository.resolveRouteTitle(
             requestedTitle: " Morning Ride ",
             exportedAtEpochMilliseconds: 1_710_000_000_000,
@@ -80,7 +83,7 @@ struct RecordingGPXRepositoryTests {
         let reparsed = try #require(repository.loadSavedRoute(updated))
         let contents = try String(contentsOf: updated.backingFileURL, encoding: .utf8)
 
-        #expect(updated.backingFileURL.lastPathComponent == "20270115_080000_scenic_route_01.gpx")
+        #expect(updated.backingFileURL.lastPathComponent == "scenic_route_01.gpx")
         #expect(updated.name == "Scenic Route 01")
         #expect(updated.notes == "Water near creek")
         #expect(reparsed.name == "Scenic Route 01")

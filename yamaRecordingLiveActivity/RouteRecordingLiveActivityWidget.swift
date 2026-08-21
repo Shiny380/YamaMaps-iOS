@@ -87,10 +87,10 @@ struct RouteRecordingLiveActivityWidget: Widget {
 
     private func statsView(for state: RouteRecordingActivityAttributes.ContentState) -> some View {
         HStack(spacing: 8) {
-            statItem(label: "Distance", value: formattedDistance(state.totalDistanceMeters))
+            statItem(label: "Dist.", value: formattedDistance(state.totalDistanceMeters))
             statItem(label: "Pace", value: state.averagePaceMillisecondsPerKilometer.map(formattedDuration) ?? "--:--")
-            statItem(label: "Ascent", value: formattedElevation(state.totalAscentMeters))
-            statItem(label: "Descent", value: formattedElevation(state.totalDescentMeters))
+            statItem(label: "Asc.", value: formattedElevation(state.totalAscentMeters))
+            statItem(label: "Desc.", value: formattedElevation(state.totalDescentMeters))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -98,13 +98,12 @@ struct RouteRecordingLiveActivityWidget: Widget {
     private func statItem(label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
-                .font(.caption)
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(value)
-                .font(.subheadline)
-                .monospacedDigit()
+                .font(.system(size: 11))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
@@ -112,14 +111,20 @@ struct RouteRecordingLiveActivityWidget: Widget {
     }
 
     private func formattedDistance(_ meters: Double) -> String {
-        if meters >= 1_000 {
-            return String(format: "%.2f km", locale: displayLocale, meters / 1_000)
-        }
-        return String(format: "%.0f m", locale: displayLocale, meters)
+        formattedMeasurement(meters)
     }
 
     private func formattedElevation(_ meters: Double) -> String {
-        String(format: "%.0f m", locale: displayLocale, meters)
+        formattedMeasurement(meters)
+    }
+
+    private func formattedMeasurement(_ meters: Double) -> String {
+        if meters >= 1_000 {
+            let kilometers = meters / 1_000
+            let format = kilometers < 10 ? "%.2fkm" : "%.1fkm"
+            return String(format: format, locale: displayLocale, kilometers)
+        }
+        return String(format: "%.0fm", locale: displayLocale, meters)
     }
 
     @ViewBuilder

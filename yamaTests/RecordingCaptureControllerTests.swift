@@ -40,7 +40,7 @@ struct RecordingCaptureControllerTests {
         await controller.start()
 
         #expect(session.currentSnapshot().status == .recording)
-        #expect(session.currentSnapshot().recordingWarningMessage == "Waiting for an accurate location update")
+        #expect(session.currentSnapshot().recordingWarningMessage == "Getting location...")
         #expect(provider.lastKnownLocationRequestCount == 0)
         #expect(provider.startRequestCount == 1)
     }
@@ -67,7 +67,7 @@ struct RecordingCaptureControllerTests {
         await controller.start()
 
         #expect(session.currentSnapshot().status == .recording)
-        #expect(session.currentSnapshot().recordingWarningMessage == "Waiting for an accurate location update")
+        #expect(session.currentSnapshot().recordingWarningMessage == "Getting location...")
         #expect(provider.lastKnownLocationRequestCount == 0)
         #expect(provider.startRequestCount == 1)
     }
@@ -95,7 +95,7 @@ struct RecordingCaptureControllerTests {
 
         #expect(session.currentSnapshot().status == .recording)
         #expect(session.currentSnapshot().hasStartedRecording)
-        #expect(session.currentSnapshot().recordingWarningMessage == "Waiting for an accurate location update")
+        #expect(session.currentSnapshot().recordingWarningMessage == "Getting location...")
         #expect(provider.lastKnownLocationRequestCount == 0)
         #expect(provider.startRequestCount == 1)
         #expect(controller.isRunning)
@@ -157,7 +157,7 @@ struct RecordingCaptureControllerTests {
         provider.emitAvailability(true)
         await Task.yield()
 
-        #expect(session.currentSnapshot().recordingWarningMessage == "Waiting for an accurate location update")
+        #expect(session.currentSnapshot().recordingWarningMessage == "Getting location...")
     }
 
     @Test func acceptedPointWarnsWhileFreshBarometerDataIsPending() async {
@@ -167,17 +167,17 @@ struct RecordingCaptureControllerTests {
         let controller = makeController(session: session, provider: provider)
 
         await controller.start()
-        #expect(session.currentSnapshot().recordingWarningMessage == "Waiting for an accurate location update")
+        #expect(session.currentSnapshot().recordingWarningMessage == "Getting location...")
 
         provider.emitUpdate([location(accuracy: 101, timestamp: 19)])
 
         #expect(session.currentSnapshot().status == .recording)
-        #expect(session.currentSnapshot().recordingWarningMessage == "GPS accuracy is poor; recording will continue")
+        #expect(session.currentSnapshot().recordingWarningMessage == "GPS accuracy poor")
 
         provider.emitUpdate([location(accuracy: 75, timestamp: 20)])
 
         #expect(session.currentSnapshot().points.count == 1)
-        #expect(session.currentSnapshot().recordingWarningMessage == "Waiting for fresh barometer data")
+        #expect(session.currentSnapshot().recordingWarningMessage == "Getting location...")
     }
 
     @Test func callbackBatchRecordsEveryAcceptedPoint() async {
@@ -356,7 +356,7 @@ struct RecordingCaptureControllerTests {
         provider.emitUpdate([location(accuracy: 5, timestamp: 20)])
 
         #expect(session.currentSnapshot().points.first?.barometricRelativeAltitudeMeters == nil)
-        #expect(session.currentSnapshot().recordingWarningMessage == "Waiting for fresh barometer data")
+        #expect(session.currentSnapshot().recordingWarningMessage == "Getting location...")
     }
 
     @Test func barometerFailureShowsWarningAndValidSampleRecovers() async {
@@ -375,7 +375,7 @@ struct RecordingCaptureControllerTests {
         altimeterProvider.emitFailure(TestRecordingError.failed)
 
         #expect(session.currentSnapshot().status == .recording)
-        #expect(session.currentSnapshot().recordingWarningMessage == "Barometer error; elevation stats paused")
+        #expect(session.currentSnapshot().recordingWarningMessage == "Barometer error. elevation stats paused")
 
         altimeterProvider.emit(relativeAltitudeMeters: 5, timestampUptimeSeconds: 10)
         provider.emitUpdate([location(accuracy: 5, timestamp: 10)])
@@ -481,7 +481,7 @@ struct RecordingCaptureControllerTests {
 
         #expect(session.currentSnapshot().status == .recording)
         #expect(session.currentSnapshot().elevationCalibration == nil)
-        #expect(session.currentSnapshot().recordingWarningMessage == "Waiting for elevation calibration")
+        #expect(session.currentSnapshot().recordingWarningMessage == "Getting location...")
         #expect(session.currentSnapshot().points.map(\.elevationMeters) == [nil])
 
         altimeterProvider.emit(relativeAltitudeMeters: 8, timestampUptimeSeconds: 20)

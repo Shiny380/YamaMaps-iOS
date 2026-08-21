@@ -1195,10 +1195,12 @@ private struct DrawingActionLink: View {
     var body: some View {
         Button(label, action: action)
             .buttonStyle(.plain)
-            .foregroundStyle(isEnabled ? Color.accentColor : Color.secondary)
+            .foregroundStyle(MapChromeStyle.foreground.opacity(isEnabled ? 1 : MapChromeStyle.disabledForegroundAlpha))
             .disabled(!isEnabled)
-            .font(.subheadline.weight(.semibold))
-            .padding(.vertical, verticalPadding)
+            .font(.body.weight(.semibold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4 + verticalPadding)
+            .background(MapChromeStyle.secondaryBackground.opacity(isEnabled ? 1 : MapChromeStyle.disabledForegroundAlpha), in: Capsule())
     }
 }
 

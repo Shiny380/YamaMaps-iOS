@@ -14,12 +14,14 @@ enum RecordingPermissionPipelineOutcome: Equatable, Sendable {
     case continuePendingAction(PendingRecordingAction)
 }
 
+enum RecordingPermissionMessage {
+    static let alwaysLocationRequired = "Always location permission required"
+}
+
 func resolveRecordingLocationPermissionInterruptionMessage(
-    for permission: MapLocationPermissionState
+    for _: MapLocationPermissionState
 ) -> String {
-    permission.isAuthorizedForMap
-        ? "Background recording requires Always location permission"
-        : "Location permission required to continue recording"
+    RecordingPermissionMessage.alwaysLocationRequired
 }
 
 @MainActor

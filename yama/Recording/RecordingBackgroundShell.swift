@@ -115,7 +115,11 @@ final class RecordingBackgroundShell {
 
     private func applyLocationPermissionLossFailSafe() async {
         captureController.pause()
-        session.pause(nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds(), interruptionReason: .permissionLost, interruptionMessage: "Location permission required to continue recording")
+        session.pause(
+            nowElapsedRealtimeMilliseconds: nowElapsedRealtimeMilliseconds(),
+            interruptionReason: .permissionLost,
+            interruptionMessage: RecordingPermissionMessage.alwaysLocationRequired
+        )
         await stopPresentation()
     }
 

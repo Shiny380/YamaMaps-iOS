@@ -187,7 +187,7 @@ struct DrawingSelectedStatsTests {
             nowUptimeSeconds: now
         )
 
-        #expect(display == "111 m")
+        #expect(display == "111m")
     }
 
     @Test func resolveSelectedPoiDistanceDisplayAsyncSkipsFallbackWhenCurrentLocationIsFresh() async {
@@ -215,7 +215,7 @@ struct DrawingSelectedStatsTests {
             }
         )
 
-        #expect(display == "111 m")
+        #expect(display == "111m")
         #expect(await fallbackRequestCounter.value == 0)
     }
 
@@ -238,7 +238,7 @@ struct DrawingSelectedStatsTests {
             nowUptimeSeconds: now
         )
 
-        #expect(display == "111 m")
+        #expect(display == "111m")
     }
 
     @Test func resolveSelectedPoiDistanceDisplayReturnsPlaceholderWhenLocationsUnavailableOrStale() {
@@ -288,7 +288,7 @@ struct DrawingSelectedStatsTests {
             }
         )
 
-        #expect(display == "111 m")
+        #expect(display == "111m")
         #expect(await fallbackRequestCounter.value == 1)
     }
 
