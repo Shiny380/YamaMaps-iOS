@@ -67,6 +67,7 @@ struct RecordedTrackPoint: Equatable, Sendable, Codable {
     let longitude: Double
     let timeEpochMilliseconds: Int64
     let elevationMeters: Double?
+    let barometricRelativeAltitudeMeters: Double?
     let speedMetersPerSecond: Double?
     let bearingDegrees: Double?
     let horizontalAccuracyMeters: Double?
@@ -77,6 +78,7 @@ struct RecordedTrackPoint: Equatable, Sendable, Codable {
         longitude: Double,
         timeEpochMilliseconds: Int64,
         elevationMeters: Double? = nil,
+        barometricRelativeAltitudeMeters: Double? = nil,
         speedMetersPerSecond: Double? = nil,
         bearingDegrees: Double? = nil,
         horizontalAccuracyMeters: Double? = nil,
@@ -86,6 +88,7 @@ struct RecordedTrackPoint: Equatable, Sendable, Codable {
         self.longitude = longitude
         self.timeEpochMilliseconds = timeEpochMilliseconds
         self.elevationMeters = elevationMeters.flatMap { $0.isFinite ? $0 : nil }
+        self.barometricRelativeAltitudeMeters = barometricRelativeAltitudeMeters.flatMap { $0.isFinite ? $0 : nil }
         self.speedMetersPerSecond = speedMetersPerSecond.flatMap { $0.isFinite ? $0 : nil }
         self.bearingDegrees = bearingDegrees.flatMap { $0.isFinite ? $0 : nil }
         self.horizontalAccuracyMeters = horizontalAccuracyMeters.flatMap { value in
@@ -94,6 +97,20 @@ struct RecordedTrackPoint: Equatable, Sendable, Codable {
         self.verticalAccuracyMeters = verticalAccuracyMeters.flatMap { value in
             value.isFinite && value >= 0 ? value : nil
         }
+    }
+
+    func updatingElevationMeters(_ elevationMeters: Double?) -> RecordedTrackPoint {
+        RecordedTrackPoint(
+            latitude: latitude,
+            longitude: longitude,
+            timeEpochMilliseconds: timeEpochMilliseconds,
+            elevationMeters: elevationMeters,
+            barometricRelativeAltitudeMeters: barometricRelativeAltitudeMeters,
+            speedMetersPerSecond: speedMetersPerSecond,
+            bearingDegrees: bearingDegrees,
+            horizontalAccuracyMeters: horizontalAccuracyMeters,
+            verticalAccuracyMeters: verticalAccuracyMeters
+        )
     }
 }
 

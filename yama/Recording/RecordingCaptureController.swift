@@ -1,5 +1,8 @@
 import CoreLocation
 import Foundation
+import OSLog
+
+private let maximumBarometricSampleAgeSeconds: TimeInterval = 5
 
 struct RecordingLiveUpdateConfiguration: Equatable, Sendable {
     let updateIntervalSeconds: TimeInterval
@@ -33,16 +36,28 @@ protocol RecordingLocationProviding: AnyObject {
 final class RecordingCaptureController: RecordingCaptureControlling {
     private let session: RecordingSessionStore
     private let locationProvider: any RecordingLocationProviding
+    private let barometricAltitudeProvider: any RecordingBarometricAltitudeProviding
     private let configuration: RecordingLiveUpdateConfiguration
     private let elapsedRealtimeMilliseconds: () -> Int64
     private let nowEpochMilliseconds: () -> Int64
     private let hasLocationPermission: () -> Bool
+    private let logger = Logger(subsystem: "com.dmcdev.yama", category: "Recording")
 
     private(set) var isRunning = false
 
     private var isAwaitingFirstAcceptedLocation = false
 
     private var locationSubscription: (any RecordingLocationSubscription)?
+    private var barometricAltitudeSubscription: (any RecordingBarometricAltitudeSubscription)?
+    private var barometricAltitudeSubscriptionGeneration: Int64 = 0
+    private var latestBarometricAltitudeSample: RecordingBarometricAltitudeSample?
+    private var isAwaitingFreshBarometricAltitude = true
+    private var barometricAltitudeFailureMessage: String?
+    private var barometricAltitudeOffsetMeters = 0.0
+    private var barometricAltitudeFilter = RollingMedianElevationFilter()
+    private var lastBarometricRelativeAltitudeMeters: Double?
+    private var needsBarometricAltitudeOffsetInitialization = true
+    private var demElevationProvider: ((MapCurrentLocation) -> Double?)?
     private var locationSubscriptionGeneration: Int64 = 0
     private var lastLocationCallbackElapsedRealtimeMilliseconds: Int64?
     private var consecutiveSilentStallRestartCount = 0
@@ -52,6 +67,7 @@ final class RecordingCaptureController: RecordingCaptureControlling {
     init(
         session: RecordingSessionStore,
         locationProvider: any RecordingLocationProviding,
+        barometricAltitudeProvider: (any RecordingBarometricAltitudeProviding)? = nil,
         configuration: RecordingLiveUpdateConfiguration? = nil,
         elapsedRealtimeMilliseconds: @escaping () -> Int64 = {
             Int64(ProcessInfo.processInfo.systemUptime * 1_000)
@@ -63,13 +79,19 @@ final class RecordingCaptureController: RecordingCaptureControlling {
     ) {
         self.session = session
         self.locationProvider = locationProvider
+        self.barometricAltitudeProvider = barometricAltitudeProvider ?? CoreMotionRecordingBarometricAltitudeProvider()
         self.configuration = configuration ?? RecordingLiveUpdateConfiguration()
         self.elapsedRealtimeMilliseconds = elapsedRealtimeMilliseconds
         self.nowEpochMilliseconds = nowEpochMilliseconds
         self.hasLocationPermission = hasLocationPermission
     }
 
+    func setDEMElevationProvider(_ provider: @escaping (MapCurrentLocation) -> Double?) {
+        demElevationProvider = provider
+    }
+
     func start() async {
+        resetBarometricAltitudeState()
         await activateRecording { [session] now in
             session.start(nowElapsedRealtimeMilliseconds: now)
         }
@@ -84,20 +106,21 @@ final class RecordingCaptureController: RecordingCaptureControlling {
     func pause() {
         isAwaitingFirstAcceptedLocation = false
         session.pause(nowElapsedRealtimeMilliseconds: elapsedRealtimeMilliseconds())
-        stopLocationUpdates()
+        stopRecordingUpdates()
     }
 
     func stop() {
         isAwaitingFirstAcceptedLocation = false
         session.pause(nowElapsedRealtimeMilliseconds: elapsedRealtimeMilliseconds())
-        stopLocationUpdates()
+        stopRecordingUpdates()
     }
 
     func syncWithSession() {
         if session.currentSnapshot().status == .recording {
+            ensureBarometricAltitudeUpdates()
             ensureLocationUpdates()
         } else {
-            stopLocationUpdates()
+            stopRecordingUpdates()
         }
     }
 
@@ -148,6 +171,7 @@ final class RecordingCaptureController: RecordingCaptureControlling {
         if isAwaitingFirstAcceptedLocation {
             session.setRecordingWarning("Waiting for an accurate location update")
         }
+        ensureBarometricAltitudeUpdates()
         ensureLocationUpdates()
     }
 
@@ -199,7 +223,15 @@ final class RecordingCaptureController: RecordingCaptureControlling {
         }
         if acceptedLocation {
             isAwaitingFirstAcceptedLocation = false
-            session.clearRecordingWarning()
+            if let barometricAltitudeFailureMessage {
+                session.setRecordingWarning(barometricAltitudeFailureMessage)
+            } else if isAwaitingFreshBarometricAltitude {
+                session.setRecordingWarning("Waiting for fresh barometer data")
+            } else if session.currentSnapshot().elevationCalibration == nil {
+                session.setRecordingWarning("Waiting for elevation calibration")
+            } else {
+                session.clearRecordingWarning()
+            }
         } else if let latestLocation = locations.last,
                   latestLocation.hasUnusableHorizontalAccuracy {
             session.setRecordingWarning("GPS accuracy is poor; recording will continue")
@@ -251,17 +283,57 @@ final class RecordingCaptureController: RecordingCaptureControlling {
     }
 
     private func handleLocation(_ location: MapCurrentLocation) -> Bool {
-        let candidatePoint = RecordedTrackPoint(location: location)
+        let barometricRelativeAltitudeMeters = freshBarometricRelativeAltitude(for: location)
         let previousPoint = session.currentSnapshot().points.last
-        if RecordingCapturePolicy.shouldRecordPoint(
+        let policyCandidatePoint = RecordedTrackPoint(
+            location: location,
+            elevationMeters: nil,
+            barometricRelativeAltitudeMeters: barometricRelativeAltitudeMeters
+        )
+        guard RecordingCapturePolicy.shouldRecordPoint(
             previousPoint: previousPoint,
-            candidatePoint: candidatePoint,
+            candidatePoint: policyCandidatePoint,
             nowEpochMilliseconds: nowEpochMilliseconds()
-        ) {
-            session.appendPoint(candidatePoint)
-            return true
+        ) else {
+            return false
         }
-        return false
+        isAwaitingFreshBarometricAltitude = barometricRelativeAltitudeMeters == nil
+
+        let calibration = resolveElevationCalibration(
+            location: location,
+            barometricRelativeAltitudeMeters: barometricRelativeAltitudeMeters
+        )
+        session.appendPoint(
+            RecordedTrackPoint(
+                location: location,
+                elevationMeters: calibration?.elevationMeters(
+                    forBarometricRelativeAltitudeMeters: barometricRelativeAltitudeMeters
+                ),
+                barometricRelativeAltitudeMeters: barometricRelativeAltitudeMeters
+            )
+        )
+        return true
+    }
+
+    private func resolveElevationCalibration(
+        location: MapCurrentLocation,
+        barometricRelativeAltitudeMeters: Double?
+    ) -> RecordingElevationCalibration? {
+        let snapshot = session.currentSnapshot()
+        if let calibration = snapshot.elevationCalibration {
+            return calibration
+        }
+        guard let barometricRelativeAltitudeMeters,
+              let calibration = resolveRecordingElevationCalibration(
+                demElevationMeters: demElevationProvider?(location),
+                gpsElevationMeters: location.altitudeMeters,
+                gpsVerticalAccuracyMeters: location.verticalAccuracyMeters,
+                firstBarometricRelativeAltitudeMeters: barometricRelativeAltitudeMeters
+              ) else {
+            return nil
+        }
+        session.applyElevationCalibration(calibration)
+        return calibration
     }
 
     private func pauseForInterruption(
@@ -277,8 +349,104 @@ final class RecordingCaptureController: RecordingCaptureControlling {
                 interruptionMessage: message
             )
         }
-        stopLocationUpdates()
+        stopRecordingUpdates()
         onRecordingStateChange?()
+    }
+
+    private func ensureBarometricAltitudeUpdates() {
+        guard barometricAltitudeSubscription == nil else {
+            return
+        }
+
+        let generation = barometricAltitudeSubscriptionGeneration + 1
+        barometricAltitudeSubscriptionGeneration = generation
+        do {
+            barometricAltitudeSubscription = try barometricAltitudeProvider.startUpdates(
+                onUpdate: { [weak self] sample in
+                    self?.handleBarometricAltitudeSample(generation: generation, sample: sample)
+                },
+                onFailure: { [weak self] _ in
+                    self?.handleBarometricAltitudeFailure(generation: generation)
+                }
+            )
+        } catch {
+            latestBarometricAltitudeSample = nil
+        }
+    }
+
+    private func handleBarometricAltitudeSample(
+        generation: Int64,
+        sample: RecordingBarometricAltitudeSample
+    ) {
+        guard generation == barometricAltitudeSubscriptionGeneration,
+              sample.relativeAltitudeMeters.isFinite,
+              sample.timestampUptimeSeconds.isFinite else {
+            return
+        }
+        barometricAltitudeFailureMessage = nil
+
+        if needsBarometricAltitudeOffsetInitialization {
+            barometricAltitudeOffsetMeters = lastBarometricRelativeAltitudeMeters.map {
+                $0 - sample.relativeAltitudeMeters
+            } ?? 0
+            needsBarometricAltitudeOffsetInitialization = false
+        }
+
+        let activityRelativeAltitudeMeters = sample.relativeAltitudeMeters + barometricAltitudeOffsetMeters
+        let filteredRelativeAltitudeMeters = barometricAltitudeFilter.filter(activityRelativeAltitudeMeters)
+        latestBarometricAltitudeSample = RecordingBarometricAltitudeSample(
+            relativeAltitudeMeters: filteredRelativeAltitudeMeters,
+            timestampUptimeSeconds: sample.timestampUptimeSeconds
+        )
+        lastBarometricRelativeAltitudeMeters = filteredRelativeAltitudeMeters
+    }
+
+    private func handleBarometricAltitudeFailure(generation: Int64) {
+        guard generation == barometricAltitudeSubscriptionGeneration else {
+            return
+        }
+        latestBarometricAltitudeSample = nil
+        barometricAltitudeFailureMessage = "Barometer error; elevation stats paused"
+        session.setRecordingWarning(barometricAltitudeFailureMessage ?? "")
+        onRecordingStateChange?()
+    }
+
+    private func freshBarometricRelativeAltitude(for location: MapCurrentLocation) -> Double? {
+        guard let sample = latestBarometricAltitudeSample,
+              let locationUptimeSeconds = location.capturedAtUptimeSeconds else {
+            return nil
+        }
+        let timestampDifferenceSeconds = abs(sample.timestampUptimeSeconds - locationUptimeSeconds)
+        guard timestampDifferenceSeconds <= maximumBarometricSampleAgeSeconds else {
+            logger.notice(
+                "Rejected stale barometer sample: sample uptime \(sample.timestampUptimeSeconds, privacy: .public), location uptime \(locationUptimeSeconds, privacy: .public), difference \(timestampDifferenceSeconds, privacy: .public)"
+            )
+            return nil
+        }
+        return sample.relativeAltitudeMeters
+    }
+
+    private func stopRecordingUpdates() {
+        stopLocationUpdates()
+        stopBarometricAltitudeUpdates()
+    }
+
+    private func stopBarometricAltitudeUpdates() {
+        barometricAltitudeSubscriptionGeneration += 1
+        barometricAltitudeSubscription?.stop()
+        barometricAltitudeSubscription = nil
+        latestBarometricAltitudeSample = nil
+        barometricAltitudeFilter.reset()
+        isAwaitingFreshBarometricAltitude = true
+        barometricAltitudeFailureMessage = nil
+        needsBarometricAltitudeOffsetInitialization = true
+    }
+
+    private func resetBarometricAltitudeState() {
+        stopBarometricAltitudeUpdates()
+        barometricAltitudeOffsetMeters = 0
+        lastBarometricRelativeAltitudeMeters = nil
+        needsBarometricAltitudeOffsetInitialization = true
     }
 
     private func stopLocationUpdates() {
@@ -301,16 +469,21 @@ private extension MapCurrentLocation {
 }
 
 private extension RecordedTrackPoint {
-    init(location: MapCurrentLocation) {
+    init(
+        location: MapCurrentLocation,
+        elevationMeters: Double?,
+        barometricRelativeAltitudeMeters: Double?
+    ) {
         self.init(
             latitude: location.latitude,
             longitude: location.longitude,
             timeEpochMilliseconds: Int64(location.timestamp.timeIntervalSince1970 * 1_000),
-            elevationMeters: location.altitudeMeters,
+            elevationMeters: elevationMeters,
+            barometricRelativeAltitudeMeters: barometricRelativeAltitudeMeters,
             speedMetersPerSecond: location.speedMetersPerSecond,
             bearingDegrees: location.courseDegrees,
             horizontalAccuracyMeters: location.horizontalAccuracyMeters,
-            verticalAccuracyMeters: nil
+            verticalAccuracyMeters: location.verticalAccuracyMeters
         )
     }
 }

@@ -1188,6 +1188,7 @@ struct MapScreenView: View {
     }
 
     private func handleStartOrResumeRecording() {
+        configureRecordingDEMElevationProvider()
         Task {
             let pendingAction: PendingRecordingAction = resolveRecordingPrimaryAction(recordingSnapshot) == .start ? .start : .resume
             let outcome = recordingPermissionPipeline.prepareToRecord(
@@ -1198,6 +1199,22 @@ struct MapScreenView: View {
                 resolveCurrentRecordingRegionMetadata: resolveRecordingRegionMetadataForContinuation
             )
             await handleRecordingPermissionOutcome(outcome)
+        }
+    }
+
+    private func configureRecordingDEMElevationProvider() {
+        let sourceID = isDEMQueryReady ? rasterDEMSourceID : nil
+        let demQueryService = demQueryService
+        recordingRuntime.captureController.setDEMElevationProvider { [weak demQueryService] location in
+            guard let sourceID,
+                  let demQueryService else {
+                return nil
+            }
+            return demQueryService.elevationMeters(
+                sourceID: sourceID,
+                latitude: location.latitude,
+                longitude: location.longitude
+            )
         }
     }
 

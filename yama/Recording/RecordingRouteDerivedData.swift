@@ -24,18 +24,13 @@ struct RecordingRouteTotals: Equatable, Sendable, Codable {
 
     func addingSegment(
         from start: RecordedTrackPoint?,
-        to end: RecordedTrackPoint
+        to end: RecordedTrackPoint,
+        elevationDelta: Double
     ) -> RecordingRouteTotals {
         guard let start else {
             return self
         }
 
-        let elevationDelta = if let startElevation = start.elevationMeters,
-                                let endElevation = end.elevationMeters {
-            endElevation - startElevation
-        } else {
-            0.0
-        }
         return RecordingRouteTotals(
             totalDistanceMeters: totalDistanceMeters + RecordingCapturePolicy.distanceMeters(
                 from: start,
@@ -62,6 +57,7 @@ struct ElevationProfile: Equatable, Sendable {
 }
 
 let defaultMaximumElevationProfileSamples = 200
+private let elevationExcursionThresholdMeters = 2.0
 
 func calculateRecordedRouteStats(_ route: RecordedRoute) -> RecordedRouteStats {
     calculateRecordedRouteStats(
@@ -70,10 +66,95 @@ func calculateRecordedRouteStats(_ route: RecordedRoute) -> RecordedRouteStats {
     )
 }
 
-func calculateRecordedRouteTotals(_ points: [RecordedTrackPoint]) -> RecordingRouteTotals {
-    zip(points, points.dropFirst()).reduce(RecordingRouteTotals()) { totals, segment in
-        totals.addingSegment(from: segment.0, to: segment.1)
+struct ElevationExcursionAccumulator: Equatable, Sendable {
+    private enum Direction: Equatable, Sendable {
+        case ascending
+        case descending
     }
+
+    private var direction: Direction?
+    private var extremumMeters: Double?
+
+    init() {}
+
+    init(points: [RecordedTrackPoint]) {
+        self.init()
+        for point in points {
+            _ = add(point.elevationMeters)
+        }
+    }
+
+    mutating func add(_ elevationMeters: Double?) -> Double {
+        guard let elevationMeters, elevationMeters.isFinite else {
+            return 0
+        }
+        guard let extremumMeters else {
+            self.extremumMeters = elevationMeters
+            return 0
+        }
+
+        switch direction {
+        case nil:
+            return startExcursion(elevationMeters, from: extremumMeters)
+        case .ascending:
+            return continueAscending(elevationMeters, from: extremumMeters)
+        case .descending:
+            return continueDescending(elevationMeters, from: extremumMeters)
+        }
+    }
+
+    private mutating func startExcursion(_ elevationMeters: Double, from extremumMeters: Double) -> Double {
+        let delta = elevationMeters - extremumMeters
+        guard abs(delta) >= elevationExcursionThresholdMeters else {
+            return 0
+        }
+        direction = delta > 0 ? .ascending : .descending
+        self.extremumMeters = elevationMeters
+        return delta
+    }
+
+    private mutating func continueAscending(_ elevationMeters: Double, from extremumMeters: Double) -> Double {
+        if elevationMeters > extremumMeters {
+            self.extremumMeters = elevationMeters
+            return elevationMeters - extremumMeters
+        }
+        guard extremumMeters - elevationMeters >= elevationExcursionThresholdMeters else {
+            return 0
+        }
+        direction = .descending
+        self.extremumMeters = elevationMeters
+        return elevationMeters - extremumMeters
+    }
+
+    private mutating func continueDescending(_ elevationMeters: Double, from extremumMeters: Double) -> Double {
+        if elevationMeters < extremumMeters {
+            self.extremumMeters = elevationMeters
+            return elevationMeters - extremumMeters
+        }
+        guard elevationMeters - extremumMeters >= elevationExcursionThresholdMeters else {
+            return 0
+        }
+        direction = .ascending
+        self.extremumMeters = elevationMeters
+        return elevationMeters - extremumMeters
+    }
+}
+
+func calculateRecordedRouteTotals(_ points: [RecordedTrackPoint]) -> RecordingRouteTotals {
+    var totals = RecordingRouteTotals()
+    var previousPoint: RecordedTrackPoint?
+    var elevationAccumulator = ElevationExcursionAccumulator()
+
+    for point in points {
+        totals = totals.addingSegment(
+            from: previousPoint,
+            to: point,
+            elevationDelta: elevationAccumulator.add(point.elevationMeters)
+        )
+        previousPoint = point
+    }
+
+    return totals
 }
 
 func calculateRecordedRouteDistanceMeters(_ points: [RecordedTrackPoint]) -> Double {

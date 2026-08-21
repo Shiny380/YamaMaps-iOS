@@ -37,6 +37,8 @@
 	<string>Yama uses your location to center the map on your position and enable follow mode.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Yama uses your location to record routes while your screen is locked or the app is in the background.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Yama uses motion data to measure elevation changes while recording routes.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
