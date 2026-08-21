@@ -1299,10 +1299,7 @@ struct MapScreenView: View {
             exportedAtEpochMilliseconds: savedAtEpochMilliseconds,
             regionName: recordingSnapshot.regionMetadata?.regionName
         )
-        let fileName = recordingRepository.buildFileName(
-            exportedAtEpochMilliseconds: savedAtEpochMilliseconds,
-            title: title
-        )
+        let fileName = recordingRepository.buildFileName(title: title)
         guard canConfirmSaveRecordedRoute(recordingSnapshot, requestedFileName: fileName) else {
             showToast("Pause before saving")
             return

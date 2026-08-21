@@ -151,12 +151,16 @@ struct RecordingRouteDerivedDataTests {
         #expect(profile == nil)
     }
 
-    @Test func formattersMatchAndroidRules() {
+    @Test func formattersUseCompactMeasurementPrecision() {
         #expect(formatSavedRouteDurationMilliseconds(nil) == "--:--")
         #expect(formatSavedRouteDurationMilliseconds(125_000) == "02:05")
         #expect(formatAveragePaceMillisecondsPerKilometer(330_000) == "05:30")
-        #expect(formatMeasurementDistance(123) == "123 m")
-        #expect(formatMeasurementDistance(1_234) == "1.23 km")
+        #expect(formatMeasurementDistance(123) == "123m")
+        #expect(formatMeasurementDistance(1_234) == "1.23km")
+        #expect(formatMeasurementDistance(10_000) == "10.0km")
+        #expect(formatMeasurementDistance(12_345) == "12.3km")
+        #expect(formatRecordedRouteElevationMeters(999) == "999m")
+        #expect(formatRecordedRouteElevationMeters(1_234) == "1.23km")
     }
 
     private var routePoints: [RecordedTrackPoint] {

@@ -232,7 +232,7 @@ func formatRecordedRouteDistance(_ points: [RecordedTrackPoint]) -> String {
 }
 
 func formatRecordedRouteElevationMeters(_ elevationMeters: Double) -> String {
-    String(format: "%.0f m", locale: Locale(identifier: "en_US_POSIX"), elevationMeters)
+    formatCompactMeasurement(elevationMeters)
 }
 
 func formatAveragePaceMillisecondsPerKilometer(_ averagePaceMillisecondsPerKilometer: Int64?) -> String {
@@ -240,10 +240,17 @@ func formatAveragePaceMillisecondsPerKilometer(_ averagePaceMillisecondsPerKilom
 }
 
 func formatMeasurementDistance(_ meters: Double) -> String {
+    formatCompactMeasurement(meters)
+}
+
+private func formatCompactMeasurement(_ meters: Double) -> String {
+    let locale = Locale(identifier: "en_US_POSIX")
     if meters >= 1_000 {
-        return String(format: "%.2f km", locale: Locale(identifier: "en_US_POSIX"), meters / 1_000)
+        let kilometers = meters / 1_000
+        let format = kilometers < 10 ? "%.2fkm" : "%.1fkm"
+        return String(format: format, locale: locale, kilometers)
     }
-    return String(format: "%.0f m", locale: Locale(identifier: "en_US_POSIX"), meters)
+    return String(format: "%.0fm", locale: locale, meters)
 }
 
 extension RecordedRoute {

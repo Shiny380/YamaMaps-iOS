@@ -13,7 +13,7 @@ struct RecordingPaletteView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(recordingPaletteTitle)
-                .font(.headline)
+                .font(.footnote)
             RouteStatsGridView(
                 recordedDurationMilliseconds: recordedDurationMilliseconds,
                 stats: stats
@@ -91,11 +91,15 @@ struct SavedRoutePaletteView: View {
     let onTrackRoute: () -> Void
     let onClose: () -> Void
 
+    private var isTrackEnabled: Bool {
+        !isTrackingRoute && canTrackDisplayedSavedRoute(displayedSavedRoute)
+    }
+
     var body: some View {
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(displayedSavedRoute.recording.name)
-                    .font(.headline)
+                    .font(.footnote)
                 RouteStatsGridView(
                     recordedDurationMilliseconds: displayedSavedRoute.recordedDurationMilliseconds,
                     stats: displayedSavedRoute.stats
@@ -106,8 +110,14 @@ struct SavedRoutePaletteView: View {
                 Button(isTrackingRoute ? "Tracking" : "Track") {
                     onTrackRoute()
                 }
-                .buttonStyle(.bordered)
-                .disabled(isTrackingRoute || !canTrackDisplayedSavedRoute(displayedSavedRoute))
+                .buttonStyle(.plain)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(MapChromeStyle.foreground)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(MapChromeStyle.secondaryBackground, in: Capsule())
+                .disabled(!isTrackEnabled)
+                .opacity(isTrackEnabled ? 1 : MapChromeStyle.disabledForegroundAlpha)
 
                 HStack(spacing: 8) {
                     PaletteCircleButton(
@@ -378,12 +388,12 @@ struct RouteStatsGridView: View {
         Grid(horizontalSpacing: 12, verticalSpacing: 8) {
             GridRow {
                 statItem(label: "Time", value: formatSavedRouteDurationMilliseconds(recordedDurationMilliseconds))
-                statItem(label: "Distance", value: stats.map { formatMeasurementDistance($0.totalDistanceMeters) } ?? "--")
+                statItem(label: "Dist.", value: stats.map { formatMeasurementDistance($0.totalDistanceMeters) } ?? "--")
                 statItem(label: "Pace", value: stats.map { formatAveragePaceMillisecondsPerKilometer($0.averagePaceMillisecondsPerKilometer) } ?? "--:--")
             }
             GridRow {
-                statItem(label: "Ascent", value: stats.map { formatRecordedRouteElevationMeters($0.totalAscentMeters) } ?? "--")
-                statItem(label: "Descent", value: stats.map { formatRecordedRouteElevationMeters($0.totalDescentMeters) } ?? "--")
+                statItem(label: "Asc.", value: stats.map { formatRecordedRouteElevationMeters($0.totalAscentMeters) } ?? "--")
+                statItem(label: "Desc.", value: stats.map { formatRecordedRouteElevationMeters($0.totalDescentMeters) } ?? "--")
                 Color.clear
                     .gridCellUnsizedAxes([.horizontal, .vertical])
             }
@@ -393,10 +403,10 @@ struct RouteStatsGridView: View {
     private func statItem(label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
-                .font(.caption)
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
             Text(value)
-                .font(.subheadline.monospacedDigit())
+                .font(.system(size: 11))
                 .foregroundStyle(.primary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -436,7 +446,7 @@ private struct PaletteCircleButton: View {
             Image(systemName: systemImage)
                 .font(.title3.weight(.semibold))
                 .foregroundStyle((tint ?? MapChromeStyle.foreground).opacity(isEnabled ? 1 : 0.45))
-                .frame(width: 42, height: 42)
+                .frame(width: 36, height: 36)
                 .background((tint ?? MapChromeStyle.background).opacity(tint == nil ? 1 : 0.18), in: Circle())
         }
         .buttonStyle(.plain)
