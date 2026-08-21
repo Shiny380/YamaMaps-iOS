@@ -60,8 +60,45 @@ struct RecordingRouteDerivedDataTests {
             recordedDurationMilliseconds: 900_000
         )
 
-        #expect(abs(stats.totalAscentMeters - 25.5) < 0.0001)
-        #expect(abs(stats.totalDescentMeters - 4.5) < 0.0001)
+        #expect(stats.totalAscentMeters == 25.5)
+        #expect(stats.totalDescentMeters == 4.5)
+    }
+
+    @Test func elevationTotalsUseRawTwoMeterExcursionHysteresis() {
+        let totals = calculateRecordedRouteTotals([
+            RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 1, elevationMeters: 100.4),
+            RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 2, elevationMeters: 101.9),
+            RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 3, elevationMeters: 102.5),
+            RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 4, elevationMeters: 101.0),
+            RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 5, elevationMeters: 100.2)
+        ])
+
+        #expect(abs(totals.totalAscentMeters - 2.1) < 0.0001)
+        #expect(abs(totals.totalDescentMeters - 2.3) < 0.0001)
+    }
+
+    @Test func elevationTotalsTrackNewExtremaDuringExcursion() {
+        let totals = calculateRecordedRouteTotals([
+            RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 1, elevationMeters: 100),
+            RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 2, elevationMeters: 102.1),
+            RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 3, elevationMeters: 103.9),
+            RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 4, elevationMeters: 102.5),
+            RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 5, elevationMeters: 101.9)
+        ])
+
+        #expect(abs(totals.totalAscentMeters - 3.9) < 0.0001)
+        #expect(totals.totalDescentMeters == 2)
+    }
+
+    @Test func elevationTotalsKeepReferenceAcrossMissingElevations() {
+        let totals = calculateRecordedRouteTotals([
+            RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 1, elevationMeters: 100),
+            RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 2),
+            RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 3, elevationMeters: 102)
+        ])
+
+        #expect(totals.totalAscentMeters == 2)
+        #expect(totals.totalDescentMeters == 0)
     }
 
     @Test func calculateRecordedRouteStatsDerivesAveragePace() {

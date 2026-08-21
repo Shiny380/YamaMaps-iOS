@@ -362,6 +362,7 @@ struct MapCurrentLocation: Equatable, Sendable, Codable {
     let timestamp: Date
     let capturedAtUptimeSeconds: TimeInterval?
     let horizontalAccuracyMeters: Double?
+    let verticalAccuracyMeters: Double?
     let altitudeMeters: Double?
     let courseDegrees: Double?
     let speedMetersPerSecond: Double?
@@ -373,6 +374,7 @@ struct MapCurrentLocation: Equatable, Sendable, Codable {
         timestamp: Date,
         capturedAtUptimeSeconds: TimeInterval? = nil,
         horizontalAccuracyMeters: Double? = nil,
+        verticalAccuracyMeters: Double? = nil,
         altitudeMeters: Double? = nil,
         courseDegrees: Double? = nil,
         speedMetersPerSecond: Double? = nil,
@@ -385,6 +387,9 @@ struct MapCurrentLocation: Equatable, Sendable, Codable {
             value.isFinite && value >= 0 ? value : nil
         }
         self.horizontalAccuracyMeters = horizontalAccuracyMeters.flatMap { value in
+            value.isFinite && value >= 0 ? value : nil
+        }
+        self.verticalAccuracyMeters = verticalAccuracyMeters.flatMap { value in
             value.isFinite && value >= 0 ? value : nil
         }
         self.altitudeMeters = altitudeMeters.flatMap { value in
@@ -412,6 +417,7 @@ struct MapCurrentLocation: Equatable, Sendable, Codable {
             timestamp: location.timestamp,
             capturedAtUptimeSeconds: capturedAtUptimeSeconds,
             horizontalAccuracyMeters: location.horizontalAccuracy,
+            verticalAccuracyMeters: location.verticalAccuracy,
             altitudeMeters: location.verticalAccuracy >= 0 ? location.altitude : nil,
             courseDegrees: location.course,
             speedMetersPerSecond: location.speed,

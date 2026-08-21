@@ -8,6 +8,7 @@ private let authorizedNotificationStatuses: Set<UNAuthorizationStatus> = [.autho
 final class SharedRecordingRuntime {
     let session: RecordingSessionStore
     let locationProvider: MapScreenRecordingLocationProvider
+    let barometricAltitudeProvider: CoreMotionRecordingBarometricAltitudeProvider
     let entryService: RecordingEntryService
     let captureController: RecordingCaptureController
     let notificationCoordinator: RecordingNotificationCoordinator
@@ -19,13 +20,16 @@ final class SharedRecordingRuntime {
     init() {
         let session = RecordingSessionStore.shared
         let locationProvider = MapScreenRecordingLocationProvider()
+        let barometricAltitudeProvider = CoreMotionRecordingBarometricAltitudeProvider()
         self.session = session
         self.locationProvider = locationProvider
+        self.barometricAltitudeProvider = barometricAltitudeProvider
         let notificationCoordinator = RecordingNotificationCoordinator()
         self.entryService = RecordingEntryService()
         self.captureController = RecordingCaptureController(
             session: session,
             locationProvider: locationProvider,
+            barometricAltitudeProvider: barometricAltitudeProvider,
             hasLocationPermission: { [locationProvider] in
                 locationProvider.authorizationStatus == .authorizedAlways
             }

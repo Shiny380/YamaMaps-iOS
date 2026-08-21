@@ -4,6 +4,7 @@ import Observation
 struct RecordingSessionSnapshot: Equatable, Sendable, Codable {
     let status: RecordingStatus
     let points: [RecordedTrackPoint]
+    let elevationCalibration: RecordingElevationCalibration?
     let routeTotals: RecordingRouteTotals
     let accumulatedRecordedMilliseconds: Int64
     let activeRecordingStartedElapsedRealtimeMilliseconds: Int64?
@@ -16,6 +17,7 @@ struct RecordingSessionSnapshot: Equatable, Sendable, Codable {
     init(
         status: RecordingStatus = .idle,
         points: [RecordedTrackPoint] = [],
+        elevationCalibration: RecordingElevationCalibration? = nil,
         routeTotals: RecordingRouteTotals = RecordingRouteTotals(),
         accumulatedRecordedMilliseconds: Int64 = 0,
         activeRecordingStartedElapsedRealtimeMilliseconds: Int64? = nil,
@@ -27,6 +29,7 @@ struct RecordingSessionSnapshot: Equatable, Sendable, Codable {
     ) {
         self.status = status
         self.points = points
+        self.elevationCalibration = elevationCalibration
         self.routeTotals = routeTotals
         self.accumulatedRecordedMilliseconds = max(0, accumulatedRecordedMilliseconds)
         self.activeRecordingStartedElapsedRealtimeMilliseconds = activeRecordingStartedElapsedRealtimeMilliseconds
@@ -35,6 +38,27 @@ struct RecordingSessionSnapshot: Equatable, Sendable, Codable {
         self.recordingWarningMessage = recordingWarningMessage?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.interruptionReason = interruptionReason
         self.interruptionMessage = interruptionMessage?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    }
+
+    func applyingElevationCalibration(_ calibration: RecordingElevationCalibration) -> RecordingSessionSnapshot {
+        let points = points.map { point in
+            point.updatingElevationMeters(
+                calibration.elevationMeters(forBarometricRelativeAltitudeMeters: point.barometricRelativeAltitudeMeters)
+            )
+        }
+        return RecordingSessionSnapshot(
+            status: status,
+            points: points,
+            elevationCalibration: calibration,
+            routeTotals: calculateRecordedRouteTotals(points),
+            accumulatedRecordedMilliseconds: accumulatedRecordedMilliseconds,
+            activeRecordingStartedElapsedRealtimeMilliseconds: activeRecordingStartedElapsedRealtimeMilliseconds,
+            hasStartedRecording: hasStartedRecording,
+            regionMetadata: regionMetadata,
+            recordingWarningMessage: recordingWarningMessage,
+            interruptionReason: interruptionReason,
+            interruptionMessage: interruptionMessage
+        )
     }
 
     var hasDraft: Bool {
@@ -71,9 +95,12 @@ final class RecordingSessionStore {
     }()
 
     private(set) var snapshot: RecordingSessionSnapshot
+    private var elevationAccumulator: ElevationExcursionAccumulator
 
     init(initialSnapshot: RecordingSessionSnapshot? = nil) {
-        snapshot = initialSnapshot ?? RecordingSessionSnapshot()
+        let initialSnapshot = initialSnapshot ?? RecordingSessionSnapshot()
+        snapshot = initialSnapshot
+        elevationAccumulator = ElevationExcursionAccumulator(points: initialSnapshot.points)
     }
 
     func currentSnapshot() -> RecordingSessionSnapshot {
@@ -179,6 +206,15 @@ final class RecordingSessionStore {
 
     func clearDraft() {
         snapshot = RecordingSessionSnapshot()
+        elevationAccumulator = ElevationExcursionAccumulator()
+    }
+
+    func applyElevationCalibration(_ calibration: RecordingElevationCalibration) {
+        guard snapshot.elevationCalibration == nil else {
+            return
+        }
+        replaceSnapshot { $0.applyingElevationCalibration(calibration) }
+        elevationAccumulator = ElevationExcursionAccumulator(points: snapshot.points)
     }
 
     func appendPoint(_ point: RecordedTrackPoint) {
@@ -186,11 +222,16 @@ final class RecordingSessionStore {
             return
         }
 
+        let elevationDelta = elevationAccumulator.add(point.elevationMeters)
         replaceSnapshot { snapshot in
             RecordingSessionSnapshot(
                 status: snapshot.status,
                 points: snapshot.points + [point],
-                routeTotals: snapshot.routeTotals.addingSegment(from: snapshot.points.last, to: point),
+                routeTotals: snapshot.routeTotals.addingSegment(
+                    from: snapshot.points.last,
+                    to: point,
+                    elevationDelta: elevationDelta
+                ),
                 accumulatedRecordedMilliseconds: snapshot.accumulatedRecordedMilliseconds,
                 activeRecordingStartedElapsedRealtimeMilliseconds: snapshot.activeRecordingStartedElapsedRealtimeMilliseconds,
                 hasStartedRecording: snapshot.hasStartedRecording,
@@ -303,7 +344,13 @@ final class RecordingSessionStore {
     private func replaceSnapshot(
         _ transform: (RecordingSessionSnapshot) -> RecordingSessionSnapshot
     ) {
-        snapshot = transform(snapshot)
+        let updatedSnapshot = transform(snapshot)
+        guard updatedSnapshot.elevationCalibration == nil,
+              let existingCalibration = snapshot.elevationCalibration else {
+            snapshot = updatedSnapshot
+            return
+        }
+        snapshot = updatedSnapshot.applyingElevationCalibration(existingCalibration)
     }
 }
 
