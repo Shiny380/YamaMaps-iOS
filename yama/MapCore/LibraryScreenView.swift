@@ -142,14 +142,9 @@ struct LibraryScreenView: View {
 
     @SceneStorage(librarySelectedTabStorageKey)
     private var selectedTabRawValue = resolveLibraryTab(savedKey: nil)
-    @State private var isLoading = false
-    @State private var loadFailureMessage: String?
-    @State private var content = LibraryLoadedContent.empty
     @State private var toastMessage: String?
     @State private var syncFeedbackID = 0
     @State private var isSyncFeedbackSuccess = false
-    @State private var libraryReloadGeneration = 0
-    @State private var lastHandledGeoJSONSyncChangeToken: Int64 = 0
     @State private var canvasInfoEditor = LibraryCanvasInfoEditorState()
     @State private var pendingDeleteCanvasDialog: SavedCanvasDeleteConfirmationState?
     @State private var activeConflictDialog: LibraryCanvasConflictDialogState?
@@ -181,18 +176,8 @@ struct LibraryScreenView: View {
         )
     }
 
-    private var reloadID: String {
-        let offlineIDs = controller.offlineRegions.map(\.id).joined(separator: "|")
-        return [
-            controller.selectedMainMenuTab.rawValue,
-            controller.user.id,
-            controller.rootNavRegion?.id ?? "none",
-            offlineIDs
-        ].joined(separator: "#")
-    }
-
     private var emptyMessage: String {
-        loadFailureMessage ?? selectedTab.wrappedValue.emptyMessage
+        controller.libraryStore.loadFailureMessage ?? selectedTab.wrappedValue.emptyMessage
     }
 
     private var isShowingLibraryCanvasCloseDialog: Binding<Bool> {
@@ -227,10 +212,14 @@ struct LibraryScreenView: View {
     var body: some View {
         LibraryScreenContentView(
             selectedTab: selectedTab,
-            isLoading: isLoading,
+            isLoading: controller.libraryStore.isLoadingInitial,
             emptyMessage: emptyMessage,
-            content: content,
+            content: controller.libraryStore.content,
             toastMessage: toastMessage,
+            onRefreshRequested: {
+                await controller.refreshLibraryFromServer()
+                refreshOpenCanvasInfoEditor()
+            },
             onCanvasOpenRequested: openCanvas,
             onCanvasExportRequested: openCanvasExportDialog,
             onCanvasInfoRequested: openCanvasInfoEditor,
@@ -244,12 +233,14 @@ struct LibraryScreenView: View {
         .sensoryFeedback(isSyncFeedbackSuccess ? .success : .error, trigger: syncFeedbackID)
         .navigationTitle("Library")
         .navigationBarTitleDisplayMode(.large)
+        .toolbarBackground(Color(uiColor: .systemGroupedBackground), for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Import") {
                     isPresentingImportPicker = true
                 }
-                .disabled(isLoading)
+                .disabled(controller.libraryStore.isLoadingInitial)
             }
         }
         .libraryScreenPresentations(
@@ -269,8 +260,11 @@ struct LibraryScreenView: View {
             onRecordingExportComplete: handleRecordingExportComplete,
             onRecordingExportCancel: cleanupRecordingExportDocument
         )
-        .task(id: reloadID) {
-            await reloadLibrary()
+        .task(id: controller.libraryContentContextID) {
+            await controller.loadLibraryContentIfNeeded()
+        }
+        .onChange(of: controller.libraryStore.content) {
+            refreshOpenCanvasInfoEditor()
         }
         .task(id: controller.libraryNotice) {
             guard let notice = controller.libraryNotice else {
@@ -278,15 +272,6 @@ struct LibraryScreenView: View {
             }
             showToast(notice)
             controller.consumeLibraryNotice()
-        }
-        .task(id: controller.geoJSONSyncChangeToken) {
-            let token = controller.geoJSONSyncChangeToken
-            guard token > 0,
-                  token != lastHandledGeoJSONSyncChangeToken else {
-                return
-            }
-            lastHandledGeoJSONSyncChangeToken = token
-            await reloadLibrary()
         }
         .sheet(isPresented: Binding(
             get: { canvasInfoEditor.isPresenting },
@@ -407,76 +392,15 @@ struct LibraryScreenView: View {
     }
 
     private func reloadLibrary() async {
-        libraryReloadGeneration += 1
-        let reloadGeneration = libraryReloadGeneration
-        isLoading = true
-        loadFailureMessage = nil
-
-        let userID = controller.user.id
-        let availableRegionsRoot = controller.rootNavRegion
-        let offlineRegions = controller.offlineRegions
-        let localResult = await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let result = Result {
-                    try loadLocalLibraryContent(
-                        userID: userID,
-                        availableRegionsRoot: availableRegionsRoot,
-                        offlineRegions: offlineRegions
-                    )
-                }
-                continuation.resume(returning: result)
-            }
-        }
-
-        guard !Task.isCancelled,
-              reloadGeneration == libraryReloadGeneration else {
-            return
-        }
-
-        switch localResult {
-        case .success(let localLoad):
-            content = localLoad.content
-            refreshOpenCanvasInfoEditor()
-            isLoading = false
-            guard let reconciler = controller.geoJSONSyncCoordinator else {
-                return
-            }
-            do {
-                let reconcileUpdate = try await reconcileLibraryContent(
-                    userID: userID,
-                    regionLabelsByID: localLoad.regionLabelsByID,
-                    reconciler: reconciler
-                )
-                guard !Task.isCancelled,
-                      reloadGeneration == libraryReloadGeneration else {
-                    return
-                }
-                content = LibraryLoadedContent(
-                    canvasGroups: reconcileUpdate.canvasGroups,
-                    recordingGroups: content.recordingGroups
-                )
-                refreshOpenCanvasInfoEditor()
-                if let message = reconcileUpdate.reconcileResult.userMessage {
-                    showToast(message)
-                }
-            } catch {
-                guard !Task.isCancelled,
-                      reloadGeneration == libraryReloadGeneration else {
-                    return
-                }
-            }
-        case .failure:
-            content = .empty
-            loadFailureMessage = "Couldn't load library right now."
-            isLoading = false
-        }
+        await controller.refreshLibraryContent()
+        refreshOpenCanvasInfoEditor()
     }
 
     private func refreshOpenCanvasInfoEditor() {
         guard let canvasID = canvasInfoEditor.savedCanvas?.id else {
             return
         }
-        guard let refreshedCanvas = content.canvasGroups
+        guard let refreshedCanvas = controller.libraryStore.content.canvasGroups
             .flatMap(\.items)
             .first(where: { $0.canvas.id == canvasID })?.canvas else {
             return

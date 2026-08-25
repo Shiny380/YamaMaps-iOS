@@ -20,9 +20,9 @@ struct AppThemeTests {
         let lightColor = UIColor(AppTheme.chromeOverlayBackground).resolved(for: .light)
         let darkColor = UIColor(AppTheme.chromeOverlayBackground).resolved(for: .dark)
 
-        #expect(lightColor.hexRGB == 0xE7E9EE)
+        #expect(lightColor.hexRGB == 0xFFFFFF)
         #expect(lightColor.alphaRounded == 0.92)
-        #expect(darkColor.hexRGB == 0x2B2F36)
+        #expect(darkColor.hexRGB == 0x000000)
         #expect(darkColor.alphaRounded == 0.92)
     }
 

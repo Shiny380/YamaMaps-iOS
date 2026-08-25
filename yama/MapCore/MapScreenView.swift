@@ -4,6 +4,13 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
+func shouldRenderDrawingMapOverlay(
+    isDrawingCanvasVisible: Bool,
+    isDrawingOverlayReady: Bool
+) -> Bool {
+    isDrawingCanvasVisible && isDrawingOverlayReady
+}
+
 func makeSavedCanvasContextKey(_ savedCanvases: [SavedCanvas]) -> String {
     savedCanvases
         .sorted { $0.id < $1.id }
@@ -568,6 +575,10 @@ struct MapScreenView: View {
             && loadedDEMMapViewGeneration == demMapViewGeneration
     }
 
+    private var isDrawingOverlayReady: Bool {
+        isDEMQueryReady
+    }
+
     private var demQueryContextKey: CanvasDEMQueryContextKey {
         CanvasDEMQueryContextKey(
             isMapReady: isDEMQueryReady,
@@ -587,6 +598,7 @@ struct MapScreenView: View {
                 drawingCanvasState: drawingCanvasState,
                 trackedLineDrawingID: canvasCoordinator.trackedLineDrawingID(),
                 drawingOverlayCameraVersion: drawingOverlayCameraVersion,
+                isDrawingOverlayReady: isDrawingOverlayReady,
                 displayedRoutePoints: input.uiState.isDisplayedRouteVisible ? (displayedSavedRecording?.points ?? []) : [],
                 activeRecordingPoints: input.uiState.activityState == .record ? recordingSnapshot.points : [],
                 geometryCameraRequest: geometryCameraRequest,
@@ -594,6 +606,7 @@ struct MapScreenView: View {
                 onMapViewReady: handleMapViewReady,
                 onCameraChanged: handleCameraChanged,
                 onCameraIdle: handleCameraIdle,
+                onGeometryCameraApplied: handleGeometryCameraApplied,
                 onGesturePanBegan: handleGesturePanBegan
             )
             .ignoresSafeArea(edges: .all)
@@ -1865,6 +1878,16 @@ struct MapScreenView: View {
         syncDrawingMapInteraction()
     }
 
+    private func handleGeometryCameraApplied(_ requestToken: Int, _ camera: SavedMapCamera) {
+        guard geometryCameraRequest?.requestToken == requestToken else {
+            return
+        }
+        observedCamera = camera
+        requestedCamera = camera
+        bearingBoxCamera = camera
+        geometryCameraRequest = nil
+    }
+
     private func handleCameraIdle(_ camera: SavedMapCamera) {
         observedCamera = camera
         bearingBoxCamera = camera
@@ -2055,6 +2078,7 @@ private struct MapScreenSurfaceView: View {
     let drawingCanvasState: DrawingCanvasState
     let trackedLineDrawingID: String?
     let drawingOverlayCameraVersion: Int
+    let isDrawingOverlayReady: Bool
     let displayedRoutePoints: [RecordedTrackPoint]
     let activeRecordingPoints: [RecordedTrackPoint]
     let geometryCameraRequest: MapSceneGeometryCameraRequest?
@@ -2062,6 +2086,7 @@ private struct MapScreenSurfaceView: View {
     let onMapViewReady: (MLNMapView) -> Void
     let onCameraChanged: (SavedMapCamera) -> Void
     let onCameraIdle: (SavedMapCamera) -> Void
+    let onGeometryCameraApplied: (Int, SavedMapCamera) -> Void
     let onGesturePanBegan: () -> Void
 
     var body: some View {
@@ -2083,10 +2108,14 @@ private struct MapScreenSurfaceView: View {
                 onMapViewReady: onMapViewReady,
                 onCameraChanged: onCameraChanged,
                 onCameraIdle: onCameraIdle,
+                onGeometryCameraApplied: onGeometryCameraApplied,
                 onGesturePanBegan: onGesturePanBegan
             )
 
-            if input.uiState.isDrawingCanvasVisible {
+            if shouldRenderDrawingMapOverlay(
+                isDrawingCanvasVisible: input.uiState.isDrawingCanvasVisible,
+                isDrawingOverlayReady: isDrawingOverlayReady
+            ) {
                 DrawingMapCanvasOverlay(
                     bridge: drawingBridge,
                     canvasState: drawingCanvasState,

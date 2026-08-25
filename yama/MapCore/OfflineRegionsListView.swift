@@ -95,27 +95,25 @@ struct OfflineRegionsListView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 4) {
-                        ForEach(regions, id: \.id) { region in
-                            OfflineRegionCard(
-                                region: region,
-                                onOpenRegion: {
-                                    onOpenRegion(region)
-                                },
-                                onRenameRegion: {
-                                    viewState = viewState.beginRenaming(region)
-                                },
-                                onDeleteRegion: {
-                                    Task {
-                                        await onDeleteRegion(region)
-                                    }
+                List {
+                    ForEach(regions, id: \.id) { region in
+                        OfflineRegionRow(
+                            region: region,
+                            onOpenRegion: {
+                                onOpenRegion(region)
+                            },
+                            onRenameRegion: {
+                                viewState = viewState.beginRenaming(region)
+                            },
+                            onDeleteRegion: {
+                                Task {
+                                    await onDeleteRegion(region)
                                 }
-                            )
-                        }
+                            }
+                        )
                     }
-                    .padding(16)
                 }
+                .listStyle(.insetGrouped)
                 .refreshable {
                     await onRefresh()
                 }
@@ -188,7 +186,7 @@ struct OfflineRegionsListView: View {
     }
 }
 
-private struct OfflineRegionCard: View {
+private struct OfflineRegionRow: View {
     let region: OfflineRegionListItem
     let onOpenRegion: () -> Void
     let onRenameRegion: () -> Void
@@ -239,17 +237,8 @@ private struct OfflineRegionCard: View {
             }
             .accessibilityLabel("More options")
         }
-        .padding(.leading, 12)
-        .padding(.top, 8)
-        .padding(.trailing, 4)
-        .padding(.bottom, 8)
-        .frame(maxWidth: .infinity)
-        .background(AppTheme.chromeSecondary)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color(uiColor: .separator).opacity(0.18), lineWidth: 1)
-        }
+        .padding(.vertical, 4)
+        .frame(minHeight: 56)
     }
 }
 

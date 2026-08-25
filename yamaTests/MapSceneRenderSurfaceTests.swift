@@ -4,14 +4,15 @@ import Testing
 
 @MainActor
 struct MapSceneRenderSurfaceTests {
-    @Test func regionOpenFitLockOnlyRunsForFitBoundsCameraActions() {
+    @Test func regionOpenFitLockRunsForFittedAndRestoredCameras() {
         let bounds = RegionBounds(north: 2, east: 2, south: 1, west: 1)
         let savedCamera = SavedMapCamera(latitude: -36, longitude: 148, zoom: 9, bearing: 0, pitch: 0)
 
         #expect(shouldFitAndLockRegionCamera(cameraAction: .fitBounds(bounds), activeRegionBounds: bounds))
-        #expect(!shouldFitAndLockRegionCamera(cameraAction: .restore(savedCamera), activeRegionBounds: bounds))
+        #expect(shouldFitAndLockRegionCamera(cameraAction: .restore(savedCamera), activeRegionBounds: bounds))
         #expect(!shouldFitAndLockRegionCamera(cameraAction: .none, activeRegionBounds: bounds))
         #expect(!shouldFitAndLockRegionCamera(cameraAction: .fitBounds(bounds), activeRegionBounds: nil))
+        #expect(!shouldFitAndLockRegionCamera(cameraAction: .restore(savedCamera), activeRegionBounds: nil))
     }
 
     @Test func regionOpenFitDefersUntilMapHasLaidOut() {
@@ -20,9 +21,60 @@ struct MapSceneRenderSurfaceTests {
         #expect(canApplyRegionOpenCameraFit(mapSize: CGSize(width: 320, height: 480)))
     }
 
+    @Test func onlyWaitsForActiveRegionFitLock() {
+        #expect(!isRegionOpenCameraPending(
+            pendingRegionOpenToken: "online:region-1#1",
+            regionOpenToken: "online:region-1#1",
+            isFitLockPending: false
+        ))
+        #expect(isRegionOpenCameraPending(
+            pendingRegionOpenToken: "online:region-1#1",
+            regionOpenToken: "online:region-1#1",
+            isFitLockPending: true
+        ))
+        #expect(!isRegionOpenCameraPending(
+            pendingRegionOpenToken: "online:region-1#1",
+            regionOpenToken: "online:region-2#1",
+            isFitLockPending: true
+        ))
+    }
+
     @Test func geometryCameraRequestWaitsForRegionFitZoomLock() {
         #expect(shouldDeferGeometryCameraRequest(regionFitLockPending: true))
         #expect(!shouldDeferGeometryCameraRequest(regionFitLockPending: false))
+    }
+
+    @Test func contentCameraRequestBlocksStaleInitialCameraRestore() {
+        let savedCamera = SavedMapCamera(latitude: -36, longitude: 148, zoom: 9, bearing: 0, pitch: 0)
+        let contentCamera = SavedMapCamera(latitude: -35, longitude: 149, zoom: 14, bearing: 0, pitch: 0)
+
+        #expect(!shouldApplyInitialMapCamera(
+            force: false,
+            lastAppliedCamera: contentCamera,
+            initialCamera: savedCamera,
+            hasGeometryCameraRequest: true
+        ))
+        #expect(shouldApplyInitialMapCamera(
+            force: false,
+            lastAppliedCamera: contentCamera,
+            initialCamera: savedCamera,
+            hasGeometryCameraRequest: false
+        ))
+    }
+
+    @Test func drawingOverlayWaitsForActiveMapStyle() {
+        #expect(!shouldRenderDrawingMapOverlay(
+            isDrawingCanvasVisible: true,
+            isDrawingOverlayReady: false
+        ))
+        #expect(shouldRenderDrawingMapOverlay(
+            isDrawingCanvasVisible: true,
+            isDrawingOverlayReady: true
+        ))
+        #expect(!shouldRenderDrawingMapOverlay(
+            isDrawingCanvasVisible: false,
+            isDrawingOverlayReady: true
+        ))
     }
 
     @Test func offlineSurfaceUsesResolvedOfflineStyleURL() throws {

@@ -1084,7 +1084,7 @@ struct NormalModeCanvasInfoPaletteView: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(MapChromeStyle.foreground)
                 .frame(width: MapChromeLayout.utilityButtonSize, height: MapChromeLayout.utilityButtonSize)
-                .background(MapChromeStyle.background, in: RoundedRectangle(cornerRadius: DrawingPaletteLayout.cornerRadius, style: .continuous))
+                .background(MapChromeStyle.secondaryBackground, in: RoundedRectangle(cornerRadius: DrawingPaletteLayout.cornerRadius, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Canvas info")
@@ -1230,7 +1230,7 @@ private struct DrawingToolButton: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(isSelected ? MapChromeStyle.background : MapChromeStyle.foreground)
                 .frame(width: DrawingPaletteLayout.buttonDiameter, height: DrawingPaletteLayout.buttonDiameter)
-                .background(isSelected ? MapChromeStyle.foreground : MapChromeStyle.background, in: Circle())
+                .background(isSelected ? MapChromeStyle.foreground : MapChromeStyle.secondaryBackground, in: Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tool.accessibilityLabel)
@@ -1250,7 +1250,7 @@ private struct DrawingPaletteCircleButton: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle((tint ?? MapChromeStyle.foreground).opacity(isEnabled ? 1 : 0.45))
                 .frame(width: DrawingPaletteLayout.buttonDiameter, height: DrawingPaletteLayout.buttonDiameter)
-                .background((tint ?? MapChromeStyle.background).opacity(tint == nil ? 1 : 0.18), in: Circle())
+                .background((tint ?? MapChromeStyle.secondaryBackground).opacity(tint == nil ? 1 : 0.18), in: Circle())
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)

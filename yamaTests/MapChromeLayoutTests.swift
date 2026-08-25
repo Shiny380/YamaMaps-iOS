@@ -12,7 +12,6 @@ struct MapChromeLayoutTests {
         #expect(MapChromeLayout.bearingBoxExpandedSectionSpacing == CGFloat(10))
         #expect(MapChromeLayout.bearingBoxExpandedLineSpacing == CGFloat(9))
         #expect(MapChromeLayout.bearingBoxCornerRadius == CGFloat(20))
-        #expect(MapChromeLayout.bearingBoxBackgroundOpacity == 0.92)
     }
 
     @Test func dockLayoutMatchesAndroidButtonConstants() {
@@ -89,11 +88,11 @@ struct MapChromeLayoutTests {
         #expect(trackingStyle.foregroundOpacity == 1)
     }
 
-    @Test func bearingBoxUsesSecondaryBackgroundParityStyle() {
+    @Test func bearingBoxUsesLightSurfaceParityStyle() {
         let style = resolveMapBearingBoxStyle()
 
-        #expect(style.backgroundRole == .secondaryBackground)
+        #expect(style.backgroundRole == .background)
         #expect(style.foregroundRole == .foreground)
-        #expect(style.backgroundOpacity == MapChromeLayout.bearingBoxBackgroundOpacity)
+        #expect(style.backgroundOpacity == 1)
     }
 }

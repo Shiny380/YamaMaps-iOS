@@ -85,13 +85,15 @@ struct SettingsScreenView: View {
                 }
                 .padding(.bottom, SettingsScreenLayout.bottomInsetHeight)
             }
-            .background(Color(uiColor: .systemBackground))
+            .background(Color(uiColor: .systemGroupedBackground))
             .contentShape(Rectangle())
             .onTapGesture {
                 isServerURLFocused = false
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color(uiColor: .systemGroupedBackground), for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .safeAreaInset(edge: .bottom) {
                 bottomActions
             }
@@ -298,7 +300,7 @@ struct SettingsScreenView: View {
         .padding(.horizontal, SettingsScreenLayout.horizontalPadding)
         .padding(.top, SettingsScreenLayout.verticalPadding)
         .padding(.bottom, SettingsScreenLayout.verticalPadding)
-        .background(Color(uiColor: .systemBackground))
+        .background(Color(uiColor: .systemGroupedBackground))
     }
 
     private func openBuyMeACoffee() {

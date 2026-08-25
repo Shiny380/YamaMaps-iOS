@@ -447,7 +447,7 @@ private struct PaletteCircleButton: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle((tint ?? MapChromeStyle.foreground).opacity(isEnabled ? 1 : 0.45))
                 .frame(width: 36, height: 36)
-                .background((tint ?? MapChromeStyle.background).opacity(tint == nil ? 1 : 0.18), in: Circle())
+                .background((tint ?? MapChromeStyle.secondaryBackground).opacity(tint == nil ? 1 : 0.18), in: Circle())
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
