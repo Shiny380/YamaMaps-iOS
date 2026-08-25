@@ -79,12 +79,21 @@ final class MapShellController: CommunityMapOpenHandling {
         return GeoJSONSyncCoordinator(
             canvasStore: canvasRepository,
             cloudDataSource: geoJSONCloudAPI,
-            onChangeToken: { [weak self] value in
-                self?.geoJSONSyncChangeToken = value
+            onChangeToken: { [weak self] _ in
                 self?.refreshSavedCanvasesForSelectedRegion()
+                Task { [weak self] in
+                    await self?.refreshLibraryContent()
+                }
             }
         )
     }()
+
+    @ObservationIgnored
+    lazy var libraryStore = LibraryStore(
+        userID: user.id,
+        canvasRepository: canvasRepository,
+        reconciler: geoJSONSyncCoordinator
+    )
 
     @ObservationIgnored
     lazy var canvasPublishController: CanvasPublishController? = {
@@ -152,7 +161,10 @@ final class MapShellController: CommunityMapOpenHandling {
     private(set) var confirmedExternalFileOpenRequest: ExternalFileOpenRequest?
     private(set) var resolvedOpenAction: ResolvedMapSceneOpenAction?
     private(set) var savedCanvases: [SavedCanvas] = []
-    private(set) var geoJSONSyncChangeToken: Int64 = 0
+    var libraryContentContextID: String {
+        let offlineIDs = offlineRegions.map(\.id).joined(separator: "|")
+        return [user.id, rootNavRegion?.id ?? "none", offlineIDs].joined(separator: "#")
+    }
     private(set) var pendingCanvasCloseAction: PendingCanvasCloseAction?
     private(set) var showsLibraryCanvasCloseDialog = false
     private(set) var showsLibraryCanvasSaveDialog = false
@@ -678,6 +690,33 @@ final class MapShellController: CommunityMapOpenHandling {
         scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
     }
 
+    func loadLibraryContentIfNeeded() async {
+        await libraryStore.ensureLocalContent(
+            availableRegionsRoot: rootNavRegion,
+            offlineRegions: offlineRegions
+        )
+        await libraryStore.reconcileRemoteContentIfNeeded()
+    }
+
+    func refreshLibraryContent() async {
+        await libraryStore.refreshLocalContent(
+            availableRegionsRoot: rootNavRegion,
+            offlineRegions: offlineRegions
+        )
+    }
+
+    func refreshLibraryFromServer() async {
+        await libraryStore.ensureLocalContent(
+            availableRegionsRoot: rootNavRegion,
+            offlineRegions: offlineRegions
+        )
+        await libraryStore.reconcileRemoteContentIfNeeded(force: true)
+    }
+
+    func refreshLibraryFromServerIfLoaded() async {
+        await libraryStore.reconcileLoadedRemoteContent()
+    }
+
     private func startOfflineRegionObservation() {
         offlineRegionObservationTask?.cancel()
         offlineRegionObservationTask = Task { [weak self] in
@@ -1125,6 +1164,7 @@ final class MapShellController: CommunityMapOpenHandling {
             )
         }
         applySavedCanvasAfterSave(savedCanvas, regionID: regionID)
+        await refreshLibraryContent()
         return savedCanvas
     }
 
@@ -1144,6 +1184,7 @@ final class MapShellController: CommunityMapOpenHandling {
             deletedCanvasID: savedCanvas.id
         )
         refreshSavedCanvasesForSelectedRegion()
+        await refreshLibraryContent()
     }
 
     private func applySavedCanvasAfterSave(_ savedCanvas: SavedCanvas, regionID: String) {
@@ -1276,6 +1317,7 @@ final class MapShellController: CommunityMapOpenHandling {
             savedCanvas: updatedCanvas
         )
         refreshSavedCanvasesForSelectedRegion()
+        await refreshLibraryContent()
         return updatedCanvas
     }
 
@@ -1300,6 +1342,9 @@ final class MapShellController: CommunityMapOpenHandling {
         )
         if importedCanvas.regionID == activeCanvasRegionID {
             refreshSavedCanvasesForSelectedRegion()
+        }
+        Task { [weak self] in
+            await self?.refreshLibraryContent()
         }
         return savedCanvas
     }

@@ -7,6 +7,7 @@ struct LibraryScreenContentView: View {
     let emptyMessage: String
     let content: LibraryLoadedContent
     let toastMessage: String?
+    let onRefreshRequested: () async -> Void
     let onCanvasOpenRequested: (LibraryCanvasRow) -> Void
     let onCanvasExportRequested: (LibraryCanvasRow) -> Void
     let onCanvasInfoRequested: (LibraryCanvasRow) -> Void
@@ -58,7 +59,11 @@ struct LibraryScreenContentView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .refreshable {
+                    await onRefreshRequested()
+                }
             }
+            .background(Color(uiColor: .systemGroupedBackground))
 
             if let toastMessage {
                 LibraryToastOverlay(message: toastMessage)

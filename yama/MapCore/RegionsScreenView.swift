@@ -52,8 +52,11 @@ struct RegionsScreenView: View {
                 RegionsOfflineContentView(controller: controller)
             }
         }
+        .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Regions")
         .navigationBarTitleDisplayMode(.large)
+        .toolbarBackground(Color(uiColor: .systemGroupedBackground), for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .sheet(isPresented: isShowingRegionInfo) {
             if let selectedRegionInfo {
                 RegionInfoSheet(region: selectedRegionInfo)
@@ -96,19 +99,11 @@ private struct RegionsOnlineContentView: View {
                         await controller.reloadServerData()
                     }
             } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
-                        if let currentRegion = controller.currentRegion {
-                            RegionNavigationHeader(
-                                title: currentRegion.name,
-                                canNavigateBack: canNavigateBack,
-                                onBackClick: controller.navigateBackFromCurrentRegion
-                            )
-                        }
-
-                        if let currentRegion = controller.currentRegion {
+                List {
+                    if let currentRegion = controller.currentRegion {
+                        Section {
                             ForEach(currentRegion.subRegions, id: \.name) { region in
-                                RegionCard(
+                                RegionRow(
                                     region: region,
                                     isAccessPending: controller.isEntitlementsLoading,
                                     isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(region),
@@ -116,30 +111,35 @@ private struct RegionsOnlineContentView: View {
                                     onInfoTap: { onRegionInfoSelected(region) }
                                 )
                             }
-                        } else {
-                            ForEach(controller.regionProviders, id: \.id) { provider in
-                                ProviderRegionSection(
-                                    provider: provider,
-                                    isRegionAccessPending: { _ in
-                                        controller.isEntitlementsLoading
-                                    },
-                                    isRegionLocked: {
-                                        !controller.isEntitlementsLoading && controller.isRegionLocked($0)
-                                    },
-                                    onRegionTap: { region in
-                                        controller.handleRegionsRootProviderRegionTap(
-                                            providerID: provider.id,
-                                            region: region
-                                        )
-                                    },
-                                    onRegionInfoTap: onRegionInfoSelected
-                                )
+                        } header: {
+                            RegionNavigationHeader(
+                                title: currentRegion.name,
+                                canNavigateBack: canNavigateBack,
+                                onBackClick: controller.navigateBackFromCurrentRegion
+                            )
+                        }
+                    } else {
+                        ForEach(controller.regionProviders, id: \.id) { provider in
+                            Section(provider.name) {
+                                ForEach(provider.navRegions, id: \.name) { region in
+                                    RegionRow(
+                                        region: region,
+                                        isAccessPending: controller.isEntitlementsLoading,
+                                        isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(region),
+                                        onTap: {
+                                            controller.handleRegionsRootProviderRegionTap(
+                                                providerID: provider.id,
+                                                region: region
+                                            )
+                                        },
+                                        onInfoTap: { onRegionInfoSelected(region) }
+                                    )
+                                }
                             }
                         }
                     }
-                    .padding(16)
                 }
-                .background(Color(uiColor: .systemBackground))
+                .listStyle(.insetGrouped)
                 .tutorialTarget(.mainMenuRegionsList)
                 .refreshable {
                     await controller.reloadServerData()
@@ -163,19 +163,17 @@ private struct RegionsLoadingView: View {
 
 private struct RegionsErrorView: View {
     var body: some View {
-        ScrollView {
-            VStack(spacing: 8) {
-                Spacer(minLength: 120)
-                Text("Error loading map configuration.")
-                Text("Pull down to refresh")
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 120)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+        List {
+            ContentUnavailableView(
+                "Couldn't load regions",
+                systemImage: "wifi.exclamationmark",
+                description: Text("Pull down to refresh")
+            )
+            .frame(maxWidth: .infinity, minHeight: 280)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
-        .background(Color(uiColor: .systemBackground))
+        .listStyle(.insetGrouped)
     }
 }
 
@@ -203,40 +201,12 @@ private struct RegionNavigationHeader: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.bottom, 4)
+        .textCase(nil)
     }
 }
 
 @MainActor
-private struct ProviderRegionSection: View {
-    let provider: MapRegionProvider
-    let isRegionAccessPending: (NavRegion) -> Bool
-    let isRegionLocked: (NavRegion) -> Bool
-    let onRegionTap: (NavRegion) -> Void
-    let onRegionInfoTap: (NavRegion) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(provider.name)
-                .font(.headline)
-                .foregroundStyle(.primary)
-            Divider()
-            ForEach(provider.navRegions, id: \.name) { region in
-                RegionCard(
-                    region: region,
-                    isAccessPending: isRegionAccessPending(region),
-                    isLocked: isRegionLocked(region),
-                    onTap: { onRegionTap(region) },
-                    onInfoTap: { onRegionInfoTap(region) }
-                )
-            }
-        }
-        .padding(.vertical, 12)
-    }
-}
-
-@MainActor
-private struct RegionCard: View {
+private struct RegionRow: View {
     let region: NavRegion
     let isAccessPending: Bool
     let isLocked: Bool
@@ -269,20 +239,10 @@ private struct RegionCard: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 20)
-                .padding(.trailing, showsInfoButton ? 64 : 20)
-                .padding(.vertical, 20)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(!region.available)
-            .frame(maxWidth: .infinity)
-            .background(AppTheme.chromeSecondary)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color(uiColor: .separator).opacity(0.18), lineWidth: 1)
-            }
             .opacity(isAccessPending ? 0.6 : 1)
             .accessibilityHint(isLocked ? "Requires Pro. Opens subscription options." : "")
 
@@ -295,11 +255,10 @@ private struct RegionCard: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
-                .padding(.trailing, 4)
                 .accessibilityLabel("Region info")
             }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 56)
     }
 }
 

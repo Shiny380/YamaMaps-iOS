@@ -49,11 +49,12 @@ func shouldFitAndLockRegionCamera(
         return false
     }
 
-    guard case .fitBounds = cameraAction else {
+    switch cameraAction {
+    case .fitBounds, .restore:
+        return true
+    case .none:
         return false
     }
-
-    return true
 }
 
 func canApplyRegionOpenCameraFit(mapSize: CGSize) -> Bool {
@@ -62,6 +63,26 @@ func canApplyRegionOpenCameraFit(mapSize: CGSize) -> Bool {
 
 func shouldDeferGeometryCameraRequest(regionFitLockPending: Bool) -> Bool {
     regionFitLockPending
+}
+
+func shouldApplyInitialMapCamera(
+    force: Bool,
+    lastAppliedCamera: SavedMapCamera?,
+    initialCamera: SavedMapCamera,
+    hasGeometryCameraRequest: Bool
+) -> Bool {
+    !hasGeometryCameraRequest && (force || lastAppliedCamera != initialCamera)
+}
+
+func isRegionOpenCameraPending(
+    pendingRegionOpenToken: String?,
+    regionOpenToken: String?,
+    isFitLockPending: Bool
+) -> Bool {
+    guard isFitLockPending, let regionOpenToken else {
+        return false
+    }
+    return pendingRegionOpenToken == regionOpenToken
 }
 
 func routeStartPoint(from points: [RecordedTrackPoint]) -> RecordedTrackPoint? {
@@ -84,6 +105,7 @@ struct MapSceneRenderSurface: View {
     let onMapViewReady: (MLNMapView) -> Void
     let onCameraChanged: (SavedMapCamera) -> Void
     let onCameraIdle: (SavedMapCamera) -> Void
+    let onGeometryCameraApplied: (Int, SavedMapCamera) -> Void
     let onGesturePanBegan: () -> Void
     let height: CGFloat?
     let cornerRadius: CGFloat
@@ -102,6 +124,7 @@ struct MapSceneRenderSurface: View {
         onMapViewReady: @escaping (MLNMapView) -> Void = { _ in },
         onCameraChanged: @escaping (SavedMapCamera) -> Void = { _ in },
         onCameraIdle: @escaping (SavedMapCamera) -> Void = { _ in },
+        onGeometryCameraApplied: @escaping (Int, SavedMapCamera) -> Void = { _, _ in },
         onGesturePanBegan: @escaping () -> Void = {}
     ) {
         self.state = state
@@ -115,6 +138,7 @@ struct MapSceneRenderSurface: View {
         self.onMapViewReady = onMapViewReady
         self.onCameraChanged = onCameraChanged
         self.onCameraIdle = onCameraIdle
+        self.onGeometryCameraApplied = onGeometryCameraApplied
         self.onGesturePanBegan = onGesturePanBegan
     }
 
@@ -154,6 +178,7 @@ struct MapSceneRenderSurface: View {
             onMapViewReady: onMapViewReady,
             onCameraChanged: onCameraChanged,
             onCameraIdle: onCameraIdle,
+            onGeometryCameraApplied: onGeometryCameraApplied,
             onGesturePanBegan: onGesturePanBegan
         )
         #else
@@ -209,6 +234,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
     let onMapViewReady: (MLNMapView) -> Void
     let onCameraChanged: (SavedMapCamera) -> Void
     let onCameraIdle: (SavedMapCamera) -> Void
+    let onGeometryCameraApplied: (Int, SavedMapCamera) -> Void
     let onGesturePanBegan: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -217,6 +243,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             onMapViewReady: onMapViewReady,
             onCameraChanged: onCameraChanged,
             onCameraIdle: onCameraIdle,
+            onGeometryCameraApplied: onGeometryCameraApplied,
             onGesturePanBegan: onGesturePanBegan
         )
     }
@@ -224,9 +251,9 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
     func makeUIView(context: Context) -> MLNMapView {
         let mapView = MLNMapView(frame: .zero, styleURL: resolvedStyleURL)
         mapView.delegate = context.coordinator
-        onMapViewReady(mapView)
         mapBridge?.attach(mapView: mapView)
         drawingBridge?.attach(mapView: mapView)
+        onMapViewReady(mapView)
         context.coordinator.apply(state, to: mapView, force: true)
         return mapView
     }
@@ -238,6 +265,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         context.coordinator.onMapViewReady = onMapViewReady
         context.coordinator.onCameraChanged = onCameraChanged
         context.coordinator.onCameraIdle = onCameraIdle
+        context.coordinator.onGeometryCameraApplied = onGeometryCameraApplied
         context.coordinator.onGesturePanBegan = onGesturePanBegan
         context.coordinator.apply(state, to: mapView, force: false)
     }
@@ -255,6 +283,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         var onMapViewReady: (MLNMapView) -> Void
         var onCameraChanged: (SavedMapCamera) -> Void
         var onCameraIdle: (SavedMapCamera) -> Void
+        var onGeometryCameraApplied: (Int, SavedMapCamera) -> Void
         var onGesturePanBegan: () -> Void
 
         private var desiredLayerGroups: [String: LayerGroup] = [:]
@@ -287,12 +316,14 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             onMapViewReady: @escaping (MLNMapView) -> Void,
             onCameraChanged: @escaping (SavedMapCamera) -> Void,
             onCameraIdle: @escaping (SavedMapCamera) -> Void,
+            onGeometryCameraApplied: @escaping (Int, SavedMapCamera) -> Void,
             onGesturePanBegan: @escaping () -> Void
         ) {
             self.onStyleLoaded = onStyleLoaded
             self.onMapViewReady = onMapViewReady
             self.onCameraChanged = onCameraChanged
             self.onCameraIdle = onCameraIdle
+            self.onGeometryCameraApplied = onGeometryCameraApplied
             self.onGesturePanBegan = onGesturePanBegan
         }
 
@@ -342,11 +373,29 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                 lastAppliedRegionOpenToken != state.regionOpenToken ||
                 pendingRegionOpenToken == state.regionOpenToken
             if shouldApplyRegionOpenCamera {
-                if applyRegionOpenCamera(state, to: mapView) {
+                if isRegionOpenCameraPending(
+                    pendingRegionOpenToken: pendingRegionOpenToken,
+                    regionOpenToken: state.regionOpenToken,
+                    isFitLockPending: isRegionFitLockPending
+                ) {
+                    return
+                }
+
+                let result = applyRegionOpenCamera(state, to: mapView) { [weak self] camera in
+                    guard let self else {
+                        return
+                    }
+                    self.pendingRegionOpenToken = nil
+                    self.lastAppliedRegionOpenToken = state.regionOpenToken
+                    self.lastAppliedCamera = camera
+                    self.onCameraChanged(camera)
+                }
+                switch result {
+                case let .applied(camera):
                     pendingRegionOpenToken = nil
                     lastAppliedRegionOpenToken = state.regionOpenToken
-                    lastAppliedCamera = captureCamera(from: mapView)
-                } else {
+                    lastAppliedCamera = camera
+                case .pending:
                     pendingRegionOpenToken = state.regionOpenToken
                 }
                 return
@@ -357,17 +406,27 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                 pendingGeometryCameraRequestToken == state.geometryCameraRequest?.requestToken
             if shouldApplyGeometryCamera,
                let geometryCameraRequest = state.geometryCameraRequest {
-                if applyGeometryCameraRequest(geometryCameraRequest, to: mapView) {
+                switch applyGeometryCameraRequest(geometryCameraRequest, to: mapView) {
+                case let .applied(camera):
                     pendingGeometryCameraRequestToken = nil
                     lastAppliedGeometryCameraRequestToken = geometryCameraRequest.requestToken
-                    lastAppliedCamera = captureCamera(from: mapView)
-                } else {
+                    lastAppliedCamera = camera
+                    onGeometryCameraApplied(geometryCameraRequest.requestToken, camera)
+                case .deferred:
+                    pendingGeometryCameraRequestToken = nil
+                    lastAppliedGeometryCameraRequestToken = geometryCameraRequest.requestToken
+                case .pending:
                     pendingGeometryCameraRequestToken = geometryCameraRequest.requestToken
                 }
                 return
             }
 
-            if force || lastAppliedCamera != state.initialCamera {
+            if shouldApplyInitialMapCamera(
+                force: force,
+                lastAppliedCamera: lastAppliedCamera,
+                initialCamera: state.initialCamera,
+                hasGeometryCameraRequest: state.geometryCameraRequest != nil
+            ) {
                 applyCamera(state.initialCamera, to: mapView)
                 lastAppliedCamera = state.initialCamera
             }
@@ -598,30 +657,49 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             )
         }
 
-        private func applyRegionOpenCamera(_ state: MapSceneRenderSurfaceState, to mapView: MLNMapView) -> Bool {
+        private enum RegionOpenCameraApplicationResult {
+            case applied(SavedMapCamera)
+            case pending
+        }
+
+        private func applyRegionOpenCamera(
+            _ state: MapSceneRenderSurfaceState,
+            to mapView: MLNMapView,
+            onFitLockComplete: @escaping (SavedMapCamera) -> Void
+        ) -> RegionOpenCameraApplicationResult {
             let shouldFitAndLock = shouldFitAndLockRegionCamera(
                 cameraAction: state.cameraAction,
                 activeRegionBounds: state.activeRegionBounds
             )
             if shouldFitAndLock && !canApplyRegionOpenCameraFit(mapSize: mapView.bounds.size) {
-                return false
+                return .pending
             }
 
             if shouldFitAndLock, let activeRegionBounds = state.activeRegionBounds {
-                // Android parity: fit bounds first, then lock min zoom to the resolved fitted zoom.
-                fitAndLockMapCamera(to: activeRegionBounds, on: mapView)
-            } else if state.activeRegionBounds == nil {
-                resetRegionZoomLock(on: mapView)
+                // Fit first to derive region minimum zoom, then restore saved camera if present.
+                let cameraToRestore: SavedMapCamera?
+                if case let .restore(savedCamera) = state.cameraAction {
+                    cameraToRestore = savedCamera
+                } else {
+                    cameraToRestore = nil
+                }
+                fitAndLockMapCamera(
+                    to: activeRegionBounds,
+                    restoring: cameraToRestore,
+                    on: mapView,
+                    onComplete: onFitLockComplete
+                )
+                return .pending
+            } else {
+                if state.activeRegionBounds == nil {
+                    resetRegionZoomLock(on: mapView)
+                }
+                if case let .restore(savedCamera) = state.cameraAction {
+                    applyCamera(savedCamera, to: mapView)
+                }
             }
 
-            switch state.cameraAction {
-            case let .restore(savedCamera):
-                applyCamera(savedCamera, to: mapView)
-            case .fitBounds, .none:
-                break
-            }
-
-            return true
+            return .applied(captureCamera(from: mapView))
         }
 
         private func applyCamera(_ camera: SavedMapCamera, to mapView: MLNMapView) {
@@ -634,17 +712,23 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             syncPitch(camera.pitch, on: mapView)
         }
 
+        private enum GeometryCameraApplicationResult {
+            case applied(SavedMapCamera)
+            case deferred
+            case pending
+        }
+
         private func applyGeometryCameraRequest(
             _ request: MapSceneGeometryCameraRequest,
             to mapView: MLNMapView
-        ) -> Bool {
+        ) -> GeometryCameraApplicationResult {
             if request.target.shouldFitBounds, mapView.bounds.size.width <= 0 || mapView.bounds.size.height <= 0 {
-                return false
+                return .pending
             }
 
             if shouldDeferGeometryCameraRequest(regionFitLockPending: isRegionFitLockPending) {
                 deferredGeometryCameraRequest = request
-                return true
+                return .deferred
             }
 
             if request.target.shouldFitBounds, let bounds = request.target.bounds {
@@ -663,10 +747,15 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                     animated: false
                 )
             }
-            return true
+            return .applied(captureCamera(from: mapView))
         }
 
-        private func fitAndLockMapCamera(to bounds: RegionBounds, on mapView: MLNMapView) {
+        private func fitAndLockMapCamera(
+            to bounds: RegionBounds,
+            restoring cameraToRestore: SavedMapCamera?,
+            on mapView: MLNMapView,
+            onComplete: @escaping (SavedMapCamera) -> Void
+        ) {
             regionFitRequestVersion &+= 1
             let fitRequestVersion = regionFitRequestVersion
             isRegionFitLockPending = true
@@ -683,9 +772,19 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                 }
                 self.isRegionFitLockPending = false
                 mapView.minimumZoomLevel = mapView.zoomLevel
+                if let cameraToRestore {
+                    self.applyCamera(cameraToRestore, to: mapView)
+                }
+                onComplete(self.captureCamera(from: mapView))
                 if let deferredGeometryCameraRequest = self.deferredGeometryCameraRequest {
                     self.deferredGeometryCameraRequest = nil
-                    _ = self.applyGeometryCameraRequest(deferredGeometryCameraRequest, to: mapView)
+                    if case let .applied(camera) = self.applyGeometryCameraRequest(
+                        deferredGeometryCameraRequest,
+                        to: mapView
+                    ) {
+                        self.lastAppliedCamera = camera
+                        self.onGeometryCameraApplied(deferredGeometryCameraRequest.requestToken, camera)
+                    }
                 }
             }
         }

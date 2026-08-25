@@ -18,7 +18,6 @@ enum MapChromeLayout {
     static let bearingBoxExpandedSectionSpacing: CGFloat = 10
     static let bearingBoxExpandedLineSpacing: CGFloat = 9
     static let bearingBoxCornerRadius: CGFloat = 20
-    static let bearingBoxBackgroundOpacity = 0.92
     static let dockVerticalSpacing: CGFloat = 8
     static let actionButtonWidth: CGFloat = 180
     static let actionButtonHeight: CGFloat = 44
@@ -29,6 +28,7 @@ enum MapChromeLayout {
 }
 
 enum MapChromeColorRole: Equatable {
+    case background
     case secondaryBackground
     case accentBackground
     case foreground
@@ -107,15 +107,17 @@ func resolveMapActionDockUtilityButtonStyle(
 
 func resolveMapBearingBoxStyle() -> MapChromeButtonStyleState {
     MapChromeButtonStyleState(
-        backgroundRole: .secondaryBackground,
+        backgroundRole: .background,
         foregroundRole: .foreground,
-        backgroundOpacity: MapChromeLayout.bearingBoxBackgroundOpacity,
+        backgroundOpacity: 1,
         foregroundOpacity: 1
     )
 }
 
 func chromeColor(for role: MapChromeColorRole) -> Color {
     switch role {
+    case .background:
+        MapChromeStyle.background
     case .secondaryBackground:
         MapChromeStyle.secondaryBackground
     case .accentBackground:
@@ -456,6 +458,10 @@ struct MapSceneActionDockView: View {
             .padding(.horizontal, 10)
             .foregroundStyle(chromeColor(for: style.foregroundRole).opacity(style.foregroundOpacity))
             .background(chromeColor(for: style.backgroundRole).opacity(style.backgroundOpacity), in: Capsule())
+            .overlay {
+                Capsule()
+                    .stroke(Color(uiColor: .separator).opacity(0.3), lineWidth: 1)
+            }
         }
         .buttonStyle(.plain)
         .disabled(!item.isEnabled)
@@ -576,7 +582,7 @@ struct MapSceneRecordingStatusChipView: View {
                 .font(.title2)
                 .foregroundStyle(isPaused ? Color.gray : Color.red)
                 .frame(width: MapChromeLayout.statusChipSize, height: MapChromeLayout.statusChipSize)
-                .background(MapChromeStyle.background, in: Circle())
+                .background(MapChromeStyle.secondaryBackground, in: Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isPaused ? "Recording paused" : "Recording in progress")
@@ -589,7 +595,7 @@ struct MapSceneFreehandStatusChipView: View {
             .font(.title3.weight(.semibold))
             .foregroundStyle(MapChromeStyle.foreground)
             .frame(width: MapChromeLayout.statusChipSize, height: MapChromeLayout.statusChipSize)
-            .background(MapChromeStyle.background, in: Circle())
+            .background(MapChromeStyle.secondaryBackground, in: Circle())
             .accessibilityLabel("Freehand drawing active")
     }
 }

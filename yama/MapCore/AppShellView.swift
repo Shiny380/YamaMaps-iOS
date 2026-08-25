@@ -67,6 +67,7 @@ struct AppShellView: View {
             Task {
                 await controller.refreshSubscriptionsOnForeground()
                 await controller.refreshEntitlementsIfNeeded()
+                await controller.refreshLibraryFromServerIfLoaded()
             }
         }
         .onDisappear {

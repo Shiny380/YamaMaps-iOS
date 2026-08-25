@@ -19,9 +19,9 @@ struct AppTheme {
         light: UIColor(red: 231 / 255, green: 233 / 255, blue: 238 / 255, alpha: 1)
     )
     static let chromeOverlayBackground = dynamicColor(
-        dark: UIColor(red: 43 / 255, green: 47 / 255, blue: 54 / 255, alpha: 0.92),
-        light: UIColor(red: 231 / 255, green: 233 / 255, blue: 238 / 255, alpha: 0.92)
-    )
+        dark: .systemBackground,
+        light: .systemBackground
+    ).opacity(0.92)
     static let chromePrimary = dynamicColor(
         dark: .white,
         light: UIColor(red: 24 / 255, green: 28 / 255, blue: 34 / 255, alpha: 1)

@@ -25,18 +25,16 @@ struct CommunityScreenView: View {
                 )
             } else {
                 List {
-                    if !model.signedOut && !model.isContextLoading {
-                        Section {
-                            CommunitySearchHeaderView(model: model)
-                                .listRowInsets(EdgeInsets())
-                                .listRowBackground(Color.clear)
-                                .listSectionSeparator(.hidden)
+                    Section {
+                        CommunitySearchHeaderView(model: model)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                            .listSectionSeparator(.hidden)
 
-                            CommunityActiveFiltersView(model: model)
-                                .listRowInsets(EdgeInsets())
-                                .listRowBackground(Color.clear)
-                                .listSectionSeparator(.hidden)
-                        }
+                        CommunityActiveFiltersView(model: model)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                            .listSectionSeparator(.hidden)
                     }
 
                     if let loadErrorMessage = model.loadErrorMessage, !model.items.isEmpty {
@@ -122,7 +120,7 @@ struct CommunityScreenView: View {
                         }
                     }
                 }
-                .listStyle(.plain)
+                .listStyle(.insetGrouped)
                 .refreshable {
                     await model.refreshList()
                 }
