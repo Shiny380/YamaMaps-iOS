@@ -140,6 +140,7 @@ private struct RegionsOnlineContentView: View {
                     .padding(16)
                 }
                 .background(Color(uiColor: .systemBackground))
+                .tutorialTarget(.mainMenuRegionsList)
                 .refreshable {
                     await controller.reloadServerData()
                 }

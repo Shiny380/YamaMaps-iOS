@@ -15,8 +15,8 @@ enum MapChromeLayout {
     static let bearingBoxHorizontalPadding: CGFloat = 8
     static let bearingBoxVerticalPadding: CGFloat = 6
     static let bearingBoxExpandedVerticalPadding: CGFloat = 8
-    static let bearingBoxExpandedSectionSpacing: CGFloat = 4
-    static let bearingBoxExpandedLineSpacing: CGFloat = 3
+    static let bearingBoxExpandedSectionSpacing: CGFloat = 10
+    static let bearingBoxExpandedLineSpacing: CGFloat = 9
     static let bearingBoxCornerRadius: CGFloat = 20
     static let bearingBoxBackgroundOpacity = 0.92
     static let dockVerticalSpacing: CGFloat = 8
@@ -391,15 +391,27 @@ struct MapSceneActionDockView: View {
                     Text("Menus")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(MapChromeStyle.foreground.opacity(0.72))
-                    ForEach(state.menuItems, id: \.title) { item in
-                        actionButton(item)
+                    if let mainMenuItem = state.menuItems.first {
+                        actionButton(mainMenuItem)
                     }
+                    VStack(spacing: 6) {
+                        ForEach(state.menuItems.dropFirst(), id: \.title) { item in
+                            actionButton(item)
+                        }
+                    }
+                    .tutorialTarget(.mapActionDockViews)
                     Spacer()
                         .frame(height: 4)
                     Text("Tools")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(MapChromeStyle.foreground.opacity(0.72))
-                    ForEach(state.toolItems, id: \.title) { item in
+                    VStack(spacing: 6) {
+                        ForEach(state.toolItems.prefix(2), id: \.title) { item in
+                            actionButton(item)
+                        }
+                    }
+                    .tutorialTarget(.mapActionDockModes)
+                    ForEach(state.toolItems.dropFirst(2), id: \.title) { item in
                         actionButton(item)
                     }
                 }
@@ -423,6 +435,7 @@ struct MapSceneActionDockView: View {
                     .background(chromeColor(for: menuButtonStyle.backgroundRole).opacity(menuButtonStyle.backgroundOpacity), in: Circle())
             }
             .buttonStyle(.plain)
+            .tutorialTarget(.mapActionDockMenuButton)
         }
         .accessibilityLabel("Action dock")
     }

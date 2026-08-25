@@ -57,7 +57,7 @@ final class MapShellController: CommunityMapOpenHandling {
     @ObservationIgnored
     private var communityLoadTask: Task<Void, Never>?
     private let mapUIPreferencesStore: MapUIPreferencesStore
-    private let introSeenStore: IntroSeenStore
+    let tutorialCoordinator: TutorialCoordinator
     private let nowElapsedRealtimeMilliseconds: ElapsedRealtimeProvider
 
     @ObservationIgnored
@@ -161,8 +161,6 @@ final class MapShellController: CommunityMapOpenHandling {
     private(set) var skipDraftRestoreForNextRegionLoad = false
     private(set) var onlineStyleBucket = StyleStateBucket()
     private(set) var offlineStyleBucket = StyleStateBucket()
-    private(set) var showsIntroductionDialog = false
-    private(set) var isCompletingIntroduction = false
     private(set) var externalFileOpenNotice: String?
     private(set) var libraryNotice: String?
     private(set) var proFeaturePrompt: ProFeaturePrompt?
@@ -187,7 +185,7 @@ final class MapShellController: CommunityMapOpenHandling {
         connectionMonitor: ServerConnectionMonitor? = nil,
         runtimeServerEnvironment: RuntimeServerEnvironment? = nil,
         mapUIPreferencesStore: MapUIPreferencesStore? = nil,
-        introSeenStore: IntroSeenStore? = nil,
+        tutorialProgressStore: TutorialProgressStore? = nil,
         canvasRepository: CanvasRepository? = nil,
         loadCachedRegions: @escaping CachedRegionsLoader,
         refreshRegions: @escaping RegionsRefresher,
@@ -211,7 +209,7 @@ final class MapShellController: CommunityMapOpenHandling {
     ) {
         let resolvedRuntimeServerEnvironment = runtimeServerEnvironment ?? .shared
         let resolvedMapUIPreferencesStore = mapUIPreferencesStore ?? MapUIPreferencesStore()
-        let resolvedIntroSeenStore = introSeenStore ?? IntroSeenStore()
+        let resolvedTutorialProgressStore = tutorialProgressStore ?? TutorialProgressStore()
         let resolvedCanvasRepository = canvasRepository ?? CanvasRepository()
         let resolvedCommunityMapOpenRouter = communityMapOpenRouter ?? CommunityMapOpenRouter()
         let resolvedEntitlementsStore = entitlementsStore ?? EntitlementsStore()
@@ -225,7 +223,10 @@ final class MapShellController: CommunityMapOpenHandling {
         self.subscriptionsEnabled = subscriptionsEnabled
         self.entitlementsStore = resolvedEntitlementsStore
         self.mapUIPreferencesStore = resolvedMapUIPreferencesStore
-        self.introSeenStore = resolvedIntroSeenStore
+        self.tutorialCoordinator = TutorialCoordinator(
+            userID: user.id,
+            progressStore: resolvedTutorialProgressStore
+        )
         self.loadCachedRegions = loadCachedRegions
         self.refreshRegions = refreshRegions
         self.loadCachedStyles = loadCachedStyles
@@ -265,7 +266,6 @@ final class MapShellController: CommunityMapOpenHandling {
             showsDebugServerOverride: resolvedRuntimeServerEnvironment.isRuntimeOverrideEnabled
         )
         self.sceneUIState = MapSceneUIState(actionDockSide: initialActionDockSide)
-        self.showsIntroductionDialog = !resolvedIntroSeenStore.hasSeenIntro(userID: user.id)
         refreshSavedCanvasesForSelectedRegion()
         startOfflineRegionObservation()
     }
@@ -635,7 +635,12 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     func showMainMenu() {
+        tutorialCoordinator.dismissForRouteChange()
         activeShellRoute = .mainMenu
+    }
+
+    func startMainMenuTutorial() {
+        tutorialCoordinator.startIfEligible(TutorialDefinitions.mainMenuBasics, route: .mainMenu)
     }
 
     func returnToMainMenuFromMap() {
@@ -645,6 +650,7 @@ final class MapShellController: CommunityMapOpenHandling {
 
     func showMapScreen() {
         activeShellRoute = .map
+        tutorialCoordinator.startIfEligible(TutorialDefinitions.mapBasics, route: .map)
     }
 
     func openOnlineRegionFromRegions(_ region: NavRegion) {
@@ -891,7 +897,9 @@ final class MapShellController: CommunityMapOpenHandling {
             return
         }
         selectedMainMenuTab = tab
-        if tab == .community {
+        if tab == .regions {
+            startMainMenuTutorial()
+        } else if tab == .community {
             scheduleCommunityContextSync(loadIfNeeded: true)
         }
         persistSessionSnapshot()
@@ -1073,6 +1081,11 @@ final class MapShellController: CommunityMapOpenHandling {
             }
         )
         sceneUIState = sceneUIState.changingActivity(to: activityState)
+        if activityState == .draw {
+            tutorialCoordinator.startIfEligible(TutorialDefinitions.planningBasics, route: .planning)
+        } else {
+            tutorialCoordinator.dismissForRouteChange()
+        }
     }
 
     var activeCanvasRegionID: String? {
@@ -1394,20 +1407,10 @@ final class MapShellController: CommunityMapOpenHandling {
         connectionMonitor?.updateTrackedServerBaseURL(currentServerBaseURL)
     }
 
-    func completeIntroduction() {
-        guard showsIntroductionDialog, !isCompletingIntroduction else {
-            return
+    func resetTutorials() {
+        for tutorialID in TutorialID.allCases {
+            tutorialCoordinator.reset(tutorialID)
         }
-        isCompletingIntroduction = true
-        introSeenStore.markIntroSeen(userID: user.id)
-        showsIntroductionDialog = false
-        isCompletingIntroduction = false
-    }
-
-    func resetIntroduction() {
-        introSeenStore.resetIntroSeen(userID: user.id)
-        showsIntroductionDialog = true
-        isCompletingIntroduction = false
     }
 
     func setDrawingCanvasVisible(_ isVisible: Bool) {

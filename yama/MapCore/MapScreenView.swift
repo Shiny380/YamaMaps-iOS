@@ -597,6 +597,7 @@ struct MapScreenView: View {
                 onGesturePanBegan: handleGesturePanBegan
             )
             .ignoresSafeArea(edges: .all)
+            .tutorialTarget(.mapCanvas)
 
             if isSelectingOfflineRegion {
                 OfflineRegionMapSelectionOverlay(
@@ -2225,6 +2226,7 @@ private struct MapScreenChromeView: View {
                             },
                             onToast: onToast
                         )
+                        .tutorialTarget(.mapBearingBox)
                         .padding(.horizontal, 8)
                     }
                 }

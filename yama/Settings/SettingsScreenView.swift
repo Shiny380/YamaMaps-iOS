@@ -21,12 +21,11 @@ struct SettingsScreenView: View {
     let onActiveColorPresetChange: (ActiveColorPreset) -> Void
     let onApplyServerBaseURL: (String) throws -> Void
     let onResetServerBaseURL: () -> Void
-    let onResetIntroduction: () throws -> Void
+    let onResetTutorials: () -> Void
     let onSignOut: () async -> Void
 
     @Environment(\.openURL) private var openURL
     @State private var isFeedbackDialogPresented = false
-    @State private var isResettingIntroduction = false
     @State private var isSigningOut = false
     @State private var serverBaseURLInput: String
     @State private var serverBaseURLError: String?
@@ -43,7 +42,7 @@ struct SettingsScreenView: View {
         onActiveColorPresetChange: @escaping (ActiveColorPreset) -> Void,
         onApplyServerBaseURL: @escaping (String) throws -> Void,
         onResetServerBaseURL: @escaping () -> Void,
-        onResetIntroduction: @escaping () throws -> Void,
+        onResetTutorials: @escaping () -> Void,
         onSignOut: @escaping () async -> Void
     ) {
         self.state = state
@@ -55,7 +54,7 @@ struct SettingsScreenView: View {
         self.onActiveColorPresetChange = onActiveColorPresetChange
         self.onApplyServerBaseURL = onApplyServerBaseURL
         self.onResetServerBaseURL = onResetServerBaseURL
-        self.onResetIntroduction = onResetIntroduction
+        self.onResetTutorials = onResetTutorials
         self.onSignOut = onSignOut
         _serverBaseURLInput = State(initialValue: state.currentServerBaseURL)
     }
@@ -76,7 +75,7 @@ struct SettingsScreenView: View {
                     Divider()
                     activeColorSection
                     Divider()
-                    introductionSection
+                    tutorialsSection
                     if state.showsDebugServerOverride {
                         Divider()
                         debugSection
@@ -223,19 +222,17 @@ struct SettingsScreenView: View {
         })
     }
 
-    private var introductionSection: some View {
+    private var tutorialsSection: some View {
         SettingsListRow(
-            title: "Introduction",
+            title: "Tutorials",
             supporting: {
-                Text("Show the intro dialog again for this account on this device.")
+                Text("Show every tutorial again when you next open its screen or mode.")
                     .font(.body)
                     .foregroundStyle(.secondary)
             },
             trailing: {
-                Button(isResettingIntroduction ? "Resetting..." : "Reset") {
-                    resetIntroduction()
-                }
-                .disabled(state.userID == nil || isResettingIntroduction)
+                Button("Reset all", action: resetTutorials)
+                    .disabled(state.userID == nil)
             }
         )
     }
@@ -356,19 +353,13 @@ struct SettingsScreenView: View {
         }
     }
 
-    private func resetIntroduction() {
-        guard state.userID != nil, !isResettingIntroduction else {
+    private func resetTutorials() {
+        guard state.userID != nil else {
             return
         }
 
-        isResettingIntroduction = true
-        do {
-            try onResetIntroduction()
-            showToast("Introduction reset.")
-        } catch {
-            showToast("Unable to reset introduction.")
-        }
-        isResettingIntroduction = false
+        onResetTutorials()
+        showToast("Tutorials reset.")
     }
 
     private func showToast(_ message: String) {

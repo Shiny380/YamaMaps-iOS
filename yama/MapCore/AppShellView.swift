@@ -84,15 +84,6 @@ private struct AppShellRouteHostView: View {
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onSignOut: () async -> Void
 
-    private var shouldShowIntroductionDialog: Bool {
-        shouldRenderIntroductionDialog(
-            showIntroductionDialog: controller.showsIntroductionDialog,
-            hasExternalConfirm: controller.showsExternalFileOpenConfirmDialog,
-            hasCanvasCloseDialog: false,
-            hasCanvasSaveDialog: false
-        )
-    }
-
     private var isShowingExternalFileOpenNotice: Binding<Bool> {
         Binding(
             get: { controller.externalFileOpenNotice != nil },
@@ -101,17 +92,19 @@ private struct AppShellRouteHostView: View {
     }
 
     var body: some View {
-        Group {
-            switch controller.activeShellRoute {
-            case .mainMenu:
-                MainMenuShellView(
-                    controller: controller,
-                    onSubmitFeedback: onSubmitFeedback,
-                    onSignOut: onSignOut
-                )
-            case .map:
-                NavigationStack {
-                    MapScreenRouteView(controller: controller)
+        TutorialOverlayHost(coordinator: controller.tutorialCoordinator) {
+            Group {
+                switch controller.activeShellRoute {
+                case .mainMenu:
+                    MainMenuShellView(
+                        controller: controller,
+                        onSubmitFeedback: onSubmitFeedback,
+                        onSignOut: onSignOut
+                    )
+                case .map:
+                    NavigationStack {
+                        MapScreenRouteView(controller: controller)
+                    }
                 }
             }
         }
@@ -121,17 +114,6 @@ private struct AppShellRouteHostView: View {
             }
             controller.handleIncomingExternalFileOpen(url: pendingExternalOpenURL)
             onConsumePendingExternalOpenURL()
-        }
-        .fullScreenCover(
-            isPresented: Binding(
-                get: { shouldShowIntroductionDialog },
-                set: { _ in }
-            )
-        ) {
-            IntroductionDialogView(
-                isCompleting: controller.isCompletingIntroduction,
-                onDone: controller.completeIntroduction
-            )
         }
         .sheet(
             item: Binding(
@@ -277,11 +259,7 @@ private struct MainMenuShellView: View {
                 }
             }
 
-            Tab(
-                MainMenuTab.community.presentation.title,
-                systemImage: MainMenuTab.community.presentation.systemImage,
-                value: MainMenuTab.community
-            ) {
+            Tab(value: MainMenuTab.community) {
                 MainMenuNavigationContainer {
                     if let model = controller.communityScreenModel {
                         CommunityScreenView(
@@ -296,6 +274,12 @@ private struct MainMenuShellView: View {
                         )
                     }
                 }
+            } label: {
+                Label(
+                    MainMenuTab.community.presentation.title,
+                    systemImage: MainMenuTab.community.presentation.systemImage
+                )
+                .tutorialTarget(.mainMenuCommunityTab)
             }
 
             Tab(
@@ -328,11 +312,14 @@ private struct MainMenuShellView: View {
                         onActiveColorPresetChange: controller.setActiveColorPreset,
                         onApplyServerBaseURL: controller.applyDebugServerBaseURLOverride,
                         onResetServerBaseURL: controller.resetDebugServerBaseURLOverride,
-                        onResetIntroduction: controller.resetIntroduction,
+                        onResetTutorials: controller.resetTutorials,
                         onSignOut: onSignOut
                     )
                 }
             }
+        }
+        .task {
+            controller.startMainMenuTutorial()
         }
     }
 }

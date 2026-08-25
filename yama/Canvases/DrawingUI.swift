@@ -476,11 +476,13 @@ struct DrawingPaletteView: View {
                                     isSelected: canvasState.selectedTool == tool,
                                     action: { onToolSelected(tool) }
                                 )
+                                .tutorialTarget(tool == .line ? .drawingLineTool : nil)
                             }
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .tutorialTarget(.drawingToolRow)
             }
 
             DrawingPalettePrimaryActionsRow(
@@ -498,6 +500,7 @@ struct DrawingPaletteView: View {
         .padding(.horizontal, DrawingPaletteLayout.horizontalPadding)
         .padding(.vertical, DrawingPaletteLayout.verticalPadding)
         .background(MapChromeStyle.background, in: RoundedRectangle(cornerRadius: DrawingPaletteLayout.cornerRadius, style: .continuous))
+        .tutorialTarget(.drawingPalette)
         .background {
             GeometryReader { proxy in
                 Color.clear
@@ -564,6 +567,17 @@ private struct DrawingPaletteSecondaryActionsRow: View {
 private struct DrawingPaletteActionButton: View {
     let spec: DrawingPaletteActionSpec
 
+    private var tutorialTarget: TutorialTargetID? {
+        switch spec.kind {
+        case .openCanvasPicker:
+            .drawingPickerButton
+        case .openCanvasInfo:
+            .drawingInfoButton
+        default:
+            nil
+        }
+    }
+
     var body: some View {
         DrawingPaletteCircleButton(
             systemImage: spec.kind.systemImage,
@@ -572,6 +586,7 @@ private struct DrawingPaletteActionButton: View {
             accessibilityLabel: spec.kind.accessibilityLabel,
             action: spec.action
         )
+        .tutorialTarget(tutorialTarget)
     }
 }
 

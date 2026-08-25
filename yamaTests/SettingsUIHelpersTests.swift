@@ -2,38 +2,47 @@ import Foundation
 import Testing
 @testable import yama
 
+@MainActor
 struct SettingsUIHelpersTests {
-    @Test func introductionPrimaryButtonLabelUsesDoneOnLastPage() {
-        #expect(resolveIntroductionPrimaryButtonLabel(currentPage: 0, pageCount: 8) == "Next")
-        #expect(resolveIntroductionPrimaryButtonLabel(currentPage: 7, pageCount: 8) == "Done")
-        #expect(isLastIntroductionPage(currentPage: 7, pageCount: 8))
-    }
+    @Test func tutorialsHaveExpectedOrderedSteps() {
+        let mainMenu = TutorialDefinitions.mainMenuBasics
+        #expect(mainMenu.route == .mainMenu)
+        #expect(mainMenu.steps.map(\.target) == [
+            nil,
+            .mainMenuRegionsList,
+            .mainMenuRegionsList,
+            .mainMenuCommunityTab
+        ])
+        #expect(mainMenu.steps[1].placement == .topTrailing)
+        #expect(mainMenu.steps[2].placement == .bottomTrailing)
 
-    @Test func introductionDialogRenderGateHidesBehindHigherPriorityDialogs() {
-        #expect(shouldRenderIntroductionDialog(
-            showIntroductionDialog: true,
-            hasExternalConfirm: false,
-            hasCanvasCloseDialog: false,
-            hasCanvasSaveDialog: false
-        ))
-        #expect(shouldRenderIntroductionDialog(
-            showIntroductionDialog: true,
-            hasExternalConfirm: true,
-            hasCanvasCloseDialog: false,
-            hasCanvasSaveDialog: false
-        ) == false)
-        #expect(shouldRenderIntroductionDialog(
-            showIntroductionDialog: true,
-            hasExternalConfirm: false,
-            hasCanvasCloseDialog: true,
-            hasCanvasSaveDialog: false
-        ) == false)
-        #expect(shouldRenderIntroductionDialog(
-            showIntroductionDialog: true,
-            hasExternalConfirm: false,
-            hasCanvasCloseDialog: false,
-            hasCanvasSaveDialog: true
-        ) == false)
+        let map = TutorialDefinitions.mapBasics
+        #expect(map.route == .map)
+        #expect(map.steps.map(\.target) == [
+            .mapBearingBox,
+            .mapBearingBox,
+            .mapActionDockMenuButton,
+            .mapActionDockModes,
+            .mapActionDockViews
+        ])
+        #expect(map.steps[0].advancesOnTargetTap)
+        #expect(map.steps[2].advancesOnTargetTap)
+        #expect(shouldShowTutorialNextButton(for: map.steps[0]) == false)
+        #expect(shouldShowTutorialNextButton(for: map.steps[1]))
+
+        let planning = TutorialDefinitions.planningBasics
+        #expect(planning.route == .planning)
+        #expect(planning.steps.map(\.target) == [
+            .drawingPalette,
+            .drawingToolRow,
+            .drawingLineTool,
+            .drawingLineTool,
+            .drawingInfoButton,
+            .drawingPickerButton,
+            .mapCanvas
+        ])
+        #expect(planning.steps[3].title == "Line Tool Freehand")
+        #expect(planning.steps[6].body == "Mark up the map and share with friends or community.")
     }
 
     @Test func feedbackValidationMatchesAndroidMessages() {
@@ -69,10 +78,12 @@ struct SettingsUIHelpersTests {
         #expect(ipv6Text == "[2001:db8::1]")
     }
 
-    @Test func introductionPagesMatchExpectedEightPageParity() {
-        #expect(introductionPages.count == 8)
-        #expect(introductionPages.first?.title == "Welcome to Yama Maps! 山")
-        #expect(introductionPages.last?.title == "Now go explore!")
+    @Test func tutorialDefinitionsResolveAllSupportedTutorialIDs() {
+        #expect(TutorialID.allCases.map(TutorialDefinitions.definition(for:)) == [
+            TutorialDefinitions.mainMenuBasics,
+            TutorialDefinitions.mapBasics,
+            TutorialDefinitions.planningBasics
+        ])
     }
 
     @Test func activeColorPresetsMatchAndroidOrderAndTitles() {
