@@ -1631,62 +1631,76 @@ struct MapShellControllerTests {
         #expect(preferencesStore.storedActiveColorPreset() == .red)
     }
 
-    @Test func unseenUserShowsIntroductionOnControllerInit() {
+    @Test func mapTutorialStartsOnlyAfterUserOpensMap() {
         let controller = MapShellController(
             user: User(id: "user-1", displayName: nil, email: nil),
             mapSessionStore: StubMapSessionStore(snapshot: nil),
-            introSeenStore: IntroSeenStore(storage: IntroSeenStoreTestStorage()),
+            tutorialProgressStore: TutorialProgressStore(storage: TutorialProgressStoreTestStorage()),
             loadCachedRegions: { nil },
             refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
             loadCachedStyles: { [] },
             refreshStyles: { [] }
         )
 
-        #expect(controller.showsIntroductionDialog)
-        #expect(controller.isCompletingIntroduction == false)
+        #expect(controller.tutorialCoordinator.activeTutorial?.id == nil)
+
+        controller.showMapScreen()
+
+        #expect(controller.tutorialCoordinator.activeTutorial?.id == .mapBasics)
+        #expect(controller.tutorialCoordinator.currentStepIndex == 0)
     }
 
-    @Test func completingIntroductionPersistsSeenStateAndClosesDialog() {
-        let storage = IntroSeenStoreTestStorage()
+    @Test func completingMapTutorialPersistsCompletion() {
+        let storage = TutorialProgressStoreTestStorage()
         let controller = MapShellController(
             user: User(id: "user-1", displayName: nil, email: nil),
             mapSessionStore: StubMapSessionStore(snapshot: nil),
-            introSeenStore: IntroSeenStore(storage: storage),
+            tutorialProgressStore: TutorialProgressStore(storage: storage),
             loadCachedRegions: { nil },
             refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
             loadCachedStyles: { [] },
             refreshStyles: { [] }
         )
 
-        controller.completeIntroduction()
+        controller.showMapScreen()
+        controller.tutorialCoordinator.next()
+        controller.tutorialCoordinator.next()
+        controller.tutorialCoordinator.next()
+        controller.tutorialCoordinator.next()
+        controller.tutorialCoordinator.next()
 
-        #expect(storage.values["intro_seen_user-1"] as? Bool == true)
-        #expect(controller.showsIntroductionDialog == false)
-        #expect(controller.isCompletingIntroduction == false)
+        #expect(storage.values["tutorial_completed_mapBasics_user-1"] as? Bool == true)
+        #expect(controller.tutorialCoordinator.activeTutorial?.id == nil)
     }
 
-    @Test func resettingIntroductionClearsSeenStateAndReopensDialog() {
-        let storage = IntroSeenStoreTestStorage()
-        let introSeenStore = IntroSeenStore(storage: storage)
-        introSeenStore.markIntroSeen(userID: "user-1")
+    @Test func resettingTutorialsAllowsThemToStartAgain() {
+        let storage = TutorialProgressStoreTestStorage()
+        let progressStore = TutorialProgressStore(storage: storage)
+        for tutorialID in TutorialID.allCases {
+            progressStore.markCompleted(tutorialID, userID: "user-1")
+        }
         let controller = MapShellController(
             user: User(id: "user-1", displayName: nil, email: nil),
             mapSessionStore: StubMapSessionStore(snapshot: nil),
-            introSeenStore: introSeenStore,
+            tutorialProgressStore: progressStore,
             loadCachedRegions: { nil },
             refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
             loadCachedStyles: { [] },
             refreshStyles: { [] }
         )
 
-        #expect(controller.showsIntroductionDialog == false)
+        controller.showMapScreen()
+        #expect(controller.tutorialCoordinator.activeTutorial?.id == nil)
 
-        controller.resetIntroduction()
+        controller.resetTutorials()
+        for tutorialID in TutorialID.allCases {
+            #expect(progressStore.hasCompleted(tutorialID, userID: "user-1") == false)
+        }
+        controller.showMapScreen()
 
-        #expect(storage.values["intro_seen_user-1"] == nil)
-        #expect(controller.showsIntroductionDialog)
-        #expect(controller.isCompletingIntroduction == false)
+        #expect(controller.tutorialCoordinator.activeTutorial?.id == .mapBasics)
     }
+
 
     @Test func applyingAndResettingDebugServerOverrideUpdatesSettingsStateAndConnectionMonitor() throws {
         let runtimeServerEnvironment = RuntimeServerEnvironment(
@@ -2250,7 +2264,7 @@ private final class MapUIPreferencesStoreStub: MapUIPreferencesKeyValueStoring {
     }
 }
 
-private final class IntroSeenStoreTestStorage: IntroSeenKeyValueStoring {
+private final class TutorialProgressStoreTestStorage: TutorialKeyValueStoring {
     var values: [String: Any] = [:]
 
     func object(forKey defaultName: String) -> Any? {
