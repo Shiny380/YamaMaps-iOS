@@ -218,7 +218,7 @@ private struct RegionRow: View {
     }
 
     var body: some View {
-        ZStack(alignment: .trailing) {
+        HStack(spacing: 8) {
             Button(action: onTap) {
                 HStack(spacing: 8) {
                     Text(region.name)
@@ -233,9 +233,7 @@ private struct RegionRow: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                     } else if isLocked {
-                        Label("Pro", systemImage: "lock.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tint)
+                        ProAccessBadge()
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

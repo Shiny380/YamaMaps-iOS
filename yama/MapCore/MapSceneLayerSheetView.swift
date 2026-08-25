@@ -169,12 +169,10 @@ private struct MapSceneLayerGroupRow: View {
                     HStack(spacing: 12) {
                         Text(group.label)
                             .foregroundStyle(.primary)
-                        if isLocked {
-                            Label("Pro", systemImage: "lock.fill")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tint)
-                        }
                         Spacer()
+                        if isLocked {
+                            ProAccessBadge()
+                        }
                         Image(systemName: symbolName)
                             .foregroundStyle(.tint)
                     }
