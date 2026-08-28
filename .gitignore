@@ -1,5 +1,7 @@
 Config/Local.xcconfig
 *.xcresult/
+TestResults/
+TestResultsAll
 build/
 .DS_Store
 xcuserdata/
