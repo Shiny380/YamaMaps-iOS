@@ -307,6 +307,7 @@ private struct MainMenuShellView: View {
                         state: controller.settingsState,
                         showsSubscription: controller.areSubscriptionsEnabled,
                         subscriptionStatus: controller.subscriptionStatus,
+                        isPro: controller.hasActiveProEntitlement,
                         onOpenSubscription: controller.presentSubscriptionOptions,
                         onSubmitFeedback: onSubmitFeedback,
                         onActionDockSideChange: controller.setActionDockSide,
@@ -314,7 +315,11 @@ private struct MainMenuShellView: View {
                         onApplyServerBaseURL: controller.applyDebugServerBaseURLOverride,
                         onResetServerBaseURL: controller.resetDebugServerBaseURLOverride,
                         onResetTutorials: controller.resetTutorials,
-                        onSignOut: onSignOut
+                        onSignOut: onSignOut,
+                        onDeleteAccount: {
+                            try await controller.deleteAccount()
+                            await onSignOut()
+                        }
                     )
                 }
             }

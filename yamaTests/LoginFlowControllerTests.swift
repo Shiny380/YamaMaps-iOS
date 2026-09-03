@@ -95,6 +95,20 @@ struct LoginFlowControllerTests {
         #expect(controller.errorMessage == nil)
     }
 
+    @Test func clearCredentialsRemovesEmailAndOtpState() async {
+        let controller = makeController()
+        controller.email = "user@example.com"
+        await controller.requestOtp()
+        controller.updateOtpCode("123456")
+
+        controller.clearCredentials()
+
+        #expect(controller.email.isEmpty)
+        #expect(controller.otpCode.isEmpty)
+        #expect(controller.awaitingOtp == false)
+        #expect(controller.errorMessage == nil)
+    }
+
     @Test func googleFlowSanitizesFailureMessage() async {
         let sessionController = AuthSessionController(cachedUserStore: CachedUserStore(storage: SharedInMemoryKeyValueStore()))
         let controller = LoginFlowController(

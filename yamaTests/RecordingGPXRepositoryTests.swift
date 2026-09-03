@@ -64,6 +64,25 @@ struct RecordingGPXRepositoryTests {
         #expect(newerContents.contains("<trkpt lat=\"-36.0\" lon=\"148.0\">"))
     }
 
+    @Test func deleteAllSavedRecordingsRemovesOnlyRequestedUserData() throws {
+        let repository = RecordingGPXRepository(filesDirectoryURL: try temporaryDirectory())
+        _ = try repository.saveRoute(
+            userID: "user-1",
+            route: makeRoute(name: "Mine", exportedAt: 1_700_000_000_000, regionID: "region-1"),
+            requestedFileName: "mine"
+        )
+        _ = try repository.saveRoute(
+            userID: "user-2",
+            route: makeRoute(name: "Theirs", exportedAt: 1_700_000_000_000, regionID: "region-1"),
+            requestedFileName: "theirs"
+        )
+
+        try repository.deleteAllSavedRecordings(userID: "user-1")
+
+        #expect(repository.listAllSavedRecordings(forUserID: "user-1").isEmpty)
+        #expect(repository.listAllSavedRecordings(forUserID: "user-2").map(\.name) == ["Theirs"])
+    }
+
     @Test func updateSavedRecordingInfoRenamesFileAndRewritesNotes() throws {
         let directory = try temporaryDirectory()
         let repository = RecordingGPXRepository(filesDirectoryURL: directory)

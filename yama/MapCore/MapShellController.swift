@@ -480,6 +480,21 @@ final class MapShellController: CommunityMapOpenHandling {
         return "Pro until \(expiresAt.formatted(date: .abbreviated, time: .omitted))"
     }
 
+    func deleteAccount() async throws {
+        guard let authenticatedHTTPClient else {
+            throw AccountDeletionError.unavailable
+        }
+        try await AccountDeletionRepository(
+            client: authenticatedHTTPClient,
+            authorizer: LocalAccountDeletionAuthorizer()
+        ).deleteAccount()
+        AccountLocalDataCleaner(
+            canvasRepository: canvasRepository,
+            mapSessionStore: mapSessionStore
+        ).clear(userID: user.id)
+        entitlementsStore.clear()
+    }
+
     func presentSubscriptionOptions() {
         guard subscriptionsEnabled else {
             return

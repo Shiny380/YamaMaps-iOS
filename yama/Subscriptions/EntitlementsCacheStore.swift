@@ -44,6 +44,12 @@ struct EntitlementsCacheStore {
         try saveSnapshots(snapshots)
     }
 
+    func remove(userID: String) throws {
+        var snapshots = loadSnapshots()
+        snapshots.removeValue(forKey: normalizedUserID(userID))
+        try saveSnapshots(snapshots)
+    }
+
     private func normalizedUserID(_ userID: String) -> String {
         userID.trimmingCharacters(in: .whitespacesAndNewlines)
     }

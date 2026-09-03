@@ -1,6 +1,4 @@
-import StoreKit
 import SwiftUI
-import UIKit
 
 enum ProFeaturePrompt: Identifiable, Equatable {
     case subscription
@@ -228,20 +226,9 @@ struct ProFeaturePromptView: View {
     }
 
     private func showManageSubscriptions() async {
-        guard let windowScene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }) else {
-            manageSubscriptionError = "Subscription management is unavailable right now."
-            return
-        }
-
         isManagingSubscription = true
         defer { isManagingSubscription = false }
-        do {
-            try await AppStore.showManageSubscriptions(in: windowScene)
-        } catch {
-            manageSubscriptionError = "Apple could not open subscription management. Please try again."
-        }
+        manageSubscriptionError = await SubscriptionManagement.open()
     }
 
     private var doneButton: some View {

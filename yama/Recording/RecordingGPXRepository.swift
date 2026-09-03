@@ -150,6 +150,14 @@ struct RecordingGPXRepository {
         return true
     }
 
+    func deleteAllSavedRecordings(userID: String) throws {
+        let directoryURL = userRoutesDirectoryURL(userID: userID)
+        guard fileManager.fileExists(atPath: directoryURL.path) else {
+            return
+        }
+        try fileManager.removeItem(at: directoryURL)
+    }
+
     func updateSavedRecordingInfo(
         userID: String,
         recording: SavedRouteRecording,
