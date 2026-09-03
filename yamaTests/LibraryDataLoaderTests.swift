@@ -18,7 +18,7 @@ struct LibraryDataLoaderTests {
         )
 
         #expect(result.content.canvasGroups.count == 1)
-        #expect(result.content.canvasGroups.first?.items.map(\.canvas.id) == ["canvas-2", "canvas-1"])
+        #expect(result.content.canvasGroups.first?.items.map(\.canvas.id) == ["canvas-1", "canvas-2"])
         #expect(result.content.recordingGroups.first?.regionDisplayLabel == "Beta Plateau")
         #expect(result.regionLabelsByID["alpha"] == "Alpha Range")
     }
@@ -33,21 +33,21 @@ struct LibraryDataLoaderTests {
                         updatedAt: 40,
                         cloud: SavedCanvasCloudState(syncEnabled: true, syncStatus: .clean)
                     )
-                ],
-                downloadedDocumentCount: 1
+                ]
             )
         )
 
         let update = try await reconcileLibraryContent(
             userID: "user-1",
             regionLabelsByID: ["alpha": "Alpha Range"],
+            regionCandidates: [],
             reconciler: reconciler
         )
 
         #expect(reconciler.requestedUserID == "user-1")
         #expect(update.canvasGroups.count == 1)
         #expect(update.canvasGroups.first?.items.first?.sync.label == "Synced")
-        #expect(update.reconcileResult.userMessage == "Downloaded 1 cloud plan.")
+        #expect(update.reconcileResult.userMessage == nil)
     }
 }
 
@@ -94,8 +94,15 @@ private final class FakeLibraryCanvasReconciler: LibraryCanvasReconciling {
         self.result = result
     }
 
-    func reconcileLibraryCanvases(userID: String) async throws -> GeoJSONSyncReconcileResult {
+    func reconcileLibraryCanvases(
+        userID: String,
+        regionCandidates: [MapRegionBoundsCandidate]
+    ) async throws -> GeoJSONSyncReconcileResult {
         requestedUserID = userID
         return result
+    }
+
+    func cloudOnlyPlans(userID: String) throws -> [GeoJSONRemoteCacheEntry] {
+        []
     }
 }

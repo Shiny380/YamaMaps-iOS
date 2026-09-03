@@ -38,6 +38,18 @@ struct ServerEndpointBuilder {
         try url(pathSegments: ["be", "billing", "apple", "sync"])
     }
 
+    func activityListURL() throws -> URL {
+        try url(pathSegments: ["be", "activities", "list"])
+    }
+
+    func activityURL(activityID: String) throws -> URL {
+        try url(pathSegments: ["be", "activities", activityID])
+    }
+
+    func activityGPXURL(activityID: String) throws -> URL {
+        try url(pathSegments: ["be", "activities", activityID, "gpx"])
+    }
+
     func geoJSONPrivateListURL() throws -> URL {
         try url(pathSegments: ["be", "geojson", "list"])
     }

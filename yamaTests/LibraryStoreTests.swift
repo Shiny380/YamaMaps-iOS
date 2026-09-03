@@ -70,9 +70,16 @@ private final class LibraryStoreCallCounter: @unchecked Sendable {
 private final class LibraryStoreReconciler: LibraryCanvasReconciling {
     private(set) var requestCount = 0
 
-    func reconcileLibraryCanvases(userID: String) async throws -> GeoJSONSyncReconcileResult {
+    func reconcileLibraryCanvases(
+        userID: String,
+        regionCandidates: [MapRegionBoundsCandidate]
+    ) async throws -> GeoJSONSyncReconcileResult {
         requestCount += 1
         return GeoJSONSyncReconcileResult(canvases: [])
+    }
+
+    func cloudOnlyPlans(userID: String) throws -> [GeoJSONRemoteCacheEntry] {
+        []
     }
 }
 

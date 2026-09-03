@@ -41,7 +41,11 @@ struct GeoJSONCloudModelsTests {
               "name": "Map One",
               "version": 3,
               "sizeBytes": 123,
-              "publishedSlug": "map-one"
+              "createdAt": "2026-06-15T00:00:00Z",
+              "updatedAt": "2026-06-16T00:00:00Z",
+              "publishedSlug": "map-one",
+              "bbox": [149.0, -35.0, 149.5, -34.5],
+              "centroid": [149.2, -34.9]
             }
           ]
         }
@@ -53,7 +57,11 @@ struct GeoJSONCloudModelsTests {
                 name: "Map One",
                 version: 3,
                 sizeBytes: 123,
-                publishedSlug: "map-one"
+                createdAt: "2026-06-15T00:00:00Z",
+                updatedAt: "2026-06-16T00:00:00Z",
+                publishedSlug: "map-one",
+                bbox: GeoJSONBoundingBox(minLongitude: 149.0, minLatitude: -35.0, maxLongitude: 149.5, maxLatitude: -34.5),
+                centroid: GeoJSONCoordinate(longitude: 149.2, latitude: -34.9)
             )
         ])
     }

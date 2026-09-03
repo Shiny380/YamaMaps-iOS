@@ -31,6 +31,8 @@ struct MapScreenView: View {
     let input: MapSceneInput
     let drawingCanvasSession: DrawingCanvasSessionState
     let savedCanvases: [SavedCanvas]
+    let cloudOnlyPlanRows: [CloudOnlyPlanRow]
+    let cloudOnlyActivities: [CloudOnlyActivityRow]
     let selectedOnlineRegion: NavRegion?
     let currentUserID: String
     let rootAvailableRegion: NavRegion?
@@ -47,6 +49,10 @@ struct MapScreenView: View {
     let onAllowLayeringChange: (Bool) -> Void
     let onLockedLayerTap: (LayerGroup) -> Void
     let onActivityStateChange: (MapActivityState) -> Void
+    let onRecordingChanged: () -> Void
+    let activitySyncStateForRecording: (SavedRouteRecording) -> ActivitySyncState?
+    let onActivitySyncAction: (LibraryActivitySyncAction, SavedRouteRecording) async throws -> Void
+    let onDeleteSavedRecording: (SavedRouteRecording, Bool) async throws -> Void
     let onBeginDrawing: () -> Void
     let onRequestCloseDrawing: (@escaping @MainActor @Sendable () -> Void) -> Void
     let onConfirmPendingCanvasClose: () -> Void
@@ -55,7 +61,9 @@ struct MapScreenView: View {
     let onSetDrawingCanvasVisible: (Bool) -> Void
     let onSetDisplayedRouteVisible: (Bool) -> Void
     let onLoadSavedCanvas: (SavedCanvas) -> Void
-    let onDeleteSavedCanvas: (SavedCanvas) async throws -> Void
+    let onDeleteSavedCanvas: (SavedCanvas, Bool) async throws -> Void
+    let onRestoreCloudPlan: (CloudOnlyPlanRow) async throws -> Void
+    let onRestoreRemoteActivity: (CloudOnlyActivityRow) async throws -> Void
     let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?
     let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
     let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
@@ -104,6 +112,7 @@ struct MapScreenView: View {
     @State private var savedRecordings: [SavedRouteRecording] = []
     @State private var displayedSavedRecording: DisplayedSavedRecording?
     @State private var recordingInfoEditor: RecordingInfoEditorSession?
+    @State private var recordingInfoSyncState: ActivitySyncState?
     @State private var isRecordingInfoEditorPresentedFromPicker = false
     @State private var recordingInfoStatsState: RecordingInfoStatsState = .unloaded
     @State private var recordingInfoTitle = ""
@@ -134,6 +143,8 @@ struct MapScreenView: View {
         input: MapSceneInput,
         drawingCanvasSession: DrawingCanvasSessionState,
         savedCanvases: [SavedCanvas],
+        cloudOnlyPlanRows: [CloudOnlyPlanRow],
+        cloudOnlyActivities: [CloudOnlyActivityRow],
         selectedOnlineRegion: NavRegion?,
         currentUserID: String,
         rootAvailableRegion: NavRegion?,
@@ -150,6 +161,10 @@ struct MapScreenView: View {
         onAllowLayeringChange: @escaping (Bool) -> Void,
         onLockedLayerTap: @escaping (LayerGroup) -> Void,
         onActivityStateChange: @escaping (MapActivityState) -> Void,
+        onRecordingChanged: @escaping () -> Void,
+        activitySyncStateForRecording: @escaping (SavedRouteRecording) -> ActivitySyncState?,
+        onActivitySyncAction: @escaping (LibraryActivitySyncAction, SavedRouteRecording) async throws -> Void,
+        onDeleteSavedRecording: @escaping (SavedRouteRecording, Bool) async throws -> Void,
         onBeginDrawing: @escaping () -> Void,
         onRequestCloseDrawing: @escaping (@escaping @MainActor @Sendable () -> Void) -> Void,
         onConfirmPendingCanvasClose: @escaping () -> Void,
@@ -158,7 +173,9 @@ struct MapScreenView: View {
         onSetDrawingCanvasVisible: @escaping (Bool) -> Void,
         onSetDisplayedRouteVisible: @escaping (Bool) -> Void,
         onLoadSavedCanvas: @escaping (SavedCanvas) -> Void,
-        onDeleteSavedCanvas: @escaping (SavedCanvas) async throws -> Void,
+        onDeleteSavedCanvas: @escaping (SavedCanvas, Bool) async throws -> Void,
+        onRestoreCloudPlan: @escaping (CloudOnlyPlanRow) async throws -> Void,
+        onRestoreRemoteActivity: @escaping (CloudOnlyActivityRow) async throws -> Void,
         onSaveActiveCanvas: @escaping (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?,
         onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void,
         onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas,
@@ -183,6 +200,8 @@ struct MapScreenView: View {
         self.input = input
         self.drawingCanvasSession = drawingCanvasSession
         self.savedCanvases = savedCanvases
+        self.cloudOnlyPlanRows = cloudOnlyPlanRows
+        self.cloudOnlyActivities = cloudOnlyActivities
         self.selectedOnlineRegion = selectedOnlineRegion
         self.currentUserID = currentUserID
         self.rootAvailableRegion = rootAvailableRegion
@@ -199,6 +218,10 @@ struct MapScreenView: View {
         self.onAllowLayeringChange = onAllowLayeringChange
         self.onLockedLayerTap = onLockedLayerTap
         self.onActivityStateChange = onActivityStateChange
+        self.onRecordingChanged = onRecordingChanged
+        self.activitySyncStateForRecording = activitySyncStateForRecording
+        self.onActivitySyncAction = onActivitySyncAction
+        self.onDeleteSavedRecording = onDeleteSavedRecording
         self.onBeginDrawing = onBeginDrawing
         self.onRequestCloseDrawing = onRequestCloseDrawing
         self.onConfirmPendingCanvasClose = onConfirmPendingCanvasClose
@@ -208,6 +231,8 @@ struct MapScreenView: View {
         self.onSetDisplayedRouteVisible = onSetDisplayedRouteVisible
         self.onLoadSavedCanvas = onLoadSavedCanvas
         self.onDeleteSavedCanvas = onDeleteSavedCanvas
+        self.onRestoreCloudPlan = onRestoreCloudPlan
+        self.onRestoreRemoteActivity = onRestoreRemoteActivity
         self.onSaveActiveCanvas = onSaveActiveCanvas
         self.onApplyDraftCanvasInfo = onApplyDraftCanvasInfo
         self.onUpdateSavedCanvasInfo = onUpdateSavedCanvasInfo
@@ -535,6 +560,37 @@ struct MapScreenView: View {
         drawingCanvasSession.canvasState
     }
 
+    private var mapPlanRows: [LibraryPlanRow] {
+        let regionID = input.selectedTarget?.canonicalRegionID ?? ""
+        let local = savedCanvases.map {
+            LibraryPlanRow.local(LibraryCanvasRow(
+                regionID: $0.regionID,
+                regionDisplayLabel: input.activeRegionName ?? $0.regionID,
+                updatedAtEpochMilliseconds: $0.updatedAtEpochMilliseconds,
+                canvas: $0
+            ))
+        }
+        let cloud = cloudOnlyPlans(forRegionID: regionID, from: cloudOnlyPlanRows)
+            .map(LibraryPlanRow.cloud)
+        return (local + cloud).sorted(by: libraryPlanRowTimestampAscending)
+    }
+
+    private var mapRecordingRows: [LibraryRecordingRow] {
+        savedRecordings.map {
+            LibraryRecordingRow(
+                regionID: recordingRegionID ?? "",
+                regionDisplayLabel: recordingRegionLabel ?? "",
+                createdAtEpochMilliseconds: $0.savedAtEpochMilliseconds,
+                recording: $0,
+                activitySyncState: activitySyncStateForRecording($0)
+            )
+        }
+    }
+
+    private var mapCloudOnlyActivities: [CloudOnlyActivityRow] {
+        filteredCloudOnlyActivities(forRegionID: recordingRegionID, from: cloudOnlyActivities)
+    }
+
     private var canvasContext: MapScreenCanvasCoordinator.Context {
         .init(
             selectedTargetRegionID: input.selectedTarget?.canonicalRegionID,
@@ -724,7 +780,8 @@ struct MapScreenView: View {
         }
         .sheet(isPresented: isShowingRecordingPicker) {
             RecordingPickerSheetView(
-                recordings: savedRecordings,
+                rows: mapRecordingRows,
+                cloudOnlyActivities: mapCloudOnlyActivities,
                 regionName: recordingRegionLabel,
                 onDismiss: { onPresentSheet(nil) },
                 onImport: { isPresentingRecordingImport = true },
@@ -742,7 +799,8 @@ struct MapScreenView: View {
                     }
                 },
                 onInfo: { openRecordingInfoEditor($0, fromPicker: true) },
-                onDelete: handleRecordingDelete
+                onDelete: handleRecordingDelete,
+                onRemoteActivityRestoreRequested: restoreRemoteActivity
             )
             .sheet(item: recordingInfoEditorPickerSheet) { editor in
                 recordingInfoEditorView(editor)
@@ -830,7 +888,9 @@ struct MapScreenView: View {
         }
         .mapScreenCanvasPresentations(
             coordinator: canvasCoordinator,
-            actionDockSide: input.uiState.actionDockSide
+            actionDockSide: input.uiState.actionDockSide,
+            planRows: mapPlanRows,
+            onCloudPlanRestoreRequested: restoreCloudPlan
         )
         .mapScreenCanvasEffects(
             coordinator: canvasCoordinator,
@@ -1330,6 +1390,7 @@ struct MapScreenView: View {
                 requestedFileName: fileName
             )
             refreshSavedRecordings()
+            onRecordingChanged()
             showToast("Saved \(savedFileURL.lastPathComponent)")
             recordingSaveStartedAtEpochMilliseconds = nil
             applyRecordingExit(.saveSuccess)
@@ -1386,9 +1447,28 @@ struct MapScreenView: View {
         }
     }
 
-    private func handleRecordingDelete(_ savedRecording: SavedRouteRecording) {
+    private func restoreCloudPlan(_ row: CloudOnlyPlanRow) async {
         do {
-            _ = try recordingRepository.deleteSavedRecording(userID: currentUserID, recording: savedRecording)
+            try await onRestoreCloudPlan(row)
+            showToast("Plan restored")
+        } catch {
+            showToast("Failed to restore plan")
+        }
+    }
+
+    private func restoreRemoteActivity(_ row: CloudOnlyActivityRow) async {
+        do {
+            _ = try await onRestoreRemoteActivity(row)
+            refreshSavedRecordings()
+            showToast("Activity restored")
+        } catch {
+            showToast("Failed to restore activity")
+        }
+    }
+
+    private func handleRecordingDelete(_ savedRecording: SavedRouteRecording, deleteCloudCopy: Bool) async {
+        do {
+            try await onDeleteSavedRecording(savedRecording, deleteCloudCopy)
             refreshSavedRecordings()
             if displayedSavedRecording?.recording.id == savedRecording.id {
                 displayedSavedRecording = nil
@@ -1401,6 +1481,7 @@ struct MapScreenView: View {
 
     private func openRecordingInfoEditor(_ savedRecording: SavedRouteRecording, fromPicker: Bool = false) {
         isRecordingInfoEditorPresentedFromPicker = fromPicker
+        recordingInfoSyncState = activitySyncStateForRecording(savedRecording)
         applyRecordingInfoEditorState(
             openSavedRecordingInfoEditor(
                 savedRecording: savedRecording,
@@ -1426,10 +1507,31 @@ struct MapScreenView: View {
                 title: recordingInfoTitle,
                 notes: recordingInfoNotes
             ),
+            syncChip: buildLibraryActivitySyncUIState(state: recordingInfoSyncState).chip,
+            syncAction: recordingInfoSyncAction(for: editor.savedRecording),
             onLoadStats: loadRecordingInfoStats,
             onDismiss: requestRecordingInfoDismiss,
             onConfirm: confirmRecordingInfo
         )
+    }
+
+    private func recordingInfoSyncAction(for recording: SavedRouteRecording) -> RecordingInfoContextualAction? {
+        guard let action = buildLibraryActivitySyncUIState(state: recordingInfoSyncState).action else { return nil }
+        return RecordingInfoContextualAction(
+            title: action.label,
+            confirmationCopy: action == .disable ? buildActivityDisableSyncDialogCopy() : nil
+        ) {
+            await performRecordingInfoSyncAction(action, recording: recording)
+        }
+    }
+
+    private func performRecordingInfoSyncAction(_ action: LibraryActivitySyncAction, recording: SavedRouteRecording) async {
+        do {
+            try await onActivitySyncAction(action, recording)
+            recordingInfoSyncState = activitySyncStateForRecording(recording)
+        } catch {
+            showToast("Activity sync failed")
+        }
     }
 
     private func applyRecordingInfoEditorState(
@@ -1482,6 +1584,7 @@ struct MapScreenView: View {
     private func dismissRecordingInfoEditor() {
         isRecordingInfoEditorPresentedFromPicker = false
         recordingInfoEditor = nil
+        recordingInfoSyncState = nil
         recordingInfoTitle = ""
         recordingInfoNotes = ""
         recordingInfoStatsState = .unloaded
@@ -1539,6 +1642,7 @@ struct MapScreenView: View {
                 onShowRoute(payload)
             }
             refreshSavedRecordings()
+            onRecordingChanged()
             dismissRecordingInfoEditor()
         } catch {
             showToast("Failed to update activity")
@@ -1589,6 +1693,7 @@ struct MapScreenView: View {
                 } else {
                     refreshSavedRecordings()
                 }
+                onRecordingChanged()
                 onActivityStateChange(.default)
                 showToast(outcome.successMessage(activeRegionID: input.selectedTarget?.canonicalRegionID))
                 switch outcome.action {
@@ -1621,6 +1726,7 @@ struct MapScreenView: View {
             if let refreshedSavedRecordings = outcome.refreshedSavedRecordings {
                 savedRecordings = refreshedSavedRecordings
             }
+            onRecordingChanged()
             showToast(outcome.successMessage(activeRegionID: activeRegionID))
         } catch {
             showToast(sharedMapImportErrorMessage(error, kind: .gpx))

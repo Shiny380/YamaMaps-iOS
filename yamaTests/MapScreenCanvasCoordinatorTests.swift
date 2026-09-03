@@ -357,7 +357,7 @@ struct MapScreenCanvasCoordinatorTests {
                 onBeginDrawing: {},
                 onRequestCloseDrawing: { _ in },
                 onLoadSavedCanvas: { _ in },
-                onDeleteSavedCanvas: { _ in },
+                onDeleteSavedCanvas: { _, _ in },
                 onSaveActiveCanvas: { _, _, _ in nil },
                 onApplyDraftCanvasInfo: onApplyDraftCanvasInfo,
                 onUpdateSavedCanvasInfo: onUpdateSavedCanvasInfo,

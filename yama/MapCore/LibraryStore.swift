@@ -24,6 +24,7 @@ final class LibraryStore {
     private var loadedContextKey: String?
     private var localLoadGeneration = 0
     private var regionLabelsByID: [String: String] = [:]
+    private var loadedAvailableRegionsRoot: NavRegion?
 
     init(
         userID: String,
@@ -94,12 +95,14 @@ final class LibraryStore {
         isReconciling = true
         let loadGeneration = localLoadGeneration
         let regionLabelsByID = regionLabelsByID
+        let regionCandidates = geoJSONRegionBoundsCandidates(root: loadedAvailableRegionsRoot)
         defer { isReconciling = false }
 
         do {
             let update = try await reconcileLibraryContent(
                 userID: userID,
                 regionLabelsByID: regionLabelsByID,
+                regionCandidates: regionCandidates,
                 reconciler: reconciler
             )
             guard !Task.isCancelled else {
@@ -111,6 +114,7 @@ final class LibraryStore {
             }
             content = LibraryLoadedContent(
                 canvasGroups: update.canvasGroups,
+                cloudOnlyPlanRows: update.cloudOnlyPlanRows,
                 recordingGroups: content.recordingGroups
             )
         } catch {
@@ -150,6 +154,7 @@ final class LibraryStore {
         case .success(let localLoad):
             content = localLoad.content
             regionLabelsByID = localLoad.regionLabelsByID
+            loadedAvailableRegionsRoot = availableRegionsRoot
             loadedContextKey = contextKey
             hasLoadedLocalContent = true
         case .failure:
@@ -167,6 +172,9 @@ final class LibraryStore {
         offlineRegions: [OfflineRegionListItem]
     ) -> String {
         let offlineIDs = offlineRegions.map(\.id).joined(separator: "|")
-        return [availableRegionsRoot?.id ?? "none", offlineIDs].joined(separator: "#")
+        let catalogFingerprint = geoJSONInferenceContextKey(
+            candidates: geoJSONRegionBoundsCandidates(root: availableRegionsRoot)
+        )
+        return [catalogFingerprint, offlineIDs].joined(separator: "#")
     }
 }

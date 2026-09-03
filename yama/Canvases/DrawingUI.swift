@@ -604,7 +604,7 @@ private struct DrawingPaletteOverflowToggleButton: View {
 }
 
 struct CanvasPickerSheetView: View {
-    let canvases: [SavedCanvas]
+    let rows: [LibraryPlanRow]
     let currentCanvasID: String?
     let regionName: String?
     let hasWipCanvas: Bool
@@ -615,7 +615,8 @@ struct CanvasPickerSheetView: View {
     let onCanvasSelected: (SavedCanvas) -> Void
     let onCanvasExportRequested: (SavedCanvas) -> Void
     let onCanvasInfoRequested: (SavedCanvas) -> Void
-    let onCanvasDeleteRequested: (SavedCanvas) -> Void
+    let onCanvasDeleteRequested: (SavedCanvas, Bool) async -> Void
+    let onCloudPlanRestoreRequested: (CloudOnlyPlanRow) async -> Void
     let isShowingCanvasInfo: Binding<Bool>
     let canvasInfoSheet: (SavedCanvas) -> AnyView
     @State private var selectedCanvasInfo: SavedCanvas?
@@ -631,22 +632,30 @@ struct CanvasPickerSheetView: View {
                 }
 
                 Section {
-                    if canvases.isEmpty {
+                    if rows.isEmpty {
                         Text(canvasPickerEmptyMessage())
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(canvases, id: \.id) { canvas in
-                            CanvasPickerRowView(
-                                canvas: canvas,
-                                isCurrent: canvas.id == currentCanvasID,
-                                onOpen: { onCanvasSelected(canvas) },
-                                onExport: { onCanvasExportRequested(canvas) },
-                                onInfo: {
-                                    selectedCanvasInfo = canvas
-                                    onCanvasInfoRequested(canvas)
-                                },
-                                onDelete: { pendingDeleteConfirmation = SavedCanvasDeleteConfirmationState(canvas: canvas) }
-                            )
+                        ForEach(rows, id: \.id) { row in
+                            switch row {
+                            case let .local(local):
+                                LibraryCanvasRowView(
+                                    row: local,
+                                    onOpenRequested: { onCanvasSelected(local.canvas) },
+                                    onExportRequested: { onCanvasExportRequested(local.canvas) },
+                                    onInfoRequested: {
+                                        selectedCanvasInfo = local.canvas
+                                        onCanvasInfoRequested(local.canvas)
+                                    },
+                                    onDeleteRequested: { pendingDeleteConfirmation = SavedCanvasDeleteConfirmationState(canvas: local.canvas) },
+                                    isCurrent: local.canvas.id == currentCanvasID
+                                )
+                            case let .cloud(cloud):
+                                LibraryCloudOnlyPlanRowView(
+                                    row: cloud,
+                                    onRestoreRequested: { await onCloudPlanRestoreRequested(cloud) }
+                                )
+                            }
                         }
                     }
                 }
@@ -662,10 +671,18 @@ struct CanvasPickerSheetView: View {
                     Button("New canvas", action: onNewCanvas)
                 }
             }
-            .savedCanvasDeleteConfirmation(
-                $pendingDeleteConfirmation,
-                onConfirm: onCanvasDeleteRequested
+
+        }
+        .sheet(item: $pendingDeleteConfirmation) { state in
+            LibraryDeleteConfirmationSheet(
+                itemLabel: "plan",
+                hasCloudCopy: state.hasCloudCopy,
+                onDismiss: { pendingDeleteConfirmation = nil },
+                onConfirm: { deleteCloudCopy in
+                    await onCanvasDeleteRequested(state.canvas, deleteCloudCopy)
+                }
             )
+            .presentationDetents([.height(state.hasCloudCopy ? 240 : 190)])
         }
         .sheet(isPresented: Binding(
             get: { isShowingCanvasInfo.wrappedValue && selectedCanvasInfo != nil },
@@ -1275,49 +1292,6 @@ private struct DrawingColorSwatch: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(color.displayName)
-    }
-}
-
-private struct CanvasPickerRowView: View {
-    let canvas: SavedCanvas
-    let isCurrent: Bool
-    let onOpen: () -> Void
-    let onExport: () -> Void
-    let onInfo: () -> Void
-    let onDelete: () -> Void
-
-    private var updatedAtText: String {
-        let updatedAt = Date(timeIntervalSince1970: TimeInterval(canvas.updatedAtEpochMilliseconds) / 1_000)
-        return updatedAt.formatted(.dateTime.year().month().day().hour().minute())
-    }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(canvas.name)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                    Text("Updated \(updatedAtText)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if isCurrent {
-                        Text("Current")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Color.accentColor)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            ListItemOverflowMenu(accessibilityLabel: "Canvas actions") {
-                Button("Export", systemImage: "square.and.arrow.up", action: onExport)
-                Button("Info", systemImage: "info.circle", action: onInfo)
-                Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
-            }
-        }
     }
 }
 

@@ -19,6 +19,7 @@ struct SettingsScreenView: View {
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onActionDockSideChange: (MapActionDockSide) -> Void
     let onActiveColorPresetChange: (ActiveColorPreset) -> Void
+    let onAutomaticActivitySyncChange: (Bool) -> Void
     let onApplyServerBaseURL: (String) throws -> Void
     let onResetServerBaseURL: () -> Void
     let onResetTutorials: () -> Void
@@ -40,6 +41,7 @@ struct SettingsScreenView: View {
         onSubmitFeedback: @escaping (String?, String?, String) async throws -> Void,
         onActionDockSideChange: @escaping (MapActionDockSide) -> Void,
         onActiveColorPresetChange: @escaping (ActiveColorPreset) -> Void,
+        onAutomaticActivitySyncChange: @escaping (Bool) -> Void = { _ in },
         onApplyServerBaseURL: @escaping (String) throws -> Void,
         onResetServerBaseURL: @escaping () -> Void,
         onResetTutorials: @escaping () -> Void,
@@ -52,6 +54,7 @@ struct SettingsScreenView: View {
         self.onSubmitFeedback = onSubmitFeedback
         self.onActionDockSideChange = onActionDockSideChange
         self.onActiveColorPresetChange = onActiveColorPresetChange
+        self.onAutomaticActivitySyncChange = onAutomaticActivitySyncChange
         self.onApplyServerBaseURL = onApplyServerBaseURL
         self.onResetServerBaseURL = onResetServerBaseURL
         self.onResetTutorials = onResetTutorials
@@ -74,6 +77,8 @@ struct SettingsScreenView: View {
                     actionDockSection
                     Divider()
                     activeColorSection
+                    Divider()
+                    automaticActivitySyncSection
                     Divider()
                     tutorialsSection
                     if state.showsDebugServerOverride {
@@ -222,6 +227,25 @@ struct SettingsScreenView: View {
                 }
             }
         })
+    }
+
+    private var automaticActivitySyncSection: some View {
+        SettingsListRow(
+            title: "Automatic activity syncing",
+            supporting: {
+                Text("Back up enabled activities when app is active.")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+            },
+            trailing: {
+                Toggle("Automatic activity syncing", isOn: Binding(
+                    get: { state.automaticActivitySync },
+                    set: onAutomaticActivitySyncChange
+                ))
+                .labelsHidden()
+                .tint(state.activeColorPreset.color)
+            }
+        )
     }
 
     private var tutorialsSection: some View {

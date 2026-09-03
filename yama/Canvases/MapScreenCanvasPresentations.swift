@@ -4,6 +4,8 @@ import SwiftUI
 struct MapScreenCanvasPresentationsModifier: ViewModifier {
     let coordinator: MapScreenCanvasCoordinator
     let actionDockSide: MapActionDockSide
+    let planRows: [LibraryPlanRow]
+    let onCloudPlanRestoreRequested: (CloudOnlyPlanRow) async -> Void
 
     func body(content: Content) -> some View {
         @Bindable var coordinator = coordinator
@@ -11,7 +13,7 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
         content
             .sheet(isPresented: $coordinator.presentationState.isPresentingCanvasPicker) {
                 CanvasPickerSheetView(
-                    canvases: coordinator.context.savedCanvases,
+                    rows: planRows,
                     currentCanvasID: coordinator.currentCanvasSourceID(),
                     regionName: coordinator.context.activeRegionName,
                     hasWipCanvas: coordinator.hasCurrentDraftCanvas(),
@@ -23,6 +25,7 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                     onCanvasExportRequested: coordinator.openSavedCanvasExport,
                     onCanvasInfoRequested: coordinator.openSavedCanvasInfo,
                     onCanvasDeleteRequested: coordinator.deleteSavedCanvas,
+                    onCloudPlanRestoreRequested: onCloudPlanRestoreRequested,
                     isShowingCanvasInfo: Binding(
                         get: {
                             coordinator.presentationState.infoEditor.isPresenting &&
@@ -142,9 +145,9 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 onCancel: coordinator.cancelCanvasInfoDismiss,
                 onDismiss: coordinator.requestCanvasInfoDismiss,
                 onApplyChanges: { try await coordinator.applyCurrentSavedCanvasInfo() },
-                onEnableSyncRequested: { coordinator.enableCanvasSync(savedCanvas) },
-                onDisableSyncRequested: { coordinator.disableCanvasSync(savedCanvas) },
-                onRetrySyncRequested: { coordinator.retryCanvasSync(savedCanvas) },
+                onEnableSyncRequested: { await coordinator.enableCanvasSync(savedCanvas) },
+                onDisableSyncRequested: { await coordinator.disableCanvasSync(savedCanvas) },
+                onRetrySyncRequested: { await coordinator.retryCanvasSync(savedCanvas) },
                 onResolveSyncRequested: { coordinator.requestCanvasSyncConflictResolution(savedCanvas) },
                 onRefreshPublishState: { try await coordinator.refreshCanvasPublishState(savedCanvas) },
                 onPublishRequested: { try await coordinator.publishCanvas(savedCanvas, request: $0) },
@@ -173,12 +176,16 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
 extension View {
     func mapScreenCanvasPresentations(
         coordinator: MapScreenCanvasCoordinator,
-        actionDockSide: MapActionDockSide
+        actionDockSide: MapActionDockSide,
+        planRows: [LibraryPlanRow],
+        onCloudPlanRestoreRequested: @escaping (CloudOnlyPlanRow) async -> Void
     ) -> some View {
         modifier(
             MapScreenCanvasPresentationsModifier(
                 coordinator: coordinator,
-                actionDockSide: actionDockSide
+                actionDockSide: actionDockSide,
+                planRows: planRows,
+                onCloudPlanRestoreRequested: onCloudPlanRestoreRequested
             )
         )
     }

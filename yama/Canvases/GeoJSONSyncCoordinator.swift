@@ -1,42 +1,5 @@
 import Foundation
 
-actor GeoJSONSyncMutex {
-    private var isLocked = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func lock() async {
-        if !isLocked {
-            isLocked = true
-            return
-        }
-        await withCheckedContinuation { continuation in
-            waiters.append(continuation)
-        }
-    }
-
-    func unlock() {
-        if waiters.isEmpty {
-            isLocked = false
-            return
-        }
-        let continuation = waiters.removeFirst()
-        continuation.resume()
-    }
-}
-
-actor GeoJSONSyncMutexStore {
-    private var mutexes: [String: GeoJSONSyncMutex] = [:]
-
-    func mutex(for key: String) -> GeoJSONSyncMutex {
-        if let mutex = mutexes[key] {
-            return mutex
-        }
-        let mutex = GeoJSONSyncMutex()
-        mutexes[key] = mutex
-        return mutex
-    }
-}
-
 enum GeoJSONSyncConflictAction: Sendable {
     case syncLocal
     case copyAndSync
@@ -151,16 +114,17 @@ final class GeoJSONSyncCoordinator {
 
     private let canvasStore: any SavedCanvasStoring
     private let cloudDataSource: any GeoJSONPrivateCloudDataSource
+    private let remoteCacheStore: GeoJSONRemoteCacheStore
     private let scheduleTask: TaskScheduler
     private let nowProvider: NowProvider
     private let uuidProvider: UUIDProvider
     private let onChangeToken: ChangeTokenHandler?
-    private let documentMutexStore = GeoJSONSyncMutexStore()
     private var changeToken: Int64 = 0
 
     init(
         canvasStore: any SavedCanvasStoring,
         cloudDataSource: any GeoJSONPrivateCloudDataSource,
+        remoteCacheStore: GeoJSONRemoteCacheStore = .standard,
         scheduleTask: @escaping TaskScheduler = { operation in
             Task {
                 await operation()
@@ -172,6 +136,7 @@ final class GeoJSONSyncCoordinator {
     ) {
         self.canvasStore = canvasStore
         self.cloudDataSource = cloudDataSource
+        self.remoteCacheStore = remoteCacheStore
         self.scheduleTask = scheduleTask
         self.nowProvider = nowProvider
         self.uuidProvider = uuidProvider
@@ -182,20 +147,15 @@ final class GeoJSONSyncCoordinator {
         changeToken
     }
 
-    func reconcileLibraryCanvases(userID: String) async throws -> GeoJSONSyncReconcileResult {
+    func reconcileLibraryCanvases(
+        userID: String,
+        regionCandidates: [MapRegionBoundsCandidate] = []
+    ) async throws -> GeoJSONSyncReconcileResult {
         let remoteDocumentsResponse = try await cloudDataSource.listPrivateDocuments()
         let remoteDocuments = remoteDocumentsResponse.documents
         let remoteByID = Dictionary(uniqueKeysWithValues: remoteDocuments.map { ($0.documentID, $0) })
         let localCanvases = try canvasStore.loadAllCanvases(userID: userID)
-        let localDocumentPairs: [(String, SavedCanvas)] = localCanvases.compactMap { canvas in
-            guard let documentID = canvas.cloud.cloudDocumentID?.trimmedNonEmpty else {
-                return nil
-            }
-            return (documentID, canvas)
-        }
-        let localByActiveDocumentID = Dictionary(uniqueKeysWithValues: localDocumentPairs)
 
-        var downloadedDocumentCount = 0
         var remoteMissingCount = 0
         var outOfDateCount = 0
         var conflictCount = 0
@@ -235,16 +195,14 @@ final class GeoJSONSyncCoordinator {
             }
         }
 
-        for remote in remoteDocuments where localByActiveDocumentID[remote.documentID] == nil {
-            let downloaded: SavedCanvas
-            do {
-                downloaded = try await downloadMissingRemoteDocument(userID: userID, remote: remote)
-            } catch {
-                continue
-            }
-            try persistCanvas(downloaded)
-            downloadedDocumentCount += 1
-            changed = true
+        let existingRemoteCache = (try? remoteCacheStore.load(userID: userID)) ?? .empty
+        let updatedRemoteCache = updatedGeoJSONRemoteCache(
+            existing: existingRemoteCache,
+            summaries: remoteDocuments,
+            candidates: regionCandidates
+        )
+        if updatedRemoteCache != existingRemoteCache {
+            try remoteCacheStore.save(updatedRemoteCache, userID: userID)
         }
 
         if changed {
@@ -253,11 +211,34 @@ final class GeoJSONSyncCoordinator {
 
         return GeoJSONSyncReconcileResult(
             canvases: try canvasStore.loadAllCanvases(userID: userID),
-            downloadedDocumentCount: downloadedDocumentCount,
+            downloadedDocumentCount: 0,
             remoteMissingCount: remoteMissingCount,
             outOfDateCount: outOfDateCount,
             conflictCount: conflictCount
         )
+    }
+
+    func cloudOnlyPlans(userID: String) throws -> [GeoJSONRemoteCacheEntry] {
+        let localDocumentIDs = Set(try canvasStore.loadAllCanvases(userID: userID).compactMap {
+            $0.cloud.cloudDocumentID?.trimmedNonEmpty
+        })
+        return try remoteCacheStore.load(userID: userID).entries.filter {
+            !localDocumentIDs.contains($0.summary.documentID)
+        }
+    }
+
+    func restoreCloudOnlyPlan(
+        userID: String,
+        summary: GeoJSONPrivateDocumentListItem
+    ) async throws -> SavedCanvas {
+        if let existing = try canvasStore.loadAllCanvases(userID: userID).first(where: {
+            $0.cloud.cloudDocumentID?.trimmedNonEmpty == summary.documentID
+        }) {
+            return existing
+        }
+        let restored = try await downloadMissingRemoteDocument(userID: userID, remote: summary)
+        try persistCanvas(restored)
+        return restored
     }
 
     func saveCanvasAndScheduleSync(
@@ -336,44 +317,37 @@ final class GeoJSONSyncCoordinator {
         guard let canvas = try canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
             return nil
         }
-        let lockKey = documentLockKey(for: canvas)
+        guard let documentID = canvas.cloud.cloudDocumentID?.trimmedNonEmpty else {
+            return try persistAndReturn(normalizeLocalOnlyCanvas(canvas))
+        }
 
-        return try await withDocumentLock(key: lockKey) { [self] in
-            guard let latest = try self.canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
-                return nil
-            }
-            guard let latestDocumentID = latest.cloud.cloudDocumentID?.trimmedNonEmpty else {
-                return try self.persistAndReturn(self.normalizeLocalOnlyCanvas(latest))
-            }
-
-            do {
-                try await self.cloudDataSource.deletePrivateDocument(documentID: latestDocumentID)
-                let updated = self.normalizeLocalOnlyCanvas(
-                    latest.copying(publish: SavedCanvasPublishState())
-                )
-                return try self.persistAndReturn(updated)
-            } catch {
-                try self.persistCanvas(
-                    latest.withCloudState {
-                        SavedCanvasCloudState(
-                            syncEnabled: $0.syncEnabled,
-                            cloudDocumentID: $0.cloudDocumentID,
-                            cloudVersion: $0.cloudVersion,
-                            cloudSizeBytes: $0.cloudSizeBytes,
-                            cloudSyncDirty: $0.cloudSyncDirty,
-                            syncStatus: .error,
-                            syncErrorCode: error.toSavedCanvasCloudErrorCode(),
-                            syncErrorMessage: error.localizedDescription,
-                            lastSyncAttemptAtEpochMilliseconds: self.nowProvider(),
-                            lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
-                            deleteState: $0.deleteState,
-                            restorableCloudDocumentID: $0.restorableCloudDocumentID,
-                            deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
-                        )
-                    }
-                )
-                throw error
-            }
+        do {
+            try await cloudDataSource.deletePrivateDocument(documentID: documentID)
+            let updated = normalizeLocalOnlyCanvas(
+                canvas.copying(publish: SavedCanvasPublishState())
+            )
+            return try persistAndReturn(updated)
+        } catch {
+            try persistCanvas(
+                canvas.withCloudState {
+                    SavedCanvasCloudState(
+                        syncEnabled: $0.syncEnabled,
+                        cloudDocumentID: $0.cloudDocumentID,
+                        cloudVersion: $0.cloudVersion,
+                        cloudSizeBytes: $0.cloudSizeBytes,
+                        cloudSyncDirty: $0.cloudSyncDirty,
+                        syncStatus: .error,
+                        syncErrorCode: error.toSavedCanvasCloudErrorCode(),
+                        syncErrorMessage: error.localizedDescription,
+                        lastSyncAttemptAtEpochMilliseconds: nowProvider(),
+                        lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
+                        deleteState: $0.deleteState,
+                        restorableCloudDocumentID: $0.restorableCloudDocumentID,
+                        deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
+                    )
+                }
+            )
+            throw error
         }
     }
 
@@ -399,48 +373,39 @@ final class GeoJSONSyncCoordinator {
         guard let documentID = canvas.cloud.cloudDocumentID?.trimmedNonEmpty else {
             return canvas
         }
+        guard let remote = try await findRemoteDocument(documentID: documentID) else {
+            return try persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
+        }
 
-        return try await withDocumentLock(key: documentID) { [self] in
-            guard let latestCanvas = try self.canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
-                return nil
-            }
-            guard let latestDocumentID = latestCanvas.cloud.cloudDocumentID?.trimmedNonEmpty else {
-                return latestCanvas
-            }
-            guard let remote = try await self.findRemoteDocument(documentID: latestDocumentID) else {
-                return try self.persistAndReturn(self.convertToRemoteMissingLocalCanvas(latestCanvas))
-            }
-
-            switch action {
-            case .syncLocal, .overwriteLocal:
-                return try await self.overwriteLocalWithRemote(canvas: latestCanvas, remote: remote)
-            case .copyAndSync:
-                try self.saveLocalConflictCopy(latestCanvas)
-                return try await self.overwriteLocalWithRemote(canvas: latestCanvas, remote: remote)
-            case .overwriteCloud:
-                let updated = latestCanvas.withCloudState {
-                    SavedCanvasCloudState(
-                        syncEnabled: $0.syncEnabled,
-                        cloudDocumentID: $0.cloudDocumentID,
-                        cloudVersion: $0.cloudVersion,
-                        cloudSizeBytes: $0.cloudSizeBytes,
-                        cloudSyncDirty: true,
-                        syncStatus: .dirty,
-                        syncErrorCode: nil,
-                        syncErrorMessage: nil,
-                        lastSyncAttemptAtEpochMilliseconds: $0.lastSyncAttemptAtEpochMilliseconds,
-                        lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
-                        deleteState: $0.deleteState,
-                        restorableCloudDocumentID: $0.restorableCloudDocumentID,
-                        deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
-                    )
-                }
-                try self.persistCanvas(updated)
-                return try await self.syncExistingCanvas(
-                    canvas: updated,
-                    ignoreRemoteVersionConflict: true
+        switch action {
+        case .syncLocal, .overwriteLocal:
+            return try await overwriteLocalWithRemote(canvas: canvas, remote: remote)
+        case .copyAndSync:
+            try saveLocalConflictCopy(canvas)
+            return try await overwriteLocalWithRemote(canvas: canvas, remote: remote)
+        case .overwriteCloud:
+            let updated = canvas.withCloudState {
+                SavedCanvasCloudState(
+                    syncEnabled: $0.syncEnabled,
+                    cloudDocumentID: $0.cloudDocumentID,
+                    cloudVersion: $0.cloudVersion,
+                    cloudSizeBytes: $0.cloudSizeBytes,
+                    cloudSyncDirty: true,
+                    syncStatus: .dirty,
+                    syncErrorCode: nil,
+                    syncErrorMessage: nil,
+                    lastSyncAttemptAtEpochMilliseconds: $0.lastSyncAttemptAtEpochMilliseconds,
+                    lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
+                    deleteState: $0.deleteState,
+                    restorableCloudDocumentID: $0.restorableCloudDocumentID,
+                    deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
                 )
             }
+            try persistCanvas(updated)
+            return try await syncExistingCanvas(
+                canvas: updated,
+                ignoreRemoteVersionConflict: true
+            )
         }
     }
 
@@ -462,23 +427,16 @@ final class GeoJSONSyncCoordinator {
         guard let canvas = try canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
             return nil
         }
-        let lockKey = documentLockKey(for: canvas)
-        return try await withDocumentLock(key: lockKey) { [self] in
-            guard let latestCanvas = try self.canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
-                return nil
-            }
-            guard latestCanvas.cloud.syncEnabled else {
-                return latestCanvas
-            }
-
-            if latestCanvas.cloud.cloudDocumentID?.trimmedNonEmpty == nil {
-                return try await self.syncNewCanvas(latestCanvas)
-            }
-            return try await self.syncExistingCanvas(
-                canvas: latestCanvas,
-                ignoreRemoteVersionConflict: ignoreRemoteVersionConflict
-            )
+        guard canvas.cloud.syncEnabled else {
+            return canvas
         }
+        if canvas.cloud.cloudDocumentID?.trimmedNonEmpty == nil {
+            return try await syncNewCanvas(canvas)
+        }
+        return try await syncExistingCanvas(
+            canvas: canvas,
+            ignoreRemoteVersionConflict: ignoreRemoteVersionConflict
+        )
     }
 
     private func syncNewCanvas(_ canvas: SavedCanvas) async throws -> SavedCanvas {
@@ -886,25 +844,6 @@ final class GeoJSONSyncCoordinator {
         onChangeToken?(changeToken)
     }
 
-    private func documentLockKey(for canvas: SavedCanvas) -> String {
-        canvas.cloud.cloudDocumentID?.trimmedNonEmpty ?? canvas.id
-    }
-
-    private func withDocumentLock<T>(
-        key: String,
-        operation: @escaping @MainActor () async throws -> T
-    ) async throws -> T {
-        let mutex = await documentMutexStore.mutex(for: key)
-        await mutex.lock()
-        do {
-            let result = try await operation()
-            await mutex.unlock()
-            return result
-        } catch {
-            await mutex.unlock()
-            throw error
-        }
-    }
 
     private func iso8601Timestamp() -> String {
         ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: TimeInterval(nowProvider()) / 1_000))

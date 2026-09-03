@@ -33,6 +33,19 @@ struct LibraryCanvasSyncUIState: Equatable {
     let conflictPrompt: GeoJSONSyncConflictPrompt?
 }
 
+extension LibraryCanvasSyncUIState {
+    var chip: LibrarySyncStatusChip {
+        let kind: LibrarySyncStatusChipKind = switch badge {
+        case .localOnly: .localOnly
+        case .clean: .synced
+        case .dirty: .pending
+        case .syncing: .syncing
+        case .outOfDate, .conflict, .error: .warning
+        }
+        return LibrarySyncStatusChip(kind: kind, label: label)
+    }
+}
+
 struct LibraryCanvasRow: Equatable {
     let regionID: String
     let regionDisplayLabel: String
@@ -59,11 +72,49 @@ struct LibraryCanvasRow: Equatable {
     }
 }
 
+struct CloudOnlyPlanRow: Equatable, Identifiable {
+    let summary: GeoJSONPrivateDocumentListItem
+    let inferredRegionID: String?
+    let regionDisplayLabel: String
+
+    var id: String { summary.documentID }
+}
+
+func cloudOnlyPlans(forRegionID regionID: String?, from rows: [CloudOnlyPlanRow]) -> [CloudOnlyPlanRow] {
+    rows.filter { $0.inferredRegionID == regionID }
+}
+
+func filteredCloudOnlyActivities(forRegionID regionID: String?, from rows: [CloudOnlyActivityRow]) -> [CloudOnlyActivityRow] {
+    let normalizedRegionID = normalizedLibraryRegionID(regionID)
+    return rows.filter { normalizedLibraryRegionID($0.inferredRegionID) == normalizedRegionID }
+}
+
+func normalizedLibraryRegionID(_ regionID: String?) -> String? {
+    regionID?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+}
+
+enum LibraryPlanRow: Equatable {
+    case local(LibraryCanvasRow)
+    case cloud(CloudOnlyPlanRow)
+
+    var id: String {
+        switch self {
+        case .local(let row): "local:\(row.canvas.id)"
+        case .cloud(let row): "cloud:\(row.id)"
+        }
+    }
+}
+
 struct LibraryRecordingRow: Equatable {
     let regionID: String
     let regionDisplayLabel: String
-    let updatedAtEpochMilliseconds: Int64
+    let createdAtEpochMilliseconds: Int64
     let recording: SavedRouteRecording
+    let activitySyncState: ActivitySyncState?
+
+    var sync: LibraryActivitySyncUIState {
+        buildLibraryActivitySyncUIState(state: activitySyncState)
+    }
 }
 
 struct LibraryRegionGroup<Item: Equatable>: Equatable {
@@ -151,7 +202,7 @@ func buildCanvasLibraryGroups(
     buildLibraryRegionGroups(
         items: canvases,
         regionIDSelector: \SavedCanvas.regionID,
-        updatedAtSelector: \SavedCanvas.updatedAtEpochMilliseconds,
+        timestampSelector: \SavedCanvas.updatedAtEpochMilliseconds,
         regionLabelsByID: regionLabelsByID
     ) { canvas, regionID, regionDisplayLabel in
         LibraryCanvasRow(
@@ -163,22 +214,138 @@ func buildCanvasLibraryGroups(
     }
 }
 
+func buildCloudOnlyPlanRows(
+    cacheEntries: [GeoJSONRemoteCacheEntry],
+    localCanvases: [SavedCanvas],
+    regionLabelsByID: [String: String]
+) -> [CloudOnlyPlanRow] {
+    let localDocumentIDs = Set(localCanvases.compactMap { $0.cloud.cloudDocumentID?.normalizedOrNil })
+    return cacheEntries
+        .filter { !localDocumentIDs.contains($0.summary.documentID) }
+        .map { entry in
+            let regionID = entry.inferredRegionID?.normalizedOrNil
+            return CloudOnlyPlanRow(
+                summary: entry.summary,
+                inferredRegionID: regionID,
+                regionDisplayLabel: regionID.map {
+                    resolveLibraryRegionDisplayLabel(regionID: $0, regionLabelsByID: regionLabelsByID)
+                } ?? "Cloud plans"
+            )
+        }
+}
+
+func buildPlanLibraryGroups(
+    localGroups: [LibraryRegionGroup<LibraryCanvasRow>],
+    cloudOnlyRows: [CloudOnlyPlanRow]
+) -> [LibraryRegionGroup<LibraryPlanRow>] {
+    var rowsByRegion = Dictionary(uniqueKeysWithValues: localGroups.map {
+        ($0.regionID, ($0.regionDisplayLabel, $0.items.map(LibraryPlanRow.local)))
+    })
+    for row in cloudOnlyRows {
+        let regionID = row.inferredRegionID ?? "cloud-plans"
+        var group = rowsByRegion[regionID] ?? (row.regionDisplayLabel, [])
+        group.1.append(.cloud(row))
+        rowsByRegion[regionID] = group
+    }
+    return rowsByRegion.map { regionID, group in
+        LibraryRegionGroup(
+            regionID: regionID,
+            regionDisplayLabel: group.0,
+            items: group.1.sorted(by: libraryPlanRowTimestampAscending)
+        )
+    }
+    .sorted {
+        let comparison = $0.regionDisplayLabel.localizedCaseInsensitiveCompare($1.regionDisplayLabel)
+        return comparison == .orderedSame ? $0.regionID < $1.regionID : comparison == .orderedAscending
+    }
+}
+
 func buildRecordingLibraryGroups(
     recordings: [SavedRouteRecording],
-    regionLabelsByID: [String: String]
+    regionLabelsByID: [String: String],
+    activitySyncStates: [String: ActivitySyncState] = [:]
 ) -> [LibraryRegionGroup<LibraryRecordingRow>] {
     buildLibraryRegionGroups(
         items: recordings,
         regionIDSelector: { $0.regionMetadata.regionID ?? "" },
-        updatedAtSelector: \SavedRouteRecording.updatedAtEpochMilliseconds,
+        timestampSelector: \SavedRouteRecording.savedAtEpochMilliseconds,
         regionLabelsByID: regionLabelsByID
     ) { recording, regionID, regionDisplayLabel in
         LibraryRecordingRow(
             regionID: regionID,
             regionDisplayLabel: regionDisplayLabel,
-            updatedAtEpochMilliseconds: recording.updatedAtEpochMilliseconds,
-            recording: recording
+            createdAtEpochMilliseconds: recording.savedAtEpochMilliseconds,
+            recording: recording,
+            activitySyncState: activitySyncStates[recording.id]
         )
+    }
+}
+
+enum LibrarySyncStatusChipKind: Equatable, Sendable {
+    case localOnly
+    case pending
+    case syncing
+    case synced
+    case syncOff
+    case paused
+    case failed
+    case removing
+    case cloud
+    case warning
+}
+
+struct LibrarySyncStatusChip: Equatable, Sendable {
+    let kind: LibrarySyncStatusChipKind
+    let label: String
+}
+
+enum LibraryActivitySyncAction: Equatable, Sendable {
+    case enable
+    case retry
+    case disable
+
+    var label: String {
+        switch self {
+        case .enable: "Enable sync"
+        case .retry: "Retry sync"
+        case .disable: "Disable sync"
+        }
+    }
+}
+
+struct LibraryActivitySyncUIState: Equatable, Sendable {
+    let chip: LibrarySyncStatusChip
+    let action: LibraryActivitySyncAction?
+
+    static let cloudOnly = LibraryActivitySyncUIState(
+        chip: LibrarySyncStatusChip(kind: .cloud, label: "Cloud"),
+        action: nil
+    )
+}
+
+func buildLibraryActivitySyncUIState(state: ActivitySyncState?) -> LibraryActivitySyncUIState {
+    guard let state else {
+        return LibraryActivitySyncUIState(chip: LibrarySyncStatusChip(kind: .localOnly, label: "Local only"), action: .enable)
+    }
+    if state.deletionPending {
+        return LibraryActivitySyncUIState(chip: LibrarySyncStatusChip(kind: .removing, label: "Removing"), action: nil)
+    }
+    if !state.syncEnabled {
+        return LibraryActivitySyncUIState(chip: LibrarySyncStatusChip(kind: .syncOff, label: "Sync off"), action: .enable)
+    }
+    return switch state.status {
+    case .localOnly:
+        LibraryActivitySyncUIState(chip: LibrarySyncStatusChip(kind: .localOnly, label: "Local only"), action: .enable)
+    case .dirty:
+        LibraryActivitySyncUIState(chip: LibrarySyncStatusChip(kind: .pending, label: "Sync pending"), action: .disable)
+    case .syncing:
+        LibraryActivitySyncUIState(chip: LibrarySyncStatusChip(kind: .syncing, label: "Syncing"), action: nil)
+    case .clean:
+        LibraryActivitySyncUIState(chip: LibrarySyncStatusChip(kind: .synced, label: "Synced"), action: .disable)
+    case .paused:
+        LibraryActivitySyncUIState(chip: LibrarySyncStatusChip(kind: .paused, label: "Sync paused"), action: nil)
+    case .error:
+        LibraryActivitySyncUIState(chip: LibrarySyncStatusChip(kind: .failed, label: "Sync failed"), action: .retry)
     }
 }
 
@@ -419,10 +586,20 @@ func formatLibraryPublishedDateTime(_ value: String?) -> String? {
     guard let value = value?.trimmedNonEmpty else {
         return nil
     }
-    if let date = ISO8601DateFormatter.libraryPublishedWithFractional.date(from: value) ?? ISO8601DateFormatter.libraryPublished.date(from: value) {
-        return DateFormatter.libraryUpdatedAt.string(from: date)
+    return libraryDate(from: value).map(DateFormatter.libraryUpdatedAt.string(from:)) ?? value
+}
+
+func formatLibraryCloudDateTime(_ value: String?) -> String? {
+    guard let value = value?.trimmedNonEmpty,
+          let date = libraryDate(from: value) else {
+        return nil
     }
-    return value
+    return DateFormatter.libraryUpdatedAt.string(from: date)
+}
+
+func libraryDate(from value: String) -> Date? {
+    ISO8601DateFormatter.libraryPublishedWithFractional.date(from: value)
+        ?? ISO8601DateFormatter.libraryPublished.date(from: value)
 }
 
 func libraryDocumentSizeString(_ value: Int64?) -> String? {
@@ -432,10 +609,28 @@ func libraryDocumentSizeString(_ value: Int64?) -> String? {
     return ByteCountFormatter.libraryDocument.string(fromByteCount: value)
 }
 
+func libraryPlanRowTimestampAscending(_ lhs: LibraryPlanRow, _ rhs: LibraryPlanRow) -> Bool {
+    let leftTimestamp = libraryPlanRowTimestamp(lhs)
+    let rightTimestamp = libraryPlanRowTimestamp(rhs)
+    if leftTimestamp != rightTimestamp {
+        return leftTimestamp < rightTimestamp
+    }
+    return lhs.id < rhs.id
+}
+
+private func libraryPlanRowTimestamp(_ row: LibraryPlanRow) -> Date {
+    switch row {
+    case let .local(row):
+        Date(timeIntervalSince1970: TimeInterval(row.updatedAtEpochMilliseconds) / 1_000)
+    case let .cloud(row):
+        libraryDate(from: row.summary.updatedAt ?? "") ?? .distantFuture
+    }
+}
+
 private func buildLibraryRegionGroups<Item, Row: Equatable>(
     items: [Item],
     regionIDSelector: (Item) -> String,
-    updatedAtSelector: (Item) -> Int64,
+    timestampSelector: (Item) -> Int64,
     regionLabelsByID: [String: String],
     rowBuilder: (Item, String, String) -> Row
 ) -> [LibraryRegionGroup<Row>] {
@@ -449,7 +644,7 @@ private func buildLibraryRegionGroups<Item, Row: Equatable>(
             regionID: regionID,
             regionDisplayLabel: regionDisplayLabel,
             items: bucketItems
-                .sorted { updatedAtSelector($0) > updatedAtSelector($1) }
+                .sorted { timestampSelector($0) < timestampSelector($1) }
                 .map { item in
                     rowBuilder(item, regionID, regionDisplayLabel)
                 }
