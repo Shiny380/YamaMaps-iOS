@@ -69,6 +69,18 @@ struct EntitlementsCacheStoreTests {
         #expect(store.load(userID: "user-1", now: now) == .free)
     }
 
+    @Test func removeDeletesOnlyRequestedUserCache() throws {
+        let store = EntitlementsCacheStore(storage: EntitlementsCacheStoreStub())
+        let pro = UserEntitlements(isPro: true, expiresAt: Date(timeIntervalSince1970: 1_001), productID: "pro")
+        try store.save(pro, userID: "user-1")
+        try store.save(pro, userID: "user-2")
+
+        try store.remove(userID: "user-1")
+
+        #expect(store.load(userID: "user-1", now: now) == .free)
+        #expect(store.load(userID: "user-2", now: now) == pro)
+    }
+
     @Test func malformedCacheLoadsAsFree() {
         let storage = EntitlementsCacheStoreStub()
         storage.values["entitlement_cache_snapshots_v1"] = "not-json"

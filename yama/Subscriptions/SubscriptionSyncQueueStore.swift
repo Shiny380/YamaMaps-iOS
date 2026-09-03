@@ -113,6 +113,13 @@ struct SubscriptionSyncQueueStore: SubscriptionSyncQueueStoring {
         try save(state)
     }
 
+    func removeAll(for userID: String) throws {
+        var state = try loadState()
+        state.pendingTransactions.removeAll { $0.userID == userID }
+        state.acknowledgedTransactions.removeAll { $0.userID == userID }
+        try save(state)
+    }
+
     private func loadState() throws -> SyncState {
         guard let data = try keychain.get(for: Keys.transactions) else {
             return SyncState(pendingTransactions: [], acknowledgedTransactions: [])

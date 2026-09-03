@@ -73,7 +73,16 @@ struct LoginView: View {
 
                 Spacer().frame(height: 16)
 
-                Divider()
+                HStack(spacing: 12) {
+                    Rectangle()
+                        .fill(Color(.separator))
+                        .frame(height: 1)
+                    Text("or")
+                        .foregroundStyle(.secondary)
+                    Rectangle()
+                        .fill(Color(.separator))
+                        .frame(height: 1)
+                }
 
                 Spacer().frame(height: 16)
 

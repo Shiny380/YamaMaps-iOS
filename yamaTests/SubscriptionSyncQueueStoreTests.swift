@@ -94,6 +94,21 @@ struct SubscriptionSyncQueueStoreTests {
         #expect(try reloadedStore.isAcknowledged(id: transaction.id, userID: transaction.userID))
     }
 
+    @Test func removeAllDeletesPendingAndAcknowledgedTransactionsForOnlyOneUser() throws {
+        let store = SubscriptionSyncQueueStore(keychain: SharedInMemoryKeychainStore())
+        let userOne = PendingAppleTransaction(signedTransactionInfo: "jws-one", userID: "user-1", createdAt: Date())
+        let userTwo = PendingAppleTransaction(signedTransactionInfo: "jws-two", userID: "user-2", createdAt: Date())
+        try store.save(userOne)
+        try store.save(userTwo)
+        try store.markSynced(id: userOne.id, userID: userOne.userID)
+
+        try store.removeAll(for: "user-1")
+
+        #expect(try store.pendingTransactions(for: "user-1").isEmpty)
+        #expect(try !store.isAcknowledged(id: userOne.id, userID: "user-1"))
+        #expect(try store.pendingTransactions(for: "user-2") == [userTwo])
+    }
+
     @Test func identifierNeverContainsSignedTransactionContents() {
         let identifier = PendingAppleTransaction.identifier(for: "header.payload.signature")
 

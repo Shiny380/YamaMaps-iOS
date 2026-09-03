@@ -60,6 +60,7 @@ struct AppAuthGateView: View {
 
     private func signOut() async {
         await sessionController.signOut()
+        loginController.clearCredentials()
     }
 
     private var isRunningPreview: Bool {

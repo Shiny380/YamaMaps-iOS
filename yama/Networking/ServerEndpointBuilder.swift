@@ -34,6 +34,10 @@ struct ServerEndpointBuilder {
         try url(pathSegments: ["be", "me", "entitlements"])
     }
 
+    func accountDeletionURL() throws -> URL {
+        try url(pathSegments: ["be", "me"])
+    }
+
     func appleSubscriptionSyncURL() throws -> URL {
         try url(pathSegments: ["be", "billing", "apple", "sync"])
     }

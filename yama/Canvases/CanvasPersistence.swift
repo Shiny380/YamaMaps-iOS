@@ -422,6 +422,18 @@ struct CanvasRepository {
         try writeCanvases(remaining, userID: userID, regionID: regionID)
     }
 
+    func deleteAllCanvases(userID: String) throws {
+        let directoryURL = canvasesDirectoryURL()
+        guard fileManager.fileExists(atPath: directoryURL.path) else {
+            return
+        }
+        let userFilePrefix = "\(Self.filePrefix)\(stableKeyPart(userID))_"
+        let fileURLs = try fileManager.contentsOfDirectory(at: directoryURL, includingPropertiesForKeys: nil)
+        for fileURL in fileURLs where fileURL.lastPathComponent.hasPrefix(userFilePrefix) {
+            try fileManager.removeItem(at: fileURL)
+        }
+    }
+
     private func writeCanvases(_ canvases: [SavedCanvas], userID: String, regionID: String) throws {
         let fileURL = fileURLForUserRegion(userID: userID, regionID: regionID)
         try fileManager.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
