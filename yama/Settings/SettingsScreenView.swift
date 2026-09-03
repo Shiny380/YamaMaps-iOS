@@ -24,7 +24,6 @@ struct SettingsScreenView: View {
     let onResetTutorials: () -> Void
     let onSignOut: () async -> Void
 
-    @Environment(\.openURL) private var openURL
     @State private var isFeedbackDialogPresented = false
     @State private var isSigningOut = false
     @State private var serverBaseURLInput: String
@@ -270,18 +269,6 @@ struct SettingsScreenView: View {
 
     private var bottomActions: some View {
         VStack(spacing: SettingsScreenLayout.buttonSpacing) {
-            Button(action: openBuyMeACoffee) {
-                Image("bmc-full-logo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.horizontal, 12)
-                    .accessibilityLabel("Buy Me A Coffee")
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: settingsBottomActionButtonHeight)
-            .buttonStyle(SettingsBottomActionButtonStyle(backgroundColor: state.activeColorPreset.color))
-
             Button("Send feedback") {
                 isFeedbackDialogPresented = true
             }
@@ -301,13 +288,6 @@ struct SettingsScreenView: View {
         .padding(.top, SettingsScreenLayout.verticalPadding)
         .padding(.bottom, SettingsScreenLayout.verticalPadding)
         .background(Color(uiColor: .systemGroupedBackground))
-    }
-
-    private func openBuyMeACoffee() {
-        guard let url = URL(string: buyMeACoffeeURLString) else {
-            return
-        }
-        openURL(url)
     }
 
     private func beginSignOut() {
