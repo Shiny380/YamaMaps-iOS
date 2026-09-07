@@ -141,6 +141,13 @@ final class LoginFlowController {
         sessionController.restoreCachedUserState()
     }
 
+    func clearCredentials() {
+        email = ""
+        otpChallenge = nil
+        otpCode = ""
+        errorMessage = nil
+    }
+
     func skipLoginTemporarily() {
         let fallbackEmail = trimmedEmail.isEmpty ? "temporary.user@local.test" : trimmedEmail
         let fakeUser = User(

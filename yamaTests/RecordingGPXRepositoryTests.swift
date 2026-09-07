@@ -79,10 +79,30 @@ struct RecordingGPXRepositoryTests {
         )
 
         #expect(first != second)
-        #expect(second.lastPathComponent == "morning_2.gpx")
+        #expect(UUID(uuidString: first.deletingPathExtension().lastPathComponent) != nil)
+        #expect(UUID(uuidString: second.deletingPathExtension().lastPathComponent) != nil)
     }
 
-    @Test func updateSavedRecordingInfoRenamesFileAndRewritesNotes() throws {
+    @Test func deleteAllSavedRecordingsRemovesOnlyRequestedUserData() throws {
+        let repository = RecordingGPXRepository(filesDirectoryURL: try temporaryDirectory())
+        _ = try repository.saveRoute(
+            userID: "user-1",
+            route: makeRoute(name: "Mine", exportedAt: 1_700_000_000_000, regionID: "region-1"),
+            requestedFileName: "mine"
+        )
+        _ = try repository.saveRoute(
+            userID: "user-2",
+            route: makeRoute(name: "Theirs", exportedAt: 1_700_000_000_000, regionID: "region-1"),
+            requestedFileName: "theirs"
+        )
+
+        try repository.deleteAllSavedRecordings(userID: "user-1")
+
+        #expect(repository.listAllSavedRecordings(forUserID: "user-1").isEmpty)
+        #expect(repository.listAllSavedRecordings(forUserID: "user-2").map(\.name) == ["Theirs"])
+    }
+
+    @Test func updateSavedRecordingInfoPreservesIDAndRewritesNotes() throws {
         let directory = try temporaryDirectory()
         let repository = RecordingGPXRepository(filesDirectoryURL: directory)
         _ = try repository.saveRoute(
@@ -101,7 +121,8 @@ struct RecordingGPXRepositoryTests {
         let reparsed = try #require(repository.loadSavedRoute(updated))
         let contents = try String(contentsOf: updated.backingFileURL, encoding: .utf8)
 
-        #expect(updated.backingFileURL.lastPathComponent == "scenic_route_01.gpx")
+        #expect(updated.backingFileURL == original.backingFileURL)
+        #expect(updated.id == original.id)
         #expect(updated.name == "Scenic Route 01")
         #expect(updated.notes == "Water near creek")
         #expect(reparsed.name == "Scenic Route 01")

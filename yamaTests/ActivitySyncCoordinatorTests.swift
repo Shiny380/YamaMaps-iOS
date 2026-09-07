@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct ActivitySyncCoordinatorTests {
-    @Test func reconcileRemovesSyncStateWhenCloudActivityWasDeletedElsewhere() async throws {
+    @Test func reconcileMarksSyncStateRemoteMissingWhenCloudActivityWasDeletedElsewhere() async throws {
         let fixture = try makeFixture(content: "local route")
         defer { fixture.cleanup() }
         let cloud = ActivityReconcileCloudStub(responses: [[], []])
@@ -12,8 +12,13 @@ struct ActivitySyncCoordinatorTests {
 
         _ = try await coordinator.reconcile(userID: fixture.userID, recordings: [fixture.recording])
 
-        #expect(try fixture.store.state(userID: fixture.userID, recordingID: fixture.recording.id) == nil)
+        let state = try fixture.store.state(userID: fixture.userID, recordingID: fixture.recording.id)
+        #expect(state?.status == .remoteMissing)
+        #expect(state?.version == nil)
+        #expect(state?.syncEnabled == true)
+        #expect(state?.lastError == "Cloud copy was deleted.")
         #expect(FileManager.default.fileExists(atPath: fixture.recording.backingFileURL.path))
+        #expect(cloud.createdActivityIDs.isEmpty)
         #expect(cloud.updatedActivityIDs.isEmpty)
     }
 
@@ -30,6 +35,20 @@ struct ActivitySyncCoordinatorTests {
         #expect(cloud.updatedActivityIDs.isEmpty)
     }
 
+    @Test func reconcileDoesNotUploadLocalChanges() async throws {
+        let fixture = try makeFixture(content: "changed local route", stateContent: "original route")
+        defer { fixture.cleanup() }
+        let cloud = ActivityReconcileCloudStub(responses: [[activitySummary(id: fixture.state.activityID)]])
+        let coordinator = ActivitySyncCoordinator(store: fixture.store, cloud: cloud)
+
+        let result = try await coordinator.reconcile(userID: fixture.userID, recordings: [fixture.recording])
+
+        #expect(result.syncedRecordingIDs.isEmpty)
+        #expect(cloud.createdActivityIDs.isEmpty)
+        #expect(cloud.updatedActivityIDs.isEmpty)
+        #expect(try fixture.store.state(userID: fixture.userID, recordingID: fixture.recording.id) == fixture.state)
+    }
+
     @Test func reconcileKeepsSyncStateWhenCloudListFails() async throws {
         let fixture = try makeFixture(content: "local route")
         defer { fixture.cleanup() }
@@ -43,7 +62,7 @@ struct ActivitySyncCoordinatorTests {
         #expect(try fixture.store.state(userID: fixture.userID, recordingID: fixture.recording.id) == fixture.state)
     }
 
-    @Test func reconcileDoesNotUpdateLocallyChangedActivityMissingFromCloud() async throws {
+    @Test func reconcileDoesNotRecreateLocallyChangedActivityMissingFromCloud() async throws {
         let fixture = try makeFixture(content: "changed local route", stateContent: "original route")
         defer { fixture.cleanup() }
         let cloud = ActivityReconcileCloudStub(responses: [[], []])
@@ -51,7 +70,36 @@ struct ActivitySyncCoordinatorTests {
 
         _ = try await coordinator.reconcile(userID: fixture.userID, recordings: [fixture.recording])
 
-        #expect(try fixture.store.state(userID: fixture.userID, recordingID: fixture.recording.id) == nil)
+        #expect(try fixture.store.state(userID: fixture.userID, recordingID: fixture.recording.id)?.status == .remoteMissing)
+        #expect(cloud.createdActivityIDs.isEmpty)
+        #expect(cloud.updatedActivityIDs.isEmpty)
+    }
+
+    @Test func reconcileRestoresRemoteMissingStateWhenCloudActivityReappears() async throws {
+        let fixture = try makeFixture(content: "local route")
+        defer { fixture.cleanup() }
+        try fixture.store.save(
+            ActivitySyncState(
+                recordingID: fixture.state.recordingID,
+                activityID: fixture.state.activityID,
+                contentHash: fixture.state.contentHash,
+                syncEnabled: true,
+                status: .remoteMissing,
+                lastError: "Cloud copy was deleted."
+            ),
+            userID: fixture.userID
+        )
+        let remote = activitySummary(id: fixture.state.activityID)
+        let cloud = ActivityReconcileCloudStub(responses: [[remote], [remote]])
+        let coordinator = ActivitySyncCoordinator(store: fixture.store, cloud: cloud)
+
+        _ = try await coordinator.reconcile(userID: fixture.userID, recordings: [fixture.recording])
+
+        let state = try fixture.store.state(userID: fixture.userID, recordingID: fixture.recording.id)
+        #expect(state?.status == .clean)
+        #expect(state?.version == remote.version)
+        #expect(state?.lastError == nil)
+        #expect(cloud.createdActivityIDs.isEmpty)
         #expect(cloud.updatedActivityIDs.isEmpty)
     }
 
@@ -62,8 +110,22 @@ struct ActivitySyncCoordinatorTests {
         let cloud = ActivityReconcileCloudStub()
         let coordinator = ActivitySyncCoordinator(store: fixture.store, cloud: cloud)
 
-        try await coordinator.processPendingDeletes(userID: fixture.userID)
+        let deletedActivityIDs = try await coordinator.processPendingDeletes(userID: fixture.userID)
 
+        #expect(deletedActivityIDs == [fixture.state.activityID])
+        #expect(cloud.deletedActivityIDs == [fixture.state.activityID])
+        #expect(try fixture.store.state(userID: fixture.userID, recordingID: fixture.recording.id) == nil)
+    }
+
+    @Test func disableSyncReturnsDeletedActivityID() async throws {
+        let fixture = try makeFixture(content: "local route")
+        defer { fixture.cleanup() }
+        let cloud = ActivityReconcileCloudStub()
+        let coordinator = ActivitySyncCoordinator(store: fixture.store, cloud: cloud)
+
+        let deletedActivityID = try await coordinator.disableSync(userID: fixture.userID, recording: fixture.recording)
+
+        #expect(deletedActivityID == fixture.state.activityID)
         #expect(cloud.deletedActivityIDs == [fixture.state.activityID])
         #expect(try fixture.store.state(userID: fixture.userID, recordingID: fixture.recording.id) == nil)
     }
@@ -77,8 +139,9 @@ struct ActivitySyncCoordinatorTests {
         )
         let coordinator = ActivitySyncCoordinator(store: fixture.store, cloud: cloud)
 
-        try await coordinator.processPendingDeletes(userID: fixture.userID)
+        let deletedActivityIDs = try await coordinator.processPendingDeletes(userID: fixture.userID)
 
+        #expect(deletedActivityIDs.isEmpty)
         #expect(cloud.deletedActivityIDs == [fixture.state.activityID])
         #expect(try fixture.store.state(userID: fixture.userID, recordingID: fixture.recording.id)?.deletionPending == true)
     }
@@ -132,6 +195,7 @@ private final class ActivityReconcileCloudStub: ActivityCloudDataSource {
     private var responses: [[ActivityCloudSummary]]
     private let listError: Error?
     private let deleteError: Error?
+    private(set) var createdActivityIDs: [String] = []
     private(set) var updatedActivityIDs: [String] = []
     private(set) var deletedActivityIDs: [String] = []
 
@@ -147,7 +211,8 @@ private final class ActivityReconcileCloudStub: ActivityCloudDataSource {
     }
 
     func createActivity(activityID: String, gpx: Data) async throws -> ActivityCloudUpsertResponse {
-        ActivityCloudUpsertResponse(activityID: activityID, version: 1, created: true)
+        createdActivityIDs.append(activityID)
+        return ActivityCloudUpsertResponse(activityID: activityID, version: 1, created: true)
     }
 
     func updateActivity(activityID: String, gpx: Data) async throws -> ActivityCloudUpsertResponse {

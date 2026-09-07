@@ -10,7 +10,15 @@ struct ActivityCloudAPI {
     }
 
     func listActivities() async throws -> ActivityCloudListResponse {
-        try decode(ActivityCloudListResponse.self, response: try await send(url: try endpoints.activityListURL()), label: "activity list")
+        try decode(
+            ActivityCloudListResponse.self,
+            response: try await send(
+                url: try endpoints.activityListURL(),
+                cachePolicy: .reloadIgnoringLocalCacheData,
+                headers: ["Cache-Control": "no-cache, no-store, max-age=0", "Pragma": "no-cache"]
+            ),
+            label: "activity list"
+        )
     }
 
     func getActivity(activityID: String) async throws -> ActivityCloudSummary {
@@ -46,8 +54,17 @@ struct ActivityCloudAPI {
         )
     }
 
-    private func send(url: URL, method: HTTPMethod = .get, headers: [String: String] = [:], body: Data? = nil) async throws -> HTTPResponse {
-        try await ActivityHTTPTransport.execute(request: HTTPRequest(url: url, method: method, headers: headers, body: body), with: client)
+    private func send(
+        url: URL,
+        method: HTTPMethod = .get,
+        cachePolicy: HTTPCachePolicy = .useProtocolCachePolicy,
+        headers: [String: String] = [:],
+        body: Data? = nil
+    ) async throws -> HTTPResponse {
+        try await ActivityHTTPTransport.execute(
+            request: HTTPRequest(url: url, method: method, cachePolicy: cachePolicy, headers: headers, body: body),
+            with: client
+        )
     }
 
     private func decode<T: Decodable>(_ type: T.Type, response: HTTPResponse, label: String) throws -> T {

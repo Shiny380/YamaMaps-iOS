@@ -12,7 +12,13 @@ struct GeoJSONCloudAPITests {
         let response = try await api.listPrivateDocuments()
 
         #expect(response.documents.isEmpty)
-        #expect(transport.requests == [HTTPRequest(url: URL(string: "https://example.com/v1/be/geojson/list")!)])
+        #expect(transport.requests == [
+            HTTPRequest(
+                url: URL(string: "https://example.com/v1/be/geojson/list")!,
+                cachePolicy: .reloadIgnoringLocalCacheData,
+                headers: ["Cache-Control": "no-cache, no-store, max-age=0", "Pragma": "no-cache"]
+            )
+        ])
     }
 
     @Test func privateDetailAndDownloadUseExpectedRoutes() async throws {

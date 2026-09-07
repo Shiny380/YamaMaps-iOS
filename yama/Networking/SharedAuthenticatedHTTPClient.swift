@@ -11,13 +11,31 @@ enum HTTPMethod: String, Sendable {
 enum HTTPCachePolicy: Equatable, Sendable {
     case useProtocolCachePolicy
     case reloadIgnoringLocalCacheData
+    case reloadIgnoringLocalAndRemoteCacheData
+    case returnCacheDataElseLoad
+    case returnCacheDataDontLoad
+    case reloadRevalidatingCacheData
+
+    init(_ policy: URLRequest.CachePolicy) {
+        switch policy {
+        case .useProtocolCachePolicy: self = .useProtocolCachePolicy
+        case .reloadIgnoringLocalCacheData: self = .reloadIgnoringLocalCacheData
+        case .reloadIgnoringLocalAndRemoteCacheData: self = .reloadIgnoringLocalAndRemoteCacheData
+        case .returnCacheDataElseLoad: self = .returnCacheDataElseLoad
+        case .returnCacheDataDontLoad: self = .returnCacheDataDontLoad
+        case .reloadRevalidatingCacheData: self = .reloadRevalidatingCacheData
+        @unknown default: self = .useProtocolCachePolicy
+        }
+    }
 
     var urlRequestValue: URLRequest.CachePolicy {
         switch self {
-        case .useProtocolCachePolicy:
-            .useProtocolCachePolicy
-        case .reloadIgnoringLocalCacheData:
-            .reloadIgnoringLocalCacheData
+        case .useProtocolCachePolicy: .useProtocolCachePolicy
+        case .reloadIgnoringLocalCacheData: .reloadIgnoringLocalCacheData
+        case .reloadIgnoringLocalAndRemoteCacheData: .reloadIgnoringLocalAndRemoteCacheData
+        case .returnCacheDataElseLoad: .returnCacheDataElseLoad
+        case .returnCacheDataDontLoad: .returnCacheDataDontLoad
+        case .reloadRevalidatingCacheData: .reloadRevalidatingCacheData
         }
     }
 }

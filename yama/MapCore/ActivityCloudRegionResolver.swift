@@ -126,7 +126,7 @@ func buildActivityLibraryGroups(
         LibraryActivityGroup(
             id: regionID,
             title: group.0,
-            items: group.1.sorted(by: libraryActivityRowTimestampAscending)
+            items: group.1.sorted(by: libraryActivityRowTimestampDescending)
         )
     }
     .sorted {
@@ -138,11 +138,11 @@ func buildActivityLibraryGroups(
 }
 
 
-func libraryActivityRowTimestampAscending(_ lhs: LibraryActivityRow, _ rhs: LibraryActivityRow) -> Bool {
+func libraryActivityRowTimestampDescending(_ lhs: LibraryActivityRow, _ rhs: LibraryActivityRow) -> Bool {
     let leftTimestamp = libraryActivityRowTimestamp(lhs)
     let rightTimestamp = libraryActivityRowTimestamp(rhs)
     if leftTimestamp != rightTimestamp {
-        return leftTimestamp < rightTimestamp
+        return leftTimestamp > rightTimestamp
     }
     return lhs.id < rhs.id
 }

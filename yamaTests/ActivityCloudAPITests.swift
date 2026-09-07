@@ -29,13 +29,22 @@ struct ActivityCloudAPITests {
         let downloaded = try await makeAPI(transport: downloadTransport).downloadGPX(activityID: "a-1")
 
         #expect(listTransport.requests[0].url.absoluteString == "https://example.com/v1/be/activities/list")
+        #expect(listTransport.requests[0].cachePolicy == .reloadIgnoringLocalCacheData)
+        #expect(listTransport.requests[0].headers["Cache-Control"] == "no-cache, no-store, max-age=0")
+        #expect(listTransport.requests[0].headers["Pragma"] == "no-cache")
         #expect(list.activities[0].createdAt == "2026-06-15T00:00:00Z")
         #expect(list.activities[0].updatedAt == "2026-06-16T00:00:00Z")
         #expect(downloadTransport.requests[0].url.absoluteString == "https://example.com/v1/be/activities/a-1/gpx")
         #expect(downloaded == rawBytes)
     }
 
+    @Test func restoreFailureMessagesExplainLikelyCause() {
+        #expect(activityRestoreFailureMessage(ActivityHTTPError.notFound(statusCode: 404, responseBody: Data())) == "Cloud activity no longer exists.")
+        #expect(activityRestoreFailureMessage(RecordingGPXRepositoryError.noValidTrackPoints) == "Cloud activity has no valid track points.")
+    }
+
     @Test func mapsEntitlementAndConflictErrors() {
+        #expect(ActivityHTTPTransport.mapError(statusCode: 402, responseBody: Data()) == .entitlementRequired(statusCode: 402, responseBody: Data()))
         #expect(ActivityHTTPTransport.mapError(statusCode: 403, responseBody: Data()) == .entitlementRequired(statusCode: 403, responseBody: Data()))
         #expect(ActivityHTTPTransport.mapError(statusCode: 409, responseBody: Data()) == .contentConflict(statusCode: 409, responseBody: Data()))
     }

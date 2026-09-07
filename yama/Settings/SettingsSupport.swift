@@ -1,7 +1,5 @@
-import Foundation
 import CoreGraphics
 
-let buyMeACoffeeURLString = "https://buymeacoffee.com/dmcdev"
 let settingsBottomActionButtonHeight: CGFloat = 40
 let settingsDockOptionMinWidth: CGFloat = 84
 let feedbackMinimumCharacterCount = 20

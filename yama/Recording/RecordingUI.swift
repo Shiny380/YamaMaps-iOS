@@ -223,7 +223,7 @@ struct RecordingPickerSheetView: View {
 
     private var activityRows: [LibraryActivityRow] {
         (rows.map(LibraryActivityRow.local) + cloudOnlyActivities.map(LibraryActivityRow.cloud))
-            .sorted(by: libraryActivityRowTimestampAscending)
+            .sorted(by: libraryActivityRowTimestampDescending)
     }
 }
 
@@ -264,15 +264,18 @@ struct RecordingSaveDialogView: View {
 
 struct RecordingInfoContextualAction {
     let title: String
+    let role: ButtonRole?
     let confirmationCopy: DestructiveActionDialogCopy?
     let action: () async -> Void
 
     init(
         title: String,
+        role: ButtonRole? = nil,
         confirmationCopy: DestructiveActionDialogCopy? = nil,
         action: @escaping () async -> Void
     ) {
         self.title = title
+        self.role = role
         self.confirmationCopy = confirmationCopy
         self.action = action
     }
@@ -346,21 +349,18 @@ struct RecordingInfoEditorView: View {
                     Section("Cloud") {
                         LibrarySyncStatusChipView(chip: syncChip)
                         if let syncAction {
-                            Button {
+                            SavedCanvasSectionActionButton(
+                                syncAction.title,
+                                role: syncAction.role,
+                                isEnabled: !isPerformingSyncAction,
+                                isPending: isPerformingSyncAction
+                            ) {
                                 if syncAction.confirmationCopy != nil {
                                     isPresentingSyncActionConfirmation = true
                                 } else {
                                     performSyncAction(syncAction)
                                 }
-                            } label: {
-                                if isPerformingSyncAction {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                } else {
-                                    Text(syncAction.title)
-                                }
                             }
-                            .disabled(isPerformingSyncAction)
                         }
                     }
                 }

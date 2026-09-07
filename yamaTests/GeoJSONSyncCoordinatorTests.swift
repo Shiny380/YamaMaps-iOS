@@ -215,11 +215,34 @@ struct GeoJSONSyncCoordinatorTests {
             )
         ))
         let api = FakeGeoJSONPrivateCloudDataSource()
-        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api, nowProvider: { 9_000 })
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let remoteCacheStore = GeoJSONRemoteCacheStore(filesDirectoryURL: directory)
+        try remoteCacheStore.save(
+            GeoJSONRemoteCache(
+                inferenceContextKey: "",
+                entries: [
+                    GeoJSONRemoteCacheEntry(
+                        summary: GeoJSONPrivateDocumentListItem(documentID: "doc-7", name: "Plan", version: 1, sizeBytes: 1, publishedSlug: nil),
+                        geometryKey: "",
+                        inferredRegionID: "region-1",
+                        isRegionUnmatched: false
+                    )
+                ]
+            ),
+            userID: "user-1"
+        )
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: api,
+            remoteCacheStore: remoteCacheStore,
+            nowProvider: { 9_000 }
+        )
 
         let updated = try await coordinator.disableSync(userID: "user-1", regionID: "region-1", canvasID: "doc-7")
 
         #expect(api.deletedDocumentIDs == ["doc-7"])
+        #expect(try remoteCacheStore.load(userID: "user-1").entries.isEmpty)
         #expect(updated?.cloud == SavedCanvasCloudState())
         #expect(updated?.publish == SavedCanvasPublishState())
     }

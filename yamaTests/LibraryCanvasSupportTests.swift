@@ -98,9 +98,9 @@ struct LibraryCanvasSupportTests {
         )
 
         #expect(groups.map(\.regionDisplayLabel) == ["Alpha Range", "Beta Plateau"])
-        #expect(groups.first?.items.map(\.canvas.id) == ["canvas-1", "canvas-2"])
-        #expect(groups.first?.items.last?.sync.label == "Synced")
-        #expect(groups.first?.items.last?.showsPublishedBadge == true)
+        #expect(groups.first?.items.map(\.canvas.id) == ["canvas-2", "canvas-1"])
+        #expect(groups.first?.items.first?.sync.label == "Synced")
+        #expect(groups.first?.items.first?.showsPublishedBadge == true)
     }
 
     @Test func buildRecordingLibraryGroupsUsesRecordingRegionMetadataForGrouping() {
@@ -114,10 +114,10 @@ struct LibraryCanvasSupportTests {
 
         #expect(groups.count == 1)
         #expect(groups.first?.regionDisplayLabel == "Gamma Basin")
-        #expect(groups.first?.items.map(\.recording.id) == ["recording-2", "recording-1"])
+        #expect(groups.first?.items.map(\.recording.id) == ["recording-1", "recording-2"])
     }
 
-    @Test func buildPlanLibraryGroupsSortsLocalAndCloudRowsByUpdatedAtAscending() {
+    @Test func buildPlanLibraryGroupsSortsLocalAndCloudRowsByUpdatedAtDescending() {
         let localGroups = buildCanvasLibraryGroups(
             canvases: [savedCanvas(id: "local", regionID: "gamma", updatedAt: 2_000)],
             regionLabelsByID: ["gamma": "Gamma Basin"]
@@ -138,7 +138,7 @@ struct LibraryCanvasSupportTests {
 
         let groups = buildPlanLibraryGroups(localGroups: localGroups, cloudOnlyRows: [cloud])
 
-        #expect(groups.first?.items.map(\.id) == ["cloud:cloud", "local:local"])
+        #expect(groups.first?.items.map(\.id) == ["local:local", "cloud:cloud"])
     }
 
     @Test func buildActivityLibraryGroupsMergesLocalAndCloudRowsByCanonicalRegionID() {
@@ -164,7 +164,7 @@ struct LibraryCanvasSupportTests {
         #expect(groups.count == 1)
         #expect(groups[0].title == "Gamma Basin")
         #expect(groups[0].items.count == 2)
-        #expect(groups[0].items.map(\.id) == ["local:recording-1", "cloud:activity-1"])
+        #expect(groups[0].items.map(\.id) == ["cloud:activity-1", "local:recording-1"])
     }
 
     @Test func filteredCloudOnlyActivitiesNormalizesRegionIDs() {
@@ -199,6 +199,9 @@ struct LibraryCanvasSupportTests {
                 cloud: SavedCanvasCloudState(syncEnabled: false, syncStatus: .localOnly, deleteState: .softDeletedPublished, restorableCloudDocumentID: "doc")
             )
         )
+        let remoteMissing = buildLibraryCanvasSyncUIState(
+            canvas: savedCanvas(id: "missing", regionID: "r", updatedAt: 1, cloud: SavedCanvasCloudState(syncEnabled: false, syncStatus: .localOnly, deleteState: .remoteMissing))
+        )
         let dirty = buildLibraryCanvasSyncUIState(
             canvas: savedCanvas(id: "c", regionID: "r", updatedAt: 1, cloud: SavedCanvasCloudState(syncEnabled: true, syncStatus: .dirty))
         )
@@ -209,6 +212,9 @@ struct LibraryCanvasSupportTests {
         #expect(localOnly.badge == .localOnly)
         #expect(localOnly.label == "Local only")
         #expect(disabled.label == "Local only")
+        #expect(remoteMissing.badge == .remoteMissing)
+        #expect(remoteMissing.label == "Cloud copy removed")
+        #expect(remoteMissing.chip.kind == .failed)
         #expect(dirty.retryAvailable)
         #expect(conflict.badge == LibraryCanvasSyncBadge.conflict)
         #expect(conflict.conflictPrompt != nil)
@@ -272,7 +278,8 @@ struct LibraryCanvasSupportTests {
         #expect(deleteConfirmation.hasCloudCopy)
         #expect(buildLibraryEnableSyncSuccessMessage(canvas: syncedPublished) == "Sync enabled. Uploading latest plan.")
         #expect(buildLibraryDisableSyncSuccessMessage(canvas: syncedPublished) == "Private sync disabled. Published copy deleted.")
-        #expect(buildLibraryDeleteCanvasSuccessMessage(canvas: syncedPublished) == "Plan deleted from device and cloud.")
+        #expect(buildLibraryDeleteCanvasSuccessMessage(deleteCloudCopy: true) == "Plan deleted from device and cloud.")
+        #expect(buildLibraryDeleteCanvasSuccessMessage(deleteCloudCopy: false) == "Plan deleted from this device.")
         #expect(buildLibraryConflictResolutionSuccessMessage(action: .overwriteCloud) == "Cloud version overwritten with local plan.")
         #expect(buildLibraryRetrySyncSuccessMessage() == "Plan sync finished.")
     }

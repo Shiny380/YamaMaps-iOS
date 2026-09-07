@@ -3,20 +3,19 @@ import Testing
 @testable import yama
 
 struct ActivitySyncStoreTests {
-    @Test func movesPersistedStateWhenRecordingIsRenamed() throws {
+    @Test func removesStaleStatesButRetainsPendingDeletion() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = ActivitySyncStore(filesDirectoryURL: directory)
-        let state = ActivitySyncState(recordingID: "/routes/old.gpx", activityID: "activity-1", contentHash: "hash", version: 2, syncEnabled: true, status: .clean)
+        try store.save(ActivitySyncState(recordingID: "active", activityID: "active-cloud", contentHash: "hash", version: 1, syncEnabled: true, status: .clean), userID: "user-1")
+        try store.save(ActivitySyncState(recordingID: "stale", activityID: "stale-cloud", contentHash: "hash", version: 1, syncEnabled: true, status: .clean), userID: "user-1")
+        try store.save(ActivitySyncState(recordingID: "pending", activityID: "pending-cloud", contentHash: "hash", version: 1, syncEnabled: false, status: .error, deletionPending: true), userID: "user-1")
 
-        try store.save(state, userID: "user-1")
-        try store.move(userID: "user-1", from: "/routes/old.gpx", to: "/routes/new.gpx")
+        try store.removeStaleStates(userID: "user-1", activeRecordingIDs: ["active"])
 
-        #expect(try store.state(userID: "user-1", recordingID: "/routes/old.gpx") == nil)
-        let moved = try #require(try store.state(userID: "user-1", recordingID: "/routes/new.gpx"))
-        #expect(moved.activityID == "activity-1")
-        #expect(moved.version == 2)
-        #expect(moved.status == .clean)
+        #expect(try store.state(userID: "user-1", recordingID: "active") != nil)
+        #expect(try store.state(userID: "user-1", recordingID: "stale") == nil)
+        #expect(try store.state(userID: "user-1", recordingID: "pending") != nil)
     }
 
     @Test func persistsPendingDeleteForUploadedActivity() throws {

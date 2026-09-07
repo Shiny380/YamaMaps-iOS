@@ -26,7 +26,25 @@ struct LibraryStoreTests {
         #expect(store.content.canvasGroups.first?.items.first?.canvas.id == "canvas-1")
     }
 
-    @Test func remoteReconciliationRunsOnceUntilForced() async {
+    @Test func refreshLoadedLocalContentReloadsOnlyAfterInitialLoad() async {
+        let counter = LibraryStoreCallCounter()
+        let store = LibraryStore(
+            userID: "user-1",
+            canvasRepository: CanvasRepository(),
+            localContentLoader: { _, _, _ in
+                counter.increment()
+                return buildLibraryLocalLoadResult(canvases: [], recordings: [], regionLabelsByID: [:])
+            }
+        )
+
+        await store.refreshLoadedLocalContent()
+        await store.ensureLocalContent(availableRegionsRoot: nil, offlineRegions: [])
+        await store.refreshLoadedLocalContent()
+
+        #expect(counter.value == 2)
+    }
+
+    @Test func remoteReconciliationRunsForEveryRequest() async {
         let reconciler = LibraryStoreReconciler()
         let store = LibraryStore(
             userID: "user-1",
@@ -42,11 +60,11 @@ struct LibraryStoreTests {
         )
 
         await store.ensureLocalContent(availableRegionsRoot: nil, offlineRegions: [])
-        await store.reconcileRemoteContentIfNeeded()
-        await store.reconcileRemoteContentIfNeeded()
-        await store.reconcileRemoteContentIfNeeded(force: true)
+        await store.reconcileRemoteContent()
+        await store.reconcileRemoteContent()
+        await store.reconcileRemoteContent()
 
-        #expect(reconciler.requestCount == 2)
+        #expect(reconciler.requestCount == 3)
     }
 }
 

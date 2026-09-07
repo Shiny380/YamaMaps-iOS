@@ -31,6 +31,19 @@ struct GeoJSONRemoteCacheStoreTests {
         #expect(try store.load(userID: "user-1") == cache)
     }
 
+    @Test func upsertRetainsCloudPlanForLocalOnlyDeletion() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = GeoJSONRemoteCacheStore(filesDirectoryURL: directory)
+
+        try store.upsert(userID: "user-1", summary: summary("plan-1"), inferredRegionID: "region-1")
+
+        let entry = try #require(store.load(userID: "user-1").entries.first)
+        #expect(entry.summary.documentID == "plan-1")
+        #expect(entry.inferredRegionID == "region-1")
+        #expect(!entry.isRegionUnmatched)
+    }
+
     @Test func loadsRemoteCacheWrittenBeforeTimestampsWereAdded() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -51,7 +51,7 @@ struct MapScreenView: View {
     let onActivityStateChange: (MapActivityState) -> Void
     let onRecordingChanged: () -> Void
     let activitySyncStateForRecording: (SavedRouteRecording) -> ActivitySyncState?
-    let onActivitySyncAction: (LibraryActivitySyncAction, SavedRouteRecording) async throws -> Void
+    let onActivitySyncAction: (LibraryActivitySyncAction, SavedRouteRecording) async throws -> Bool
     let onDeleteSavedRecording: (SavedRouteRecording, Bool) async throws -> Void
     let onBeginDrawing: () -> Void
     let onRequestCloseDrawing: (@escaping @MainActor @Sendable () -> Void) -> Void
@@ -63,7 +63,7 @@ struct MapScreenView: View {
     let onLoadSavedCanvas: (SavedCanvas) -> Void
     let onDeleteSavedCanvas: (SavedCanvas, Bool) async throws -> Void
     let onRestoreCloudPlan: (CloudOnlyPlanRow) async throws -> Void
-    let onRestoreRemoteActivity: (CloudOnlyActivityRow) async throws -> Void
+    let onRestoreRemoteActivity: (CloudOnlyActivityRow) async throws -> Bool
     let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?
     let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
     let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
@@ -163,7 +163,7 @@ struct MapScreenView: View {
         onActivityStateChange: @escaping (MapActivityState) -> Void,
         onRecordingChanged: @escaping () -> Void,
         activitySyncStateForRecording: @escaping (SavedRouteRecording) -> ActivitySyncState?,
-        onActivitySyncAction: @escaping (LibraryActivitySyncAction, SavedRouteRecording) async throws -> Void,
+        onActivitySyncAction: @escaping (LibraryActivitySyncAction, SavedRouteRecording) async throws -> Bool,
         onDeleteSavedRecording: @escaping (SavedRouteRecording, Bool) async throws -> Void,
         onBeginDrawing: @escaping () -> Void,
         onRequestCloseDrawing: @escaping (@escaping @MainActor @Sendable () -> Void) -> Void,
@@ -175,7 +175,7 @@ struct MapScreenView: View {
         onLoadSavedCanvas: @escaping (SavedCanvas) -> Void,
         onDeleteSavedCanvas: @escaping (SavedCanvas, Bool) async throws -> Void,
         onRestoreCloudPlan: @escaping (CloudOnlyPlanRow) async throws -> Void,
-        onRestoreRemoteActivity: @escaping (CloudOnlyActivityRow) async throws -> Void,
+        onRestoreRemoteActivity: @escaping (CloudOnlyActivityRow) async throws -> Bool,
         onSaveActiveCanvas: @escaping (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?,
         onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void,
         onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas,
@@ -572,7 +572,7 @@ struct MapScreenView: View {
         }
         let cloud = cloudOnlyPlans(forRegionID: regionID, from: cloudOnlyPlanRows)
             .map(LibraryPlanRow.cloud)
-        return (local + cloud).sorted(by: libraryPlanRowTimestampAscending)
+        return (local + cloud).sorted(by: libraryPlanRowTimestampDescending)
     }
 
     private var mapRecordingRows: [LibraryRecordingRow] {
@@ -1458,11 +1458,13 @@ struct MapScreenView: View {
 
     private func restoreRemoteActivity(_ row: CloudOnlyActivityRow) async {
         do {
-            _ = try await onRestoreRemoteActivity(row)
+            guard try await onRestoreRemoteActivity(row) else {
+                return
+            }
             refreshSavedRecordings()
             showToast("Activity restored")
         } catch {
-            showToast("Failed to restore activity")
+            showToast(activityRestoreFailureMessage(error))
         }
     }
 
@@ -1519,6 +1521,7 @@ struct MapScreenView: View {
         guard let action = buildLibraryActivitySyncUIState(state: recordingInfoSyncState).action else { return nil }
         return RecordingInfoContextualAction(
             title: action.label,
+            role: action == .disable ? .destructive : nil,
             confirmationCopy: action == .disable ? buildActivityDisableSyncDialogCopy() : nil
         ) {
             await performRecordingInfoSyncAction(action, recording: recording)
@@ -1527,10 +1530,12 @@ struct MapScreenView: View {
 
     private func performRecordingInfoSyncAction(_ action: LibraryActivitySyncAction, recording: SavedRouteRecording) async {
         do {
-            try await onActivitySyncAction(action, recording)
+            guard try await onActivitySyncAction(action, recording) else {
+                return
+            }
             recordingInfoSyncState = activitySyncStateForRecording(recording)
         } catch {
-            showToast("Activity sync failed")
+            return
         }
     }
 

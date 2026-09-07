@@ -53,6 +53,29 @@ struct GeoJSONRemoteCacheStore: @unchecked Sendable {
         return try JSONDecoder().decode(GeoJSONRemoteCache.self, from: Data(contentsOf: url))
     }
 
+    func remove(userID: String, documentID: String) throws {
+        let cache = try load(userID: userID)
+        let entries = cache.entries.filter { $0.summary.documentID != documentID }
+        guard entries.count != cache.entries.count else { return }
+        try save(GeoJSONRemoteCache(inferenceContextKey: cache.inferenceContextKey, entries: entries), userID: userID)
+    }
+
+    func upsert(
+        userID: String,
+        summary: GeoJSONPrivateDocumentListItem,
+        inferredRegionID: String?
+    ) throws {
+        let cache = try load(userID: userID)
+        let entry = GeoJSONRemoteCacheEntry(
+            summary: summary,
+            geometryKey: geoJSONSummaryGeometryKey(summary),
+            inferredRegionID: inferredRegionID,
+            isRegionUnmatched: inferredRegionID == nil
+        )
+        let entries = cache.entries.filter { $0.summary.documentID != summary.documentID } + [entry]
+        try save(GeoJSONRemoteCache(inferenceContextKey: cache.inferenceContextKey, entries: entries), userID: userID)
+    }
+
     func save(_ cache: GeoJSONRemoteCache, userID: String) throws {
         let url = cacheURL(userID: userID)
         try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

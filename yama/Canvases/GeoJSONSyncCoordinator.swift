@@ -323,6 +323,7 @@ final class GeoJSONSyncCoordinator {
 
         do {
             try await cloudDataSource.deletePrivateDocument(documentID: documentID)
+            try remoteCacheStore.remove(userID: userID, documentID: documentID)
             let updated = normalizeLocalOnlyCanvas(
                 canvas.copying(publish: SavedCanvasPublishState())
             )

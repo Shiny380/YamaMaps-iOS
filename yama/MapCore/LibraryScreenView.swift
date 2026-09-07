@@ -628,7 +628,7 @@ struct LibraryScreenView: View {
                 dismissCanvasInfoEditor()
             }
             await reloadLibrary()
-            showToast(buildLibraryDeleteCanvasSuccessMessage(canvas: savedCanvas))
+            showToast(buildLibraryDeleteCanvasSuccessMessage(deleteCloudCopy: deleteCloudCopy))
         } catch {
             showToast(resolveLibraryActionErrorMessage(error, fallback: "Couldn't delete this plan right now."))
         }
@@ -834,6 +834,7 @@ struct LibraryScreenView: View {
         guard let action else { return nil }
         return RecordingInfoContextualAction(
             title: action.label,
+            role: action == .disable ? .destructive : nil,
             confirmationCopy: action == .disable ? buildActivityDisableSyncDialogCopy() : nil
         ) {
             await performRecordingSyncAction(action, recording: recording)
@@ -842,22 +843,26 @@ struct LibraryScreenView: View {
 
     private func performRecordingSyncAction(_ action: LibraryActivitySyncAction, recording: SavedRouteRecording) async {
         do {
-            try await controller.performActivitySyncAction(action, recording: recording)
+            guard try await controller.performActivitySyncAction(action, recording: recording) else {
+                return
+            }
             await reloadLibrary()
             recordingInfoSyncState = controller.activitySyncState(recording)
         } catch {
-            showToast("Activity sync failed")
+            return
         }
     }
 
     private func restoreRemoteActivity(_ row: CloudOnlyActivityRow) async {
         do {
-            _ = try await controller.restoreRemoteActivity(row)
+            guard try await controller.restoreRemoteActivity(row) != nil else {
+                return
+            }
             await controller.reconcileActivityCloud()
             await reloadLibrary()
             showToast("Activity restored")
         } catch {
-            showToast("Failed to restore activity")
+            showToast(activityRestoreFailureMessage(error))
         }
     }
 

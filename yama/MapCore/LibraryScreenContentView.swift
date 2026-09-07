@@ -48,7 +48,8 @@ struct LibraryScreenContentView: View {
                             onExportRequested: onRecordingExportRequested,
                             onInfoRequested: onRecordingInfoRequested,
                             onDeleteRequested: onRecordingDeleteRequested,
-                            onRemoteActivityRestoreRequested: onRemoteActivityRestoreRequested
+                            onRemoteActivityRestoreRequested: onRemoteActivityRestoreRequested,
+                            onRefreshRequested: onRefreshRequested
                         )
                     } else if selectedTab.wrappedValue == .plans, !content.canvasGroups.isEmpty || !content.cloudOnlyPlanRows.isEmpty {
                         LibraryCanvasGroupListView(
@@ -60,19 +61,18 @@ struct LibraryScreenContentView: View {
                             onExportRequested: onCanvasExportRequested,
                             onInfoRequested: onCanvasInfoRequested,
                             onDeleteRequested: onCanvasDeleteRequested,
-                            onCloudPlanRestoreRequested: onCloudPlanRestoreRequested
+                            onCloudPlanRestoreRequested: onCloudPlanRestoreRequested,
+                            onRefreshRequested: onRefreshRequested
                         )
                     } else {
                         LibraryEmptyStateView(
                             tab: selectedTab.wrappedValue,
-                            message: emptyMessage
+                            message: emptyMessage,
+                            onRefreshRequested: onRefreshRequested
                         )
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .refreshable {
-                    await onRefreshRequested()
-                }
             }
             .background(Color(uiColor: .systemGroupedBackground))
 
@@ -96,13 +96,20 @@ private struct LibraryLoadingView: View {
 private struct LibraryEmptyStateView: View {
     let tab: LibraryTab
     let message: String
+    let onRefreshRequested: () async -> Void
 
     var body: some View {
-        ContentUnavailableView(
-            tab.title,
-            systemImage: tab.systemImage,
-            description: Text(message)
-        )
+        ScrollView {
+            ContentUnavailableView(
+                tab.title,
+                systemImage: tab.systemImage,
+                description: Text(message)
+            )
+            .frame(maxWidth: .infinity, minHeight: 320)
+        }
+        .refreshable {
+            await onRefreshRequested()
+        }
     }
 }
 
@@ -124,6 +131,7 @@ private struct LibraryCanvasGroupListView: View {
     let onInfoRequested: (LibraryCanvasRow) -> Void
     let onDeleteRequested: (LibraryCanvasRow) -> Void
     let onCloudPlanRestoreRequested: (CloudOnlyPlanRow) async -> Void
+    let onRefreshRequested: () async -> Void
 
     var body: some View {
         List {
@@ -150,6 +158,9 @@ private struct LibraryCanvasGroupListView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .refreshable {
+            await onRefreshRequested()
+        }
     }
 }
 
@@ -161,6 +172,7 @@ private struct LibraryRecordingGroupListView: View {
     let onInfoRequested: (LibraryRecordingRow) -> Void
     let onDeleteRequested: (LibraryRecordingRow) -> Void
     let onRemoteActivityRestoreRequested: (CloudOnlyActivityRow) async -> Void
+    let onRefreshRequested: () async -> Void
 
     var body: some View {
         List {
@@ -188,5 +200,8 @@ private struct LibraryRecordingGroupListView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .refreshable {
+            await onRefreshRequested()
+        }
     }
 }

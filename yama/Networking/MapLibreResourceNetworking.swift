@@ -17,6 +17,7 @@ extension HTTPRequest {
         self.init(
             url: urlRequest.url ?? URL(string: "about:blank")!,
             method: HTTPMethod(rawValue: urlRequest.httpMethod?.uppercased() ?? "GET") ?? .get,
+            cachePolicy: HTTPCachePolicy(urlRequest.cachePolicy),
             headers: (urlRequest.allHTTPHeaderFields ?? [:]),
             body: urlRequest.httpBody
         )

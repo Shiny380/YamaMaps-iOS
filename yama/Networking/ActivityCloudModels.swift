@@ -29,6 +29,42 @@ enum ActivityHTTPError: Error, Equatable {
     }
 }
 
+func activityRestoreFailureMessage(_ error: Error) -> String {
+    if let error = error as? ActivityHTTPError {
+        switch error {
+        case .unauthorized:
+            return "Sign in again, then restore this activity."
+        case .notFound:
+            return "Cloud activity no longer exists."
+        case .networkFailure:
+            return "Couldn't reach server. Check connection and try again."
+        case .serverFailure:
+            return "Server couldn't restore this activity. Try again later."
+        case .parsingFailure:
+            return "Server returned an invalid activity file."
+        case .entitlementRequired, .invalidRequest, .contentConflict, .activityTooLarge, .unexpectedResponse:
+            return "Server rejected this activity restore."
+        }
+    }
+
+    if let error = error as? RecordingGPXRepositoryError {
+        switch error {
+        case .invalidGPXFile:
+            return "Cloud activity contains an invalid GPX file."
+        case .emptyActivityTitle:
+            return "Cloud activity has no title."
+        case .noValidTrackPoints:
+            return "Cloud activity has no valid track points."
+        case .noAvailableRegionContainsRoute:
+            return "Cloud activity is outside available regions."
+        case .recordingNotWritableForCurrentUser:
+            return "Couldn't save activity for current account."
+        }
+    }
+
+    return "Couldn't restore activity."
+}
+
 enum ActivityHTTPTransport {
     static let gpxContentType = "application/gpx+xml"
 
@@ -50,7 +86,7 @@ enum ActivityHTTPTransport {
         switch statusCode {
         case 400: .invalidRequest(statusCode: statusCode, responseBody: responseBody)
         case 401: .unauthorized(statusCode: statusCode, responseBody: responseBody)
-        case 403: .entitlementRequired(statusCode: statusCode, responseBody: responseBody)
+        case 402, 403: .entitlementRequired(statusCode: statusCode, responseBody: responseBody)
         case 404: .notFound(statusCode: statusCode, responseBody: responseBody)
         case 409: .contentConflict(statusCode: statusCode, responseBody: responseBody)
         case 413: .activityTooLarge(statusCode: statusCode, responseBody: responseBody)

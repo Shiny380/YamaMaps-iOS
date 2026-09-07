@@ -385,6 +385,20 @@ struct CanvasPersistenceTests {
         #expect(loaded == canvas)
     }
 
+    @Test func deleteAllCanvasesRemovesOnlyRequestedUserData() throws {
+        let repository = CanvasRepository(
+            rootDirectoryURL: URL(fileURLWithPath: NSTemporaryDirectory())
+                .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        )
+        _ = try repository.saveCanvas(userID: "user-1", regionID: "region-1", canvasID: nil, name: "Mine", drawings: [])
+        let otherUserCanvas = try repository.saveCanvas(userID: "user-2", regionID: "region-1", canvasID: nil, name: "Theirs", drawings: [])
+
+        try repository.deleteAllCanvases(userID: "user-1")
+
+        #expect(try repository.loadAllCanvases(userID: "user-1").isEmpty)
+        #expect(try repository.loadAllCanvases(userID: "user-2") == [otherUserCanvas])
+    }
+
     @Test func repositorySavesLoadsAndDeletesCanvases() throws {
         let tempDirectory = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

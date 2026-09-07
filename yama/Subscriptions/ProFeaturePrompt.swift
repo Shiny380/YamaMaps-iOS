@@ -1,11 +1,10 @@
-import StoreKit
 import SwiftUI
-import UIKit
 
 enum ProFeaturePrompt: Identifiable, Equatable {
     case subscription
     case region(name: String)
     case layer(name: String)
+    case activitySync
 
     var id: String {
         switch self {
@@ -15,6 +14,8 @@ enum ProFeaturePrompt: Identifiable, Equatable {
             "region-\(name)"
         case let .layer(name):
             "layer-\(name)"
+        case .activitySync:
+            "activity-sync"
         }
     }
 
@@ -24,6 +25,8 @@ enum ProFeaturePrompt: Identifiable, Equatable {
             "Yama Pro"
         case let .region(name), let .layer(name):
             name
+        case .activitySync:
+            "Activity cloud sync"
         }
     }
 
@@ -35,11 +38,18 @@ enum ProFeaturePrompt: Identifiable, Equatable {
             "This map region is part of Pro."
         case .layer:
             "This map layer is part of Pro."
+        case .activitySync:
+            "Cloud sync for activities is part of Pro."
         }
     }
 
     var benefit: String {
-        "Access more map regions, layers and more."
+        switch self {
+        case .activitySync:
+            "Back up and restore your activities across devices."
+        case .subscription, .region, .layer:
+            "Access more map regions, layers and more."
+        }
     }
 }
 
@@ -228,20 +238,9 @@ struct ProFeaturePromptView: View {
     }
 
     private func showManageSubscriptions() async {
-        guard let windowScene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }) else {
-            manageSubscriptionError = "Subscription management is unavailable right now."
-            return
-        }
-
         isManagingSubscription = true
         defer { isManagingSubscription = false }
-        do {
-            try await AppStore.showManageSubscriptions(in: windowScene)
-        } catch {
-            manageSubscriptionError = "Apple could not open subscription management. Please try again."
-        }
+        manageSubscriptionError = await SubscriptionManagement.open()
     }
 
     private var doneButton: some View {

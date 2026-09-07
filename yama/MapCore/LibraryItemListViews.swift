@@ -139,7 +139,9 @@ private struct LibraryRestoreRowLabel: View {
                 ProgressView()
                     .controlSize(.small)
             } else {
-                Label("Restore", systemImage: "arrow.down.circle")
+                Image(systemName: "arrow.down.circle")
+                    .font(.title2)
+                    .frame(width: 44, height: 44)
             }
         }
     }

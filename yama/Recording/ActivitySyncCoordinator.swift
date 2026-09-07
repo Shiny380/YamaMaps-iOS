@@ -104,56 +104,81 @@ final class ActivitySyncCoordinator {
     }
 
     func reconcile(userID: String, recordings: [SavedRouteRecording]) async throws -> ActivitySyncReconcileResult {
-        try await processPendingDeletes(userID: userID)
+        try store.removeStaleStates(userID: userID, activeRecordingIDs: Set(recordings.map(\.id)))
+        _ = try await processPendingDeletes(userID: userID)
         let initialRemoteActivities = try await cloud.listActivities().activities
-        let remoteActivityIDs = Set(initialRemoteActivities.map(\.activityID))
-        // Successful cloud list is authoritative. Keep missing activities as local-only GPX files.
-        for state in try store.allStates(userID: userID) where
-            state.syncEnabled &&
-            !state.deletionPending &&
-            state.version != nil &&
-            !remoteActivityIDs.contains(state.activityID) {
-            try store.remove(userID: userID, recordingID: state.recordingID)
-        }
-
-        let recordingsByID = Dictionary(uniqueKeysWithValues: recordings.map { ($0.id, $0) })
-        var syncedRecordingIDs: [String] = []
-        for state in try store.allStates(userID: userID) where state.syncEnabled {
-            guard let recording = recordingsByID[state.recordingID] else { continue }
-            do {
-                if let synced = try await retrySync(userID: userID, recording: recording), synced.status == .clean {
-                    syncedRecordingIDs.append(recording.id)
-                }
-            } catch is ActivityHTTPError {
-                continue
+        let remoteActivitiesByID = Dictionary(uniqueKeysWithValues: initialRemoteActivities.map { ($0.activityID, $0) })
+        // Successful cloud list is authoritative. Keep missing activities locally and require
+        // explicit user action before recreating their cloud copies.
+        for state in try store.allStates(userID: userID) where !state.deletionPending {
+            if state.syncEnabled,
+               state.version != nil,
+               remoteActivitiesByID[state.activityID] == nil {
+                try store.save(
+                    ActivitySyncState(
+                        recordingID: state.recordingID,
+                        activityID: state.activityID,
+                        contentHash: state.contentHash,
+                        syncEnabled: true,
+                        status: .remoteMissing,
+                        lastError: "Cloud copy was deleted."
+                    ),
+                    userID: userID
+                )
+            } else if state.status == .remoteMissing,
+                      let remote = remoteActivitiesByID[state.activityID] {
+                try store.save(
+                    ActivitySyncState(
+                        recordingID: state.recordingID,
+                        activityID: state.activityID,
+                        contentHash: state.contentHash,
+                        version: remote.version,
+                        syncEnabled: true,
+                        status: .clean
+                    ),
+                    userID: userID
+                )
             }
         }
-        let remoteActivities = try await cloud.listActivities().activities
-        return ActivitySyncReconcileResult(remoteActivities: remoteActivities, syncedRecordingIDs: syncedRecordingIDs)
+
+        return ActivitySyncReconcileResult(
+            remoteActivities: initialRemoteActivities,
+            syncedRecordingIDs: []
+        )
     }
 
-    func processPendingDeletes(userID: String) async throws {
+    func processPendingDeletes(userID: String) async throws -> [String] {
+        var deletedActivityIDs: [String] = []
         for state in try store.allStates(userID: userID) where state.deletionPending {
             do {
                 try await cloud.deleteActivity(activityID: state.activityID)
                 try store.remove(userID: userID, recordingID: state.recordingID)
+                deletedActivityIDs.append(state.activityID)
             } catch let error as ActivityHTTPError {
                 if case .notFound = error {
                     try store.remove(userID: userID, recordingID: state.recordingID)
+                    deletedActivityIDs.append(state.activityID)
                 }
                 continue
             }
         }
+        return deletedActivityIDs
     }
 
-    func disableSync(userID: String, recording: SavedRouteRecording) async throws {
-        guard let state = try store.state(userID: userID, recordingID: recording.id) else { return }
-        do {
-            if state.version != nil { try await cloud.deleteActivity(activityID: state.activityID) }
+    func disableSync(userID: String, recording: SavedRouteRecording) async throws -> String? {
+        guard let state = try store.state(userID: userID, recordingID: recording.id) else { return nil }
+        guard state.version != nil else {
             try store.remove(userID: userID, recordingID: recording.id)
+            return nil
+        }
+        do {
+            try await cloud.deleteActivity(activityID: state.activityID)
+            try store.remove(userID: userID, recordingID: recording.id)
+            return state.activityID
         } catch let error as ActivityHTTPError {
             guard case .notFound = error else { throw error }
             try store.remove(userID: userID, recordingID: recording.id)
+            return state.activityID
         }
     }
 
@@ -196,7 +221,7 @@ final class ActivitySyncCoordinator {
         }
     }
 
-    private static let maximumRetryAttempts = 8
+    private static let maximumRetryAttempts = 5
 
     private static var currentEpochMilliseconds: Int64 {
         Int64(Date().timeIntervalSince1970 * 1_000)
@@ -210,6 +235,6 @@ final class ActivitySyncCoordinator {
     }
 
     private func retryDelayMilliseconds(attempt: Int) -> Int64 {
-        Int64(min(60, 1 << min(attempt, 6))) * 1_000
+        Int64(5 * (1 << min(attempt - 1, 5))) * 1_000
     }
 }

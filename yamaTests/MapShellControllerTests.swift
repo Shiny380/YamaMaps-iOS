@@ -2208,6 +2208,110 @@ struct MapShellControllerTests {
 
         #expect(controller.proFeaturePrompt == .subscription)
     }
+
+    @Test func freeActivitySyncActionsPresentProPrompt() async throws {
+        let controller = makeActivitySyncGateController()
+        let recording = makeActivitySyncGateRecording()
+
+        #expect(try await controller.performActivitySyncAction(.enable, recording: recording) == false)
+        #expect(controller.proFeaturePrompt == .activitySync)
+
+        controller.dismissProFeaturePrompt()
+
+        #expect(try await controller.performActivitySyncAction(.retry, recording: recording) == false)
+        #expect(controller.proFeaturePrompt == .activitySync)
+
+        controller.dismissProFeaturePrompt()
+
+        #expect(try await controller.performActivitySyncAction(.disable, recording: recording))
+        #expect(controller.proFeaturePrompt == nil)
+    }
+
+    @Test func freeActivityRestorePresentsProPromptBeforeNetworkRequest() async throws {
+        let controller = makeActivitySyncGateController()
+
+        #expect(try await controller.restoreRemoteActivity(makeCloudOnlyActivityRow()) == nil)
+        #expect(controller.proFeaturePrompt == .activitySync)
+    }
+
+    @Test func activitySyncPromptDescribesCloudSyncBenefit() {
+        #expect(ProFeaturePrompt.activitySync.id == "activity-sync")
+        #expect(ProFeaturePrompt.activitySync.featureName == "Activity cloud sync")
+        #expect(ProFeaturePrompt.activitySync.description == "Cloud sync for activities is part of Pro.")
+        #expect(ProFeaturePrompt.activitySync.benefit == "Back up and restore your activities across devices.")
+    }
+
+    @Test func proActivitySyncActionsAndAutomaticSyncRemainAvailable() async throws {
+        let entitlementsStore = EntitlementsStore()
+        entitlementsStore.applyVerifiedEntitlements(
+            UserEntitlements(isPro: true, expiresAt: .distantFuture, productID: "pro")
+        )
+        let controller = makeActivitySyncGateController(entitlementsStore: entitlementsStore)
+
+        #expect(try await controller.performActivitySyncAction(.enable, recording: makeActivitySyncGateRecording()))
+        #expect(controller.proFeaturePrompt == nil)
+
+        controller.setAutomaticActivitySync(true)
+
+        #expect(controller.settingsState.automaticActivitySync)
+    }
+
+    @Test func freeAutomaticActivitySyncShowsProPromptWithoutChangingSetting() {
+        let controller = makeActivitySyncGateController()
+
+        controller.setAutomaticActivitySync(true)
+
+        #expect(!controller.settingsState.automaticActivitySync)
+        #expect(controller.proFeaturePrompt == .activitySync)
+    }
+}
+
+@MainActor
+private func makeActivitySyncGateController(
+    entitlementsStore: EntitlementsStore? = nil
+) -> MapShellController {
+    MapShellController(
+        user: User(id: "user-1", displayName: nil, email: nil),
+        mapSessionStore: StubMapSessionStore(snapshot: nil),
+        mapUIPreferencesStore: MapUIPreferencesStore(storage: MapUIPreferencesStoreStub()),
+        loadCachedRegions: { nil },
+        refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+        loadCachedStyles: { [] },
+        refreshStyles: { [] },
+        entitlementsStore: entitlementsStore ?? EntitlementsStore()
+    )
+}
+
+private func makeActivitySyncGateRecording() -> SavedRouteRecording {
+    SavedRouteRecording(
+        id: "recording-1",
+        name: "Activity",
+        savedAtEpochMilliseconds: 1,
+        updatedAtEpochMilliseconds: 1,
+        backingFileURL: URL(fileURLWithPath: "/tmp/recording-1.gpx"),
+        regionMetadata: RecordingRegionMetadata(
+            regionID: "region-1",
+            regionName: "Region",
+            regionSlug: "region-1",
+            source: "online"
+        ),
+        notes: ""
+    )
+}
+
+private func makeCloudOnlyActivityRow() -> CloudOnlyActivityRow {
+    CloudOnlyActivityRow(
+        activity: ActivityCloudSummary(
+            activityID: "activity-1",
+            name: "Cloud activity",
+            version: 1,
+            sizeBytes: 1,
+            createdAt: "2026-01-01T00:00:00Z",
+            updatedAt: "2026-01-01T00:00:00Z"
+        ),
+        inferredRegionID: nil,
+        regionDisplayLabel: nil
+    )
 }
 
 private final class LockedBox<Value> {

@@ -18,6 +18,7 @@ struct LibraryOfflineRegionSource: Equatable, Sendable {
 
 enum LibraryCanvasSyncBadge: Equatable {
     case localOnly
+    case remoteMissing
     case clean
     case dirty
     case syncing
@@ -37,6 +38,7 @@ extension LibraryCanvasSyncUIState {
     var chip: LibrarySyncStatusChip {
         let kind: LibrarySyncStatusChipKind = switch badge {
         case .localOnly: .localOnly
+        case .remoteMissing: .failed
         case .clean: .synced
         case .dirty: .pending
         case .syncing: .syncing
@@ -251,7 +253,7 @@ func buildPlanLibraryGroups(
         LibraryRegionGroup(
             regionID: regionID,
             regionDisplayLabel: group.0,
-            items: group.1.sorted(by: libraryPlanRowTimestampAscending)
+            items: group.1.sorted(by: libraryPlanRowTimestampDescending)
         )
     }
     .sorted {
@@ -336,6 +338,8 @@ func buildLibraryActivitySyncUIState(state: ActivitySyncState?) -> LibraryActivi
     return switch state.status {
     case .localOnly:
         LibraryActivitySyncUIState(chip: LibrarySyncStatusChip(kind: .localOnly, label: "Local only"), action: .enable)
+    case .remoteMissing:
+        LibraryActivitySyncUIState(chip: LibrarySyncStatusChip(kind: .failed, label: "Cloud copy removed"), action: .enable)
     case .dirty:
         LibraryActivitySyncUIState(chip: LibrarySyncStatusChip(kind: .pending, label: "Sync pending"), action: .disable)
     case .syncing:
@@ -352,6 +356,14 @@ func buildLibraryActivitySyncUIState(state: ActivitySyncState?) -> LibraryActivi
 func buildLibraryCanvasSyncUIState(canvas: SavedCanvas) -> LibraryCanvasSyncUIState {
     switch canvas.cloud.syncStatus {
     case .localOnly:
+        if canvas.cloud.deleteState == .remoteMissing {
+            return LibraryCanvasSyncUIState(
+                badge: .remoteMissing,
+                label: "Cloud copy removed",
+                retryAvailable: false,
+                conflictPrompt: nil
+            )
+        }
         return LibraryCanvasSyncUIState(
             badge: .localOnly,
             label: "Local only",
@@ -451,17 +463,8 @@ func buildLibraryDisableSyncSuccessMessage(canvas: SavedCanvas) -> String {
         : "Sync disabled. Plan kept local only."
 }
 
-func buildLibraryDeleteCanvasSuccessMessage(canvas: SavedCanvas) -> String {
-    switch (canvas.syncEnabled, canvas.publish.isPublished) {
-    case (true, true):
-        return "Plan deleted from device and cloud."
-    case (true, false):
-        return "Plan deleted from device and cloud."
-    case (false, true):
-        return "Plan deleted."
-    case (false, false):
-        return "Plan deleted."
-    }
+func buildLibraryDeleteCanvasSuccessMessage(deleteCloudCopy: Bool) -> String {
+    deleteCloudCopy ? "Plan deleted from device and cloud." : "Plan deleted from this device."
 }
 
 func buildLibraryConflictResolutionSuccessMessage(action: GeoJSONSyncConflictAction) -> String {
@@ -609,11 +612,11 @@ func libraryDocumentSizeString(_ value: Int64?) -> String? {
     return ByteCountFormatter.libraryDocument.string(fromByteCount: value)
 }
 
-func libraryPlanRowTimestampAscending(_ lhs: LibraryPlanRow, _ rhs: LibraryPlanRow) -> Bool {
+func libraryPlanRowTimestampDescending(_ lhs: LibraryPlanRow, _ rhs: LibraryPlanRow) -> Bool {
     let leftTimestamp = libraryPlanRowTimestamp(lhs)
     let rightTimestamp = libraryPlanRowTimestamp(rhs)
     if leftTimestamp != rightTimestamp {
-        return leftTimestamp < rightTimestamp
+        return leftTimestamp > rightTimestamp
     }
     return lhs.id < rhs.id
 }
@@ -644,7 +647,7 @@ private func buildLibraryRegionGroups<Item, Row: Equatable>(
             regionID: regionID,
             regionDisplayLabel: regionDisplayLabel,
             items: bucketItems
-                .sorted { timestampSelector($0) < timestampSelector($1) }
+                .sorted { timestampSelector($0) > timestampSelector($1) }
                 .map { item in
                     rowBuilder(item, regionID, regionDisplayLabel)
                 }

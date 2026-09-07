@@ -18,7 +18,7 @@ struct LibraryDataLoaderTests {
         )
 
         #expect(result.content.canvasGroups.count == 1)
-        #expect(result.content.canvasGroups.first?.items.map(\.canvas.id) == ["canvas-1", "canvas-2"])
+        #expect(result.content.canvasGroups.first?.items.map(\.canvas.id) == ["canvas-2", "canvas-1"])
         #expect(result.content.recordingGroups.first?.regionDisplayLabel == "Beta Plateau")
         #expect(result.regionLabelsByID["alpha"] == "Alpha Range")
     }

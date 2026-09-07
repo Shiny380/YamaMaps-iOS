@@ -3,6 +3,7 @@ import Foundation
 
 enum ActivitySyncStatus: String, Codable, Equatable, Sendable {
     case localOnly
+    case remoteMissing
     case dirty
     case syncing
     case clean
@@ -90,6 +91,13 @@ struct ActivitySyncStore {
         try write(allStates, userID: userID)
     }
 
+    func removeStaleStates(userID: String, activeRecordingIDs: Set<String>) throws {
+        let retained = try states(userID: userID).filter { recordingID, state in
+            activeRecordingIDs.contains(recordingID) || state.deletionPending
+        }
+        try write(retained, userID: userID)
+    }
+
     func markPendingDeletion(userID: String, recordingID: String) throws {
         guard let existing = try state(userID: userID, recordingID: recordingID) else { return }
         guard existing.version != nil else {
@@ -97,24 +105,6 @@ struct ActivitySyncStore {
             return
         }
         try save(existing.pendingDeletion(), userID: userID)
-    }
-
-    func move(userID: String, from oldRecordingID: String, to newRecordingID: String) throws {
-        var allStates = try states(userID: userID)
-        guard let existing = allStates.removeValue(forKey: oldRecordingID) else { return }
-        allStates[newRecordingID] = ActivitySyncState(
-            recordingID: newRecordingID,
-            activityID: existing.activityID,
-            contentHash: existing.contentHash,
-            version: existing.version,
-            syncEnabled: existing.syncEnabled,
-            status: existing.status,
-            lastError: existing.lastError,
-            retryCount: existing.retryCount,
-            nextRetryAtEpochMilliseconds: existing.nextRetryAtEpochMilliseconds,
-            deletionPending: existing.deletionPending
-        )
-        try write(allStates, userID: userID)
     }
 
     func contentHash(_ data: Data) -> String {

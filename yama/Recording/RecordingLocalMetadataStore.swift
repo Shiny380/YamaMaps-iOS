@@ -34,13 +34,6 @@ struct RecordingLocalMetadataStore {
         try write(values, userID: userID)
     }
 
-    func move(userID: String, from oldRecordingID: String, to newRecordingID: String, name: String, notes: String) throws {
-        var values = try allMetadata(userID: userID)
-        guard let metadata = values.removeValue(forKey: oldRecordingID) else { return }
-        values[newRecordingID] = RecordingLocalMetadata(recordingID: newRecordingID, name: name, savedAtEpochMilliseconds: metadata.savedAtEpochMilliseconds, regionMetadata: metadata.regionMetadata, notes: notes)
-        try write(values, userID: userID)
-    }
-
     private func allMetadata(userID: String) throws -> [String: RecordingLocalMetadata] {
         let url = url(userID: userID)
         guard fileManager.fileExists(atPath: url.path) else { return [:] }

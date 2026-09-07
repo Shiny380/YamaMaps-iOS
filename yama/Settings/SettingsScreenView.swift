@@ -15,6 +15,7 @@ struct SettingsScreenView: View {
     let state: SettingsScreenState
     let showsSubscription: Bool
     let subscriptionStatus: String
+    let isPro: Bool
     let onOpenSubscription: () -> Void
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onActionDockSideChange: (MapActionDockSide) -> Void
@@ -24,10 +25,14 @@ struct SettingsScreenView: View {
     let onResetServerBaseURL: () -> Void
     let onResetTutorials: () -> Void
     let onSignOut: () async -> Void
+    let onDeleteAccount: () async throws -> Void
 
-    @Environment(\.openURL) private var openURL
     @State private var isFeedbackDialogPresented = false
     @State private var isSigningOut = false
+    @State private var isDeleteAccountConfirmationPresented = false
+    @State private var isDeletingAccount = false
+    @State private var accountDeletionError: String?
+    @State private var subscriptionManagementError: String?
     @State private var serverBaseURLInput: String
     @State private var serverBaseURLError: String?
     @State private var isServerURLFocused = false
@@ -37,6 +42,7 @@ struct SettingsScreenView: View {
         state: SettingsScreenState,
         showsSubscription: Bool = true,
         subscriptionStatus: String = "Free",
+        isPro: Bool = false,
         onOpenSubscription: @escaping () -> Void = {},
         onSubmitFeedback: @escaping (String?, String?, String) async throws -> Void,
         onActionDockSideChange: @escaping (MapActionDockSide) -> Void,
@@ -45,11 +51,13 @@ struct SettingsScreenView: View {
         onApplyServerBaseURL: @escaping (String) throws -> Void,
         onResetServerBaseURL: @escaping () -> Void,
         onResetTutorials: @escaping () -> Void,
-        onSignOut: @escaping () async -> Void
+        onSignOut: @escaping () async -> Void,
+        onDeleteAccount: @escaping () async throws -> Void = {}
     ) {
         self.state = state
         self.showsSubscription = showsSubscription
         self.subscriptionStatus = subscriptionStatus
+        self.isPro = isPro
         self.onOpenSubscription = onOpenSubscription
         self.onSubmitFeedback = onSubmitFeedback
         self.onActionDockSideChange = onActionDockSideChange
@@ -59,6 +67,7 @@ struct SettingsScreenView: View {
         self.onResetServerBaseURL = onResetServerBaseURL
         self.onResetTutorials = onResetTutorials
         self.onSignOut = onSignOut
+        self.onDeleteAccount = onDeleteAccount
         _serverBaseURLInput = State(initialValue: state.currentServerBaseURL)
     }
 
@@ -81,6 +90,8 @@ struct SettingsScreenView: View {
                     automaticActivitySyncSection
                     Divider()
                     tutorialsSection
+                    Divider()
+                    accountSection
                     if state.showsDebugServerOverride {
                         Divider()
                         debugSection
@@ -123,6 +134,45 @@ struct SettingsScreenView: View {
             )
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
+        }
+        .alert("Delete account?", isPresented: $isDeleteAccountConfirmationPresented) {
+            Button("Cancel", role: .cancel) {}
+            if isPro {
+                Button("Manage Subscription") {
+                    Task {
+                        subscriptionManagementError = await SubscriptionManagement.open()
+                    }
+                }
+            }
+            Button("Delete Account", role: .destructive) {
+                beginAccountDeletion()
+            }
+        } message: {
+            Text(isPro
+                ? "Deleting your account does not cancel your subscription. Manage it in Apple Subscriptions."
+                : "This permanently deletes your account and account-linked data from this device. This can’t be undone.")
+        }
+        .alert(
+            "Unable to Delete Account",
+            isPresented: Binding(
+                get: { accountDeletionError != nil },
+                set: { if !$0 { accountDeletionError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(accountDeletionError ?? "")
+        }
+        .alert(
+            "Unable to Open Subscription Management",
+            isPresented: Binding(
+                get: { subscriptionManagementError != nil },
+                set: { if !$0 { subscriptionManagementError = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(subscriptionManagementError ?? "")
         }
         .onChange(of: state.currentServerBaseURL) { _, newValue in
             serverBaseURLInput = newValue
@@ -263,6 +313,20 @@ struct SettingsScreenView: View {
         )
     }
 
+    private var accountSection: some View {
+        SettingsListRow(
+            title: "Account",
+            titleFont: .body,
+            verticalPadding: 10,
+            trailing: {
+                Button("Delete", role: .destructive) {
+                    isDeleteAccountConfirmationPresented = true
+                }
+                .disabled(isSigningOut || isDeletingAccount)
+            }
+        )
+    }
+
     private var debugSection: some View {
         SettingsListRow(title: "Debug", trailing: {
             VStack(alignment: .leading, spacing: SettingsScreenLayout.sectionSpacing) {
@@ -294,18 +358,6 @@ struct SettingsScreenView: View {
 
     private var bottomActions: some View {
         VStack(spacing: SettingsScreenLayout.buttonSpacing) {
-            Button(action: openBuyMeACoffee) {
-                Image("bmc-full-logo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.horizontal, 12)
-                    .accessibilityLabel("Buy Me A Coffee")
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: settingsBottomActionButtonHeight)
-            .buttonStyle(SettingsBottomActionButtonStyle(backgroundColor: state.activeColorPreset.color))
-
             Button("Send feedback") {
                 isFeedbackDialogPresented = true
             }
@@ -319,7 +371,8 @@ struct SettingsScreenView: View {
             .frame(maxWidth: .infinity)
             .frame(height: settingsBottomActionButtonHeight)
             .buttonStyle(SettingsBottomActionButtonStyle())
-            .disabled(isSigningOut)
+            .disabled(isSigningOut || isDeletingAccount)
+
         }
         .padding(.horizontal, SettingsScreenLayout.horizontalPadding)
         .padding(.top, SettingsScreenLayout.verticalPadding)
@@ -327,18 +380,27 @@ struct SettingsScreenView: View {
         .background(Color(uiColor: .systemGroupedBackground))
     }
 
-    private func openBuyMeACoffee() {
-        guard let url = URL(string: buyMeACoffeeURLString) else {
-            return
-        }
-        openURL(url)
-    }
-
     private func beginSignOut() {
         isSigningOut = true
         Task {
             await onSignOut()
             isSigningOut = false
+        }
+    }
+
+    private func beginAccountDeletion() {
+        isDeletingAccount = true
+        Task {
+            do {
+                try await onDeleteAccount()
+            } catch AccountDeletionAuthorizationError.cancelled {
+                isDeletingAccount = false
+            } catch {
+                accountDeletionError = error.localizedDescription.isEmpty
+                    ? "Unable to delete account. Check your connection and try again."
+                    : error.localizedDescription
+                isDeletingAccount = false
+            }
         }
     }
 
@@ -398,17 +460,23 @@ struct SettingsScreenView: View {
 private struct SettingsListRow<Supporting: View, Trailing: View>: View {
     let title: String
     let titleSpacing: CGFloat
+    let titleFont: Font
+    let verticalPadding: CGFloat
     @ViewBuilder let supporting: Supporting
     @ViewBuilder let trailing: Trailing
 
     init(
         title: String,
         titleSpacing: CGFloat = 12,
+        titleFont: Font = .headline,
+        verticalPadding: CGFloat = SettingsScreenLayout.horizontalPadding,
         @ViewBuilder supporting: () -> Supporting = { EmptyView() },
         @ViewBuilder trailing: () -> Trailing = { EmptyView() }
     ) {
         self.title = title
         self.titleSpacing = titleSpacing
+        self.titleFont = titleFont
+        self.verticalPadding = verticalPadding
         self.supporting = supporting()
         self.trailing = trailing()
     }
@@ -417,7 +485,7 @@ private struct SettingsListRow<Supporting: View, Trailing: View>: View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: titleSpacing) {
                 Text(title)
-                    .font(.headline)
+                    .font(titleFont)
                 supporting
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -425,7 +493,7 @@ private struct SettingsListRow<Supporting: View, Trailing: View>: View {
             trailing
         }
         .padding(.horizontal, SettingsScreenLayout.horizontalPadding)
-        .padding(.vertical, SettingsScreenLayout.horizontalPadding)
+        .padding(.vertical, verticalPadding)
     }
 }
 
