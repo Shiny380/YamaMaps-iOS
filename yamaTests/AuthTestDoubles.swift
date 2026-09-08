@@ -41,6 +41,7 @@ final class StubSupabaseSessionAuthRepository: SupabaseAuthing {
     func requestEmailOtp(email: String) async throws {}
     func verifyEmailOtp(email: String, otpCode: String) async throws -> User { throw StubFailure(message: "unused") }
     func signInWithGoogle(idToken: String, nonce: String) async throws -> User { throw StubFailure(message: "unused") }
+    func signInWithApple(idToken: String, nonce: String, fullName: AppleFullName?) async throws -> User { throw StubFailure(message: "unused") }
     func signOut() async {}
 
     func refreshCurrentSession() async -> SupabaseSessionRefreshResult {

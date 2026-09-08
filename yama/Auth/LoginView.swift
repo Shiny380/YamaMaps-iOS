@@ -2,7 +2,7 @@ import SwiftUI
 
 private enum LoginButtonStyle {
     static let cornerRadius: CGFloat = 20
-    static let googleHeight: CGFloat = 56
+    static let socialSignInHeight: CGFloat = 56
     static let actionHeight: CGFloat = 44
     static let textFieldHeight: CGFloat = 44
     static let textFieldCornerRadius: CGFloat = 10
@@ -50,6 +50,16 @@ struct LoginView: View {
 
                 Spacer().frame(height: 20)
 
+                AppleSignInButton(isEnabled: !controller.isLoading) {
+                    Task {
+                        await controller.signInWithApple()
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: LoginButtonStyle.socialSignInHeight)
+
+                Spacer().frame(height: 12)
+
                 Button {
                     Task {
                         await controller.signInWithGoogle()
@@ -63,7 +73,7 @@ struct LoginView: View {
                             .renderingMode(.original)
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: LoginButtonStyle.googleHeight)
+                    .frame(height: LoginButtonStyle.socialSignInHeight)
                     .contentShape(RoundedRectangle(cornerRadius: LoginButtonStyle.cornerRadius, style: .continuous))
                 }
                 .frame(maxWidth: .infinity)

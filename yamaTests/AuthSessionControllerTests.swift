@@ -276,6 +276,10 @@ final class StubSessionAuthRepository: SupabaseAuthing {
         throw StubFailure(message: "unused")
     }
 
+    func signInWithApple(idToken: String, nonce: String, fullName: AppleFullName?) async throws -> User {
+        throw StubFailure(message: "unused")
+    }
+
     func signOut() async {}
 
     func refreshCurrentSession() async -> SupabaseSessionRefreshResult {

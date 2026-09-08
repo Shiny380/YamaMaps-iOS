@@ -46,6 +46,58 @@ struct LoginFlowControllerTests {
         #expect(try reloadedStore.loadUser() == User(id: "user-1", displayName: "Taylor", email: "taylor@example.com"))
     }
 
+    @Test func appleFlowSignsInWithNonceNameAndPersistsUser() async throws {
+        let storage = SharedInMemoryKeyValueStore()
+        let sessionController = AuthSessionController(cachedUserStore: CachedUserStore(storage: storage))
+        let authRepository = StubSupabaseAuthRepository(
+            appleSignInResult: .success(User(id: "user-1", displayName: "Taylor Lane", email: "taylor@example.com"))
+        )
+        let controller = LoginFlowController(
+            sessionController: sessionController,
+            authRepository: authRepository,
+            googleSignInService: StubGoogleIDTokenFetcher(
+                result: .success(GoogleIDTokenResult(idToken: "unused", nonce: "unused"))
+            ),
+            appleSignInService: StubAppleIDTokenFetcher(
+                result: .success(AppleIDTokenResult(
+                    idToken: "apple-token",
+                    nonce: "nonce-123",
+                    fullName: AppleFullName(givenName: "Taylor", familyName: "Lane")
+                ))
+            ),
+            debugSkipLoginEnabled: false
+        )
+
+        await controller.signInWithApple()
+
+        #expect(sessionController.currentUser == User(id: "user-1", displayName: "Taylor Lane", email: "taylor@example.com"))
+        #expect(sessionController.authState == .signedIn(sessionHealth: .healthy))
+        #expect(authRepository.appleSignInCalls == [AppleSignInCall(
+            idToken: "apple-token",
+            nonce: "nonce-123",
+            fullName: AppleFullName(givenName: "Taylor", familyName: "Lane")
+        )])
+        #expect(controller.errorMessage == nil)
+    }
+
+    @Test func appleFlowShowsCancellationMessage() async {
+        let sessionController = AuthSessionController(cachedUserStore: CachedUserStore(storage: SharedInMemoryKeyValueStore()))
+        let controller = LoginFlowController(
+            sessionController: sessionController,
+            authRepository: StubSupabaseAuthRepository(),
+            googleSignInService: StubGoogleIDTokenFetcher(
+                result: .success(GoogleIDTokenResult(idToken: "unused", nonce: "unused"))
+            ),
+            appleSignInService: StubAppleIDTokenFetcher(result: .failure(AppleLocalSignInError.canceled)),
+            debugSkipLoginEnabled: false
+        )
+
+        await controller.signInWithApple()
+
+        #expect(controller.errorMessage == "Apple sign-in canceled")
+        #expect(sessionController.authState.errorMessage == "Apple sign-in canceled")
+    }
+
     @Test func emailOtpFlowRequestsThenVerifiesViaRepository() async throws {
         let storage = SharedInMemoryKeyValueStore()
         let sessionController = AuthSessionController(cachedUserStore: CachedUserStore(storage: storage))
@@ -192,12 +244,27 @@ func makeController(debugSkipLoginEnabled: Bool = false) -> LoginFlowController 
     )
 }
 
+@MainActor
+struct StubAppleIDTokenFetcher: AppleIDTokenFetching {
+    let result: Result<AppleIDTokenResult, Error>
+
+    func fetchAppleIDToken() async throws -> AppleIDTokenResult {
+        try result.get()
+    }
+}
+
 struct StubGoogleIDTokenFetcher: GoogleIDTokenFetching {
     let result: Result<GoogleIDTokenResult, Error>
 
     func fetchGoogleIDToken() async throws -> GoogleIDTokenResult {
         try result.get()
     }
+}
+
+struct AppleSignInCall: Equatable {
+    let idToken: String
+    let nonce: String
+    let fullName: AppleFullName?
 }
 
 struct VerifyEmailOtpCall: Equatable {
@@ -214,6 +281,7 @@ final class StubSupabaseAuthRepository: SupabaseAuthing {
     let requestEmailOtpResult: Result<Void, Error>
     let verifyEmailOtpResult: Result<User, Error>
     let googleSignInResult: Result<User, Error>
+    let appleSignInResult: Result<User, Error>
     private let authStateStream = AsyncStream<ObservedSessionState> { continuation in
         continuation.yield(.initializing)
     }
@@ -221,15 +289,18 @@ final class StubSupabaseAuthRepository: SupabaseAuthing {
     private(set) var requestEmailOtpCalls: [String] = []
     private(set) var verifyEmailOtpCalls: [VerifyEmailOtpCall] = []
     private(set) var googleSignInCalls: [GoogleSignInCall] = []
+    private(set) var appleSignInCalls: [AppleSignInCall] = []
 
     init(
         requestEmailOtpResult: Result<Void, Error> = .success(()),
         verifyEmailOtpResult: Result<User, Error> = .failure(StubFailure(message: "unused")),
-        googleSignInResult: Result<User, Error> = .failure(StubFailure(message: "unused"))
+        googleSignInResult: Result<User, Error> = .failure(StubFailure(message: "unused")),
+        appleSignInResult: Result<User, Error> = .failure(StubFailure(message: "unused"))
     ) {
         self.requestEmailOtpResult = requestEmailOtpResult
         self.verifyEmailOtpResult = verifyEmailOtpResult
         self.googleSignInResult = googleSignInResult
+        self.appleSignInResult = appleSignInResult
     }
 
     func cachedUser() throws -> User? {
@@ -253,6 +324,11 @@ final class StubSupabaseAuthRepository: SupabaseAuthing {
     func signInWithGoogle(idToken: String, nonce: String) async throws -> User {
         googleSignInCalls.append(GoogleSignInCall(idToken: idToken, nonce: nonce))
         return try googleSignInResult.get()
+    }
+
+    func signInWithApple(idToken: String, nonce: String, fullName: AppleFullName?) async throws -> User {
+        appleSignInCalls.append(AppleSignInCall(idToken: idToken, nonce: nonce, fullName: fullName))
+        return try appleSignInResult.get()
     }
 
     func signOut() async {}

@@ -7,6 +7,7 @@ final class LoginFlowController {
     private let sessionController: AuthSessionController
     private let authRepository: any SupabaseAuthing
     private let googleSignInService: any GoogleIDTokenFetching
+    private let appleSignInService: any AppleIDTokenFetching
     private let debugSkipLoginEnabled: Bool
 
     var email = ""
@@ -18,11 +19,13 @@ final class LoginFlowController {
         sessionController: AuthSessionController,
         authRepository: any SupabaseAuthing,
         googleSignInService: any GoogleIDTokenFetching,
+        appleSignInService: (any AppleIDTokenFetching)? = nil,
         debugSkipLoginEnabled: Bool = _isDebugAssertConfiguration()
     ) {
         self.sessionController = sessionController
         self.authRepository = authRepository
         self.googleSignInService = googleSignInService
+        self.appleSignInService = appleSignInService ?? AppleSignInService()
         self.debugSkipLoginEnabled = debugSkipLoginEnabled
     }
 
@@ -83,6 +86,27 @@ final class LoginFlowController {
             otpCode = ""
         } catch {
             let message = userFacingGoogleErrorMessage(for: error)
+            sessionController.failSignIn(message: message)
+            errorMessage = message
+        }
+    }
+
+    func signInWithApple() async {
+        sessionController.beginSignIn(method: .apple)
+        errorMessage = nil
+
+        do {
+            let appleIDToken = try await appleSignInService.fetchAppleIDToken()
+            let user = try await authRepository.signInWithApple(
+                idToken: appleIDToken.idToken,
+                nonce: appleIDToken.nonce,
+                fullName: appleIDToken.fullName
+            )
+            try sessionController.completeSignIn(user: user)
+            otpChallenge = nil
+            otpCode = ""
+        } catch {
+            let message = userFacingAppleErrorMessage(for: error)
             sessionController.failSignIn(message: message)
             errorMessage = message
         }
@@ -166,6 +190,15 @@ final class LoginFlowController {
             sessionController.failSignIn(message: message)
             errorMessage = message
         }
+    }
+
+    private func userFacingAppleErrorMessage(for error: Error) -> String {
+        if let appleError = error as? AppleLocalSignInError,
+           appleError == .canceled {
+            return "Apple sign-in canceled"
+        }
+
+        return "Could not sign in with Apple. Try again."
     }
 
     private func userFacingGoogleErrorMessage(for error: Error) -> String {
