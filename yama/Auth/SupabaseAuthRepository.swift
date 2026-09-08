@@ -10,6 +10,7 @@ protocol SupabaseAuthClienting {
     func signInWithOTP(email: String, shouldCreateUser: Bool) async throws
     func verifyOTP(email: String, token: String, type: EmailOTPType) async throws -> AuthResponse
     func signInWithIdToken(credentials: OpenIDConnectCredentials) async throws -> Supabase.Session
+    func updateUser(data: [String: AnyJSON]) async throws
     func user(jwt: String?) async throws -> Supabase.User
     func refreshSession(refreshToken: String?) async throws -> Supabase.Session
     func signOut(scope: SignOutScope) async throws
@@ -79,6 +80,10 @@ private struct SupabaseAuthClientAdapter: SupabaseAuthClienting {
         try await client.auth.signInWithIdToken(credentials: credentials)
     }
 
+    func updateUser(data: [String: AnyJSON]) async throws {
+        _ = try await client.auth.update(user: UserAttributes(data: data))
+    }
+
     func user(jwt: String?) async throws -> Supabase.User {
         try await client.auth.user(jwt: jwt)
     }
@@ -139,6 +144,7 @@ protocol SupabaseAuthing {
     func requestEmailOtp(email: String) async throws
     func verifyEmailOtp(email: String, otpCode: String) async throws -> User
     func signInWithGoogle(idToken: String, nonce: String) async throws -> User
+    func signInWithApple(idToken: String, nonce: String, fullName: AppleFullName?) async throws -> User
     func signOut() async
     func refreshCurrentSession() async -> SupabaseSessionRefreshResult
     func clearLocalSession(notifyUnauthorized: Bool) async
@@ -214,23 +220,25 @@ final class SupabaseAuthRepository: SupabaseAuthing {
     }
 
     func signInWithGoogle(idToken: String, nonce: String) async throws -> User {
+        try await signInWithIDToken(provider: .google, idToken: idToken, nonce: nonce)
+    }
+
+    func signInWithApple(idToken: String, nonce: String, fullName: AppleFullName?) async throws -> User {
         let client = try clientProvider.requireClient()
         _ = try await client.signInWithIdToken(
             credentials: OpenIDConnectCredentials(
-                provider: .google,
+                provider: .apple,
                 idToken: idToken,
                 nonce: nonce
             )
         )
 
-        if let user = await refreshCurrentUser(using: client) {
-            return user
+        if let fullName, let metadata = fullName.metadata {
+            // Profile data must not turn successful authentication into a failed login.
+            try? await client.updateUser(data: metadata)
         }
 
-        guard let fallbackUser = client.currentUser ?? client.currentSession?.user else {
-            throw SupabaseAuthRepositoryError.missingUser
-        }
-        return try persistUser(mapSupabaseUser(fallbackUser))
+        return try await resolvedSignedInUser(using: client)
     }
 
     func signOut() async {
@@ -312,6 +320,33 @@ final class SupabaseAuthRepository: SupabaseAuthing {
         }
     }
 
+    private func signInWithIDToken(
+        provider: OpenIDConnectCredentials.Provider,
+        idToken: String,
+        nonce: String
+    ) async throws -> User {
+        let client = try clientProvider.requireClient()
+        _ = try await client.signInWithIdToken(
+            credentials: OpenIDConnectCredentials(
+                provider: provider,
+                idToken: idToken,
+                nonce: nonce
+            )
+        )
+        return try await resolvedSignedInUser(using: client)
+    }
+
+    private func resolvedSignedInUser(using client: any SupabaseAuthClienting) async throws -> User {
+        if let user = await refreshCurrentUser(using: client) {
+            return user
+        }
+
+        guard let fallbackUser = client.currentUser ?? client.currentSession?.user else {
+            throw SupabaseAuthRepositoryError.missingUser
+        }
+        return try persistUser(mapSupabaseUser(fallbackUser))
+    }
+
     private func refreshCurrentUser(using client: any SupabaseAuthClienting) async -> User? {
         do {
             return try persistUser(mapSupabaseUser(try await client.user(jwt: nil)))
@@ -389,6 +424,22 @@ private extension Supabase.User? {
             ?? userMetadata["name"]?.stringValue?.trimmedNonEmpty
             ?? userMetadata["display_name"]?.stringValue?.trimmedNonEmpty
             ?? userMetadata["displayName"]?.stringValue?.trimmedNonEmpty
+    }
+}
+
+private extension AppleFullName {
+    var metadata: [String: AnyJSON]? {
+        var values: [String: AnyJSON] = [:]
+        if let fullName {
+            values["full_name"] = .string(fullName)
+        }
+        if let givenName = givenName?.trimmedNonEmpty {
+            values["given_name"] = .string(givenName)
+        }
+        if let familyName = familyName?.trimmedNonEmpty {
+            values["family_name"] = .string(familyName)
+        }
+        return values.isEmpty ? nil : values
     }
 }
 

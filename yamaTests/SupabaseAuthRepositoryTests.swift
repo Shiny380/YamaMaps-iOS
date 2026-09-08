@@ -164,6 +164,97 @@ struct SupabaseAuthRepositoryTests {
         #expect(try persistedUserStore.loadUser() == user)
     }
 
+    @Test func signInWithApplePassesNonceAndSavesFirstAuthorizationName() async throws {
+        let storage = SharedInMemoryKeyValueStore()
+        let sessionUser = makeSupabaseUser(email: "session@example.com")
+        let refreshedUser = makeSupabaseUser(
+            email: "apple@example.com",
+            metadata: ["full_name": .string("Taylor Lane")]
+        )
+        let client = StubSupabaseAuthClient(
+            currentSession: makeSession(user: sessionUser),
+            currentUser: sessionUser,
+            userResult: .success(refreshedUser)
+        )
+        let repository = SupabaseAuthRepository(
+            cachedUserStore: CachedUserStore(storage: storage),
+            unauthorizedNotifier: UnauthorizedNotifier(),
+            clientProvider: StubSupabaseAuthClientProvider(client: client),
+            sessionStore: SupabaseSessionStore(keychain: SharedInMemoryKeychainStore()),
+            googleCredentialCleaner: StubGoogleCredentialCleaner()
+        )
+
+        let user = try await repository.signInWithApple(
+            idToken: "apple-token",
+            nonce: "nonce-123",
+            fullName: AppleFullName(givenName: "Taylor", familyName: "Lane")
+        )
+
+        #expect(client.idTokenCredentials == [
+            OpenIDConnectCredentials(provider: .apple, idToken: "apple-token", nonce: "nonce-123")
+        ])
+        #expect(client.userUpdateData == [[
+            "full_name": .string("Taylor Lane"),
+            "given_name": .string("Taylor"),
+            "family_name": .string("Lane")
+        ]])
+        #expect(user == User(
+            id: refreshedUser.id.uuidString.lowercased(),
+            displayName: "Taylor Lane",
+            email: "apple@example.com"
+        ))
+    }
+
+    @Test func signInWithAppleDoesNotSaveBlankName() async throws {
+        let sessionUser = makeSupabaseUser(email: "session@example.com")
+        let client = StubSupabaseAuthClient(
+            currentSession: makeSession(user: sessionUser),
+            currentUser: sessionUser,
+            userResult: .success(sessionUser)
+        )
+        let repository = SupabaseAuthRepository(
+            cachedUserStore: CachedUserStore(storage: SharedInMemoryKeyValueStore()),
+            unauthorizedNotifier: UnauthorizedNotifier(),
+            clientProvider: StubSupabaseAuthClientProvider(client: client),
+            sessionStore: SupabaseSessionStore(keychain: SharedInMemoryKeychainStore()),
+            googleCredentialCleaner: StubGoogleCredentialCleaner()
+        )
+
+        _ = try await repository.signInWithApple(
+            idToken: "apple-token",
+            nonce: "nonce-123",
+            fullName: nil
+        )
+
+        #expect(client.userUpdateData.isEmpty)
+    }
+
+    @Test func signInWithAppleSucceedsWhenNameUpdateFails() async throws {
+        let sessionUser = makeSupabaseUser(email: "apple@example.com")
+        let client = StubSupabaseAuthClient(
+            currentSession: makeSession(user: sessionUser),
+            currentUser: sessionUser,
+            userResult: .success(sessionUser),
+            updateUserResult: .failure(StubFailure(message: "profile update failed"))
+        )
+        let repository = SupabaseAuthRepository(
+            cachedUserStore: CachedUserStore(storage: SharedInMemoryKeyValueStore()),
+            unauthorizedNotifier: UnauthorizedNotifier(),
+            clientProvider: StubSupabaseAuthClientProvider(client: client),
+            sessionStore: SupabaseSessionStore(keychain: SharedInMemoryKeychainStore()),
+            googleCredentialCleaner: StubGoogleCredentialCleaner()
+        )
+
+        let user = try await repository.signInWithApple(
+            idToken: "apple-token",
+            nonce: "nonce-123",
+            fullName: AppleFullName(givenName: "Taylor", familyName: "Lane")
+        )
+
+        #expect(user.email == "apple@example.com")
+        #expect(client.userUpdateData.count == 1)
+    }
+
     @Test func currentAccessTokenUsesValidSessionLookupBeforeCachedSessionValue() async throws {
         let sessionUser = makeSupabaseUser(email: "session@example.com")
         let cachedSession = makeSession(user: sessionUser, accessToken: "cached-access-token")
@@ -387,6 +478,7 @@ private final class StubSupabaseAuthClient: SupabaseAuthClienting {
     let verifyOTPResult: Result<AuthResponse, Error>
     let sessionResult: Result<Supabase.Session, Error>
     let idTokenResult: Result<Supabase.Session, Error>
+    let updateUserResult: Result<Void, Error>
     let refreshSessionResult: Result<Supabase.Session, Error>
     let signOutError: Error?
     let authStateChanges: AsyncStream<(event: AuthChangeEvent, session: Supabase.Session?)>
@@ -394,6 +486,7 @@ private final class StubSupabaseAuthClient: SupabaseAuthClienting {
     private(set) var otpRequests: [OTPRequest] = []
     private(set) var verifyOTPCalls: [VerifyOTPCall] = []
     private(set) var idTokenCredentials: [OpenIDConnectCredentials] = []
+    private(set) var userUpdateData: [[String: AnyJSON]] = []
     private(set) var signOutScopes: [String] = []
 
     init(
@@ -403,6 +496,7 @@ private final class StubSupabaseAuthClient: SupabaseAuthClienting {
         verifyOTPResult: Result<AuthResponse, Error> = .failure(StubFailure(message: "missing otp result")),
         sessionResult: Result<Supabase.Session, Error>? = nil,
         idTokenResult: Result<Supabase.Session, Error>? = nil,
+        updateUserResult: Result<Void, Error> = .success(()),
         refreshSessionResult: Result<Supabase.Session, Error>? = nil,
         signOutError: Error? = nil,
         authStateStream: AsyncStream<(event: AuthChangeEvent, session: Supabase.Session?)>? = nil
@@ -414,6 +508,7 @@ private final class StubSupabaseAuthClient: SupabaseAuthClienting {
         let fallbackSession = currentSession ?? makeSession(user: currentUser ?? makeSupabaseUser(email: "fallback@example.com"))
         self.sessionResult = sessionResult ?? .success(fallbackSession)
         self.idTokenResult = idTokenResult ?? .success(fallbackSession)
+        self.updateUserResult = updateUserResult
         self.refreshSessionResult = refreshSessionResult ?? .success(fallbackSession)
         self.signOutError = signOutError
         self.authStateChanges = authStateStream ?? AsyncStream { continuation in
@@ -438,6 +533,11 @@ private final class StubSupabaseAuthClient: SupabaseAuthClienting {
     func signInWithIdToken(credentials: OpenIDConnectCredentials) async throws -> Supabase.Session {
         idTokenCredentials.append(credentials)
         return try idTokenResult.get()
+    }
+
+    func updateUser(data: [String: AnyJSON]) async throws {
+        userUpdateData.append(data)
+        try updateUserResult.get()
     }
 
     func user(jwt: String?) async throws -> Supabase.User {

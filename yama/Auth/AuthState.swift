@@ -1,6 +1,7 @@
 import Foundation
 
 enum AuthSignInMethod: String, Equatable, Sendable {
+    case apple
     case google
     case emailOtp
 }
