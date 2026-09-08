@@ -2,6 +2,28 @@ import Testing
 @testable import yama
 
 struct ActivityCloudRegionResolverTests {
+    @Test func inferenceCandidatesIncludeLockedProRegions() {
+        let proRegion = NavRegion(
+            id: "pro-region",
+            name: "Pro Region",
+            bounds: RegionBounds(north: -35, east: 150, south: -36, west: 149),
+            available: true,
+            subRegions: [],
+            availableStyleIDs: [],
+            defaultStyleID: nil,
+            info: nil,
+            access: .pro
+        )
+
+        let candidates = activityRegionInferenceCandidates(regions: [proRegion])
+
+        #expect(candidates == [MapRegionBoundsCandidate(regionID: "pro-region", bounds: proRegion.bounds!)])
+        #expect(resolveActivitySummaryRegionID(
+            activity: summary(centroid: GeoJSONCoordinate(longitude: 149.2, latitude: -35.3)),
+            candidates: candidates
+        ) == "pro-region")
+    }
+
     @Test func centroidChoosesSmallestContainingRegionBeforeBbox() {
         let activity = summary(
             bbox: GeoJSONBoundingBox(minLongitude: 149.1, minLatitude: -35.4, maxLongitude: 149.8, maxLatitude: -35.1),

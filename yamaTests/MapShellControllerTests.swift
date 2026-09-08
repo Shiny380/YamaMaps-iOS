@@ -2227,6 +2227,26 @@ struct MapShellControllerTests {
         #expect(controller.proFeaturePrompt == nil)
     }
 
+    @Test func freeCloudActivityOpenPresentsProPromptBeforeNetworkRequest() async throws {
+        let controller = makeActivitySyncGateController()
+
+        try await controller.openCloudActivityInMemory(makeCloudOnlyActivityRow())
+
+        #expect(controller.proFeaturePrompt == .activitySync)
+    }
+
+    @Test func expiredProCloudActivityOpenPresentsProPromptBeforeNetworkRequest() async throws {
+        let entitlementsStore = EntitlementsStore()
+        entitlementsStore.applyVerifiedEntitlements(
+            UserEntitlements(isPro: true, expiresAt: Date(), productID: "pro")
+        )
+        let controller = makeActivitySyncGateController(entitlementsStore: entitlementsStore)
+
+        try await controller.openCloudActivityInMemory(makeCloudOnlyActivityRow())
+
+        #expect(controller.proFeaturePrompt == .activitySync)
+    }
+
     @Test func freeActivityRestorePresentsProPromptBeforeNetworkRequest() async throws {
         let controller = makeActivitySyncGateController()
 

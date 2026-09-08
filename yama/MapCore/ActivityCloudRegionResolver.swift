@@ -47,6 +47,16 @@ func activitySummaryGeometryKey(_ activity: ActivityCloudSummary) -> String {
     return ActivitySyncStore().contentHash(Data(values.joined(separator: "|").utf8))
 }
 
+func activityRegionInferenceCandidates(regions: [NavRegion]) -> [MapRegionBoundsCandidate] {
+    regions.compactMap { region in
+        guard !region.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let bounds = region.bounds else {
+            return nil
+        }
+        return MapRegionBoundsCandidate(regionID: region.id, bounds: bounds)
+    }
+}
+
 func activityInferenceContextKey(candidates: [MapRegionBoundsCandidate]) -> String {
     let values = candidates.sorted { $0.regionID < $1.regionID }.map { candidate in
         "\(candidate.regionID)|\(candidate.bounds.north),\(candidate.bounds.east),\(candidate.bounds.south),\(candidate.bounds.west)"

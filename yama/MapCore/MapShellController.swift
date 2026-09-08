@@ -817,6 +817,10 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     func openCloudActivityInMemory(_ row: CloudOnlyActivityRow) async throws {
+        guard hasActiveProEntitlement else {
+            presentActivitySyncProFeaturePrompt()
+            return
+        }
         guard let activityCloudAPI else {
             throw ActivityHTTPError.networkFailure(underlying: URLError(.notConnectedToInternet))
         }
@@ -903,16 +907,18 @@ final class MapShellController: CommunityMapOpenHandling {
         guard rootNavRegion != nil else {
             return nil
         }
-        return availableOnlineRegions.compactMap { region in
-            guard !region.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  canAccessRegion(region),
-                  let bounds = region.bounds else { return nil }
-            return MapRegionBoundsCandidate(regionID: region.id, bounds: bounds)
-        }
+        return activityRegionInferenceCandidates(regions: availableOnlineRegions)
     }
 
     private func accessibleRegionBoundsCandidates() -> [MapRegionBoundsCandidate] {
-        activityRegionBoundsCandidates() ?? []
+        availableOnlineRegions.compactMap { region in
+            guard !region.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  canAccessRegion(region),
+                  let bounds = region.bounds else {
+                return nil
+            }
+            return MapRegionBoundsCandidate(regionID: region.id, bounds: bounds)
+        }
     }
 
     private func activityRegionMetadata(_ regionID: String) -> RecordingRegionMetadata? {

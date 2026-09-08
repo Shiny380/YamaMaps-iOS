@@ -75,13 +75,14 @@ final class EntitlementsStore {
             }
 
             do {
-                let next = try await self.repository.fetchCurrentUserEntitlements()
+                let fetchedEntitlements = try await self.repository.fetchCurrentUserEntitlements()
                 guard self.refreshGeneration == generation else {
                     return false
                 }
+                let fetchedAt = self.now()
+                let next = fetchedEntitlements.normalized(at: fetchedAt)
                 let didChange = self.current != next
                 self.current = next
-                let fetchedAt = self.now()
                 self.lastFetchedAt = fetchedAt
                 if let userID = self.userID, let cacheStore = self.cacheStore {
                     try? cacheStore.save(next, userID: userID)
@@ -101,13 +102,14 @@ final class EntitlementsStore {
 
     @discardableResult
     func applyVerifiedEntitlements(_ entitlements: UserEntitlements) -> Bool {
-        let didChange = current != entitlements
-        current = entitlements
         let fetchedAt = now()
+        let normalizedEntitlements = entitlements.normalized(at: fetchedAt)
+        let didChange = current != normalizedEntitlements
+        current = normalizedEntitlements
         lastFetchedAt = fetchedAt
         lastErrorMessage = nil
         if let userID, let cacheStore {
-            try? cacheStore.save(entitlements, userID: userID)
+            try? cacheStore.save(normalizedEntitlements, userID: userID)
         }
         return didChange
     }
