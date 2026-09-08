@@ -227,6 +227,17 @@ final class GeoJSONSyncCoordinator {
         }
     }
 
+    func loadCloudOnlyPlanPayload(
+        summary: GeoJSONPrivateDocumentListItem,
+        fallbackRegionID: String?
+    ) async throws -> ImportedCanvasPayload {
+        let geoJSON = try await cloudDataSource.downloadPrivateDocumentGeoJSON(documentID: summary.documentID)
+        return try DrawingGeoJSONBridge.importRemotePrivateGeoJSON(
+            geoJSON,
+            fallbackRegionID: fallbackRegionID
+        )
+    }
+
     func restoreCloudOnlyPlan(
         userID: String,
         summary: GeoJSONPrivateDocumentListItem
@@ -601,9 +612,8 @@ final class GeoJSONSyncCoordinator {
         remote: GeoJSONPrivateDocumentListItem,
         existingCanvas: SavedCanvas?
     ) async throws -> SavedCanvas {
-        let geoJSON = try await cloudDataSource.downloadPrivateDocumentGeoJSON(documentID: remote.documentID)
-        let payload = try DrawingGeoJSONBridge.importRemotePrivateGeoJSON(
-            geoJSON,
+        let payload = try await loadCloudOnlyPlanPayload(
+            summary: remote,
             fallbackRegionID: regionIDFallback
         )
         let now = nowProvider()

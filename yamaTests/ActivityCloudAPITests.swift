@@ -38,9 +38,10 @@ struct ActivityCloudAPITests {
         #expect(downloaded == rawBytes)
     }
 
-    @Test func restoreFailureMessagesExplainLikelyCause() {
+    @Test func cloudActivityFailureMessagesMatchOperation() {
         #expect(activityRestoreFailureMessage(ActivityHTTPError.notFound(statusCode: 404, responseBody: Data())) == "Cloud activity no longer exists.")
         #expect(activityRestoreFailureMessage(RecordingGPXRepositoryError.noValidTrackPoints) == "Cloud activity has no valid track points.")
+        #expect(activityOpenFailureMessage(ActivityHTTPError.unauthorized(statusCode: 401, responseBody: Data())) == "Sign in again, then open this activity.")
     }
 
     @Test func mapsEntitlementAndConflictErrors() {

@@ -36,51 +36,89 @@ struct LibraryCanvasRowView: View {
 
 struct LibraryCloudOnlyPlanRowView: View {
     let row: CloudOnlyPlanRow
+    let onOpenRequested: () async -> Void
     let onRestoreRequested: () async -> Void
+    @State private var isOpening = false
     @State private var isRestoring = false
 
     var body: some View {
-        Button {
-            guard !isRestoring else { return }
-            isRestoring = true
-            Task {
-                defer { isRestoring = false }
-                await onRestoreRequested()
-            }
-        } label: {
-            LibraryRestoreRowLabel(
-                title: libraryItemDisplayTitle(row.summary.name),
-                timestamp: formatLibraryCloudDateTime(row.summary.updatedAt),
-                isRestoring: isRestoring
-            )
-        }
-        .disabled(isRestoring)
-        .accessibilityLabel("Restore \(libraryItemDisplayTitle(row.summary.name))")
+        LibraryCloudOnlyRowView(
+            title: libraryItemDisplayTitle(row.summary.name),
+            timestamp: formatLibraryCloudDateTime(row.summary.updatedAt),
+            onOpenRequested: onOpenRequested,
+            onRestoreRequested: onRestoreRequested,
+            isOpening: $isOpening,
+            isRestoring: $isRestoring
+        )
     }
 }
 
 struct LibraryCloudOnlyActivityRowView: View {
     let row: CloudOnlyActivityRow
+    let onOpenRequested: () async -> Void
     let onRestoreRequested: () async -> Void
+    @State private var isOpening = false
     @State private var isRestoring = false
 
     var body: some View {
-        Button {
-            guard !isRestoring else { return }
-            isRestoring = true
-            Task {
-                defer { isRestoring = false }
-                await onRestoreRequested()
+        LibraryCloudOnlyRowView(
+            title: libraryItemDisplayTitle(row.activity.name),
+            timestamp: formatLibraryCloudDateTime(row.activity.createdAt),
+            onOpenRequested: onOpenRequested,
+            onRestoreRequested: onRestoreRequested,
+            isOpening: $isOpening,
+            isRestoring: $isRestoring
+        )
+    }
+}
+
+private struct LibraryCloudOnlyRowView: View {
+    let title: String
+    let timestamp: String?
+    let onOpenRequested: () async -> Void
+    let onRestoreRequested: () async -> Void
+    @Binding var isOpening: Bool
+    @Binding var isRestoring: Bool
+
+    private var isBusy: Bool { isOpening || isRestoring }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button {
+                guard !isBusy else { return }
+                isOpening = true
+                Task {
+                    defer { isOpening = false }
+                    await onOpenRequested()
+                }
+            } label: {
+                LibraryCloudRowLabel(title: title, timestamp: timestamp, isOpening: isOpening)
             }
-        } label: {
-            LibraryRestoreRowLabel(
-                title: libraryItemDisplayTitle(row.activity.name),
-                timestamp: formatLibraryCloudDateTime(row.activity.createdAt),
-                isRestoring: isRestoring
-            )
+            .buttonStyle(.plain)
+            .disabled(isBusy)
+            .accessibilityLabel("Open \(title)")
+
+            Button {
+                guard !isBusy else { return }
+                isRestoring = true
+                Task {
+                    defer { isRestoring = false }
+                    await onRestoreRequested()
+                }
+            } label: {
+                Group {
+                    if isRestoring {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "arrow.down.circle")
+                            .font(.title2)
+                    }
+                }
+                .frame(width: 44, height: 44)
+            }
+            .disabled(isBusy)
+            .accessibilityLabel("Restore \(title)")
         }
-        .disabled(isRestoring)
-        .accessibilityLabel("Restore \(libraryItemDisplayTitle(row.activity.name))")
     }
 }
 
@@ -118,15 +156,15 @@ struct LibraryRecordingRowView: View {
     }
 }
 
-private struct LibraryRestoreRowLabel: View {
+private struct LibraryCloudRowLabel: View {
     let title: String
     let timestamp: String?
-    let isRestoring: Bool
+    let isOpening: Bool
 
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 6) {
-                Text(title)
+                Text(title).foregroundStyle(.primary)
                 LibrarySyncStatusChipView(chip: LibraryActivitySyncUIState.cloudOnly.chip)
                 if let timestamp {
                     Text(timestamp)
@@ -134,16 +172,12 @@ private struct LibraryRestoreRowLabel: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Spacer()
-            if isRestoring {
-                ProgressView()
-                    .controlSize(.small)
-            } else {
-                Image(systemName: "arrow.down.circle")
-                    .font(.title2)
-                    .frame(width: 44, height: 44)
+            Spacer(minLength: 0)
+            if isOpening {
+                ProgressView().controlSize(.small)
             }
         }
+        .contentShape(Rectangle())
     }
 }
 

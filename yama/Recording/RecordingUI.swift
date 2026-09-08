@@ -87,6 +87,7 @@ struct RecordingPaletteView: View {
 struct SavedRoutePaletteView: View {
     let displayedSavedRoute: DisplayedSavedRecording
     let isTrackingRoute: Bool
+    let showsInfo: Bool
     let onInfo: () -> Void
     let onTrackRoute: () -> Void
     let onClose: () -> Void
@@ -120,11 +121,13 @@ struct SavedRoutePaletteView: View {
                 .opacity(isTrackEnabled ? 1 : MapChromeStyle.disabledForegroundAlpha)
 
                 HStack(spacing: 8) {
-                    PaletteCircleButton(
-                        systemImage: "info.circle",
-                        accessibilityLabel: "Route info",
-                        action: onInfo
-                    )
+                    if showsInfo {
+                        PaletteCircleButton(
+                            systemImage: "info.circle",
+                            accessibilityLabel: "Route info",
+                            action: onInfo
+                        )
+                    }
                     PaletteCircleButton(
                         systemImage: "xmark",
                         accessibilityLabel: "Close route",
@@ -166,6 +169,7 @@ struct RecordingPickerSheetView: View {
     let onExport: (SavedRouteRecording) -> Void
     let onInfo: (SavedRouteRecording) -> Void
     let onDelete: (SavedRouteRecording, Bool) async -> Void
+    let onCloudActivityOpenRequested: (CloudOnlyActivityRow) async -> Void
     let onRemoteActivityRestoreRequested: (CloudOnlyActivityRow) async -> Void
     @State private var pendingDeleteConfirmation: RecordingDeleteConfirmationState?
 
@@ -182,6 +186,7 @@ struct RecordingPickerSheetView: View {
                         case let .cloud(row):
                             LibraryCloudOnlyActivityRowView(
                                 row: row,
+                                onOpenRequested: { await onCloudActivityOpenRequested(row) },
                                 onRestoreRequested: { await onRemoteActivityRestoreRequested(row) }
                             )
                         case let .local(row):

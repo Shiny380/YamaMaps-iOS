@@ -30,20 +30,28 @@ enum ActivityHTTPError: Error, Equatable {
 }
 
 func activityRestoreFailureMessage(_ error: Error) -> String {
+    activityCloudFailureMessage(error, operation: "restore")
+}
+
+func activityOpenFailureMessage(_ error: Error) -> String {
+    activityCloudFailureMessage(error, operation: "open")
+}
+
+private func activityCloudFailureMessage(_ error: Error, operation: String) -> String {
     if let error = error as? ActivityHTTPError {
         switch error {
         case .unauthorized:
-            return "Sign in again, then restore this activity."
+            return "Sign in again, then \(operation) this activity."
         case .notFound:
             return "Cloud activity no longer exists."
         case .networkFailure:
             return "Couldn't reach server. Check connection and try again."
         case .serverFailure:
-            return "Server couldn't restore this activity. Try again later."
+            return "Server couldn't \(operation) this activity. Try again later."
         case .parsingFailure:
             return "Server returned an invalid activity file."
         case .entitlementRequired, .invalidRequest, .contentConflict, .activityTooLarge, .unexpectedResponse:
-            return "Server rejected this activity restore."
+            return "Server rejected this activity \(operation)."
         }
     }
 
@@ -58,11 +66,13 @@ func activityRestoreFailureMessage(_ error: Error) -> String {
         case .noAvailableRegionContainsRoute:
             return "Cloud activity is outside available regions."
         case .recordingNotWritableForCurrentUser:
-            return "Couldn't save activity for current account."
+            return operation == "restore"
+                ? "Couldn't save activity for current account."
+                : "Couldn't open activity for current account."
         }
     }
 
-    return "Couldn't restore activity."
+    return "Couldn't \(operation) activity."
 }
 
 enum ActivityHTTPTransport {

@@ -62,7 +62,9 @@ struct MapScreenView: View {
     let onSetDisplayedRouteVisible: (Bool) -> Void
     let onLoadSavedCanvas: (SavedCanvas) -> Void
     let onDeleteSavedCanvas: (SavedCanvas, Bool) async throws -> Void
+    let onOpenCloudPlan: (CloudOnlyPlanRow) async throws -> Void
     let onRestoreCloudPlan: (CloudOnlyPlanRow) async throws -> Void
+    let onOpenCloudActivity: (CloudOnlyActivityRow) async throws -> Void
     let onRestoreRemoteActivity: (CloudOnlyActivityRow) async throws -> Bool
     let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?
     let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
@@ -174,7 +176,9 @@ struct MapScreenView: View {
         onSetDisplayedRouteVisible: @escaping (Bool) -> Void,
         onLoadSavedCanvas: @escaping (SavedCanvas) -> Void,
         onDeleteSavedCanvas: @escaping (SavedCanvas, Bool) async throws -> Void,
+        onOpenCloudPlan: @escaping (CloudOnlyPlanRow) async throws -> Void,
         onRestoreCloudPlan: @escaping (CloudOnlyPlanRow) async throws -> Void,
+        onOpenCloudActivity: @escaping (CloudOnlyActivityRow) async throws -> Void,
         onRestoreRemoteActivity: @escaping (CloudOnlyActivityRow) async throws -> Bool,
         onSaveActiveCanvas: @escaping (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?,
         onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void,
@@ -231,7 +235,9 @@ struct MapScreenView: View {
         self.onSetDisplayedRouteVisible = onSetDisplayedRouteVisible
         self.onLoadSavedCanvas = onLoadSavedCanvas
         self.onDeleteSavedCanvas = onDeleteSavedCanvas
+        self.onOpenCloudPlan = onOpenCloudPlan
         self.onRestoreCloudPlan = onRestoreCloudPlan
+        self.onOpenCloudActivity = onOpenCloudActivity
         self.onRestoreRemoteActivity = onRestoreRemoteActivity
         self.onSaveActiveCanvas = onSaveActiveCanvas
         self.onApplyDraftCanvasInfo = onApplyDraftCanvasInfo
@@ -744,7 +750,8 @@ struct MapScreenView: View {
                 onTrackSelectedDrawing: { canvasCoordinator.startSelectedDrawingLineTracking(selectedDrawing: canvasCoordinator.selectedDrawing()) },
                 onCloseDrawing: canvasCoordinator.closeDrawingTools,
                 onSavedRouteInfoTap: {
-                    guard let displayedSavedRecording else {
+                    guard let displayedSavedRecording,
+                          !displayedSavedRecording.isTransient else {
                         return
                     }
                     openRecordingInfoEditor(displayedSavedRecording.recording)
@@ -800,6 +807,7 @@ struct MapScreenView: View {
                 },
                 onInfo: { openRecordingInfoEditor($0, fromPicker: true) },
                 onDelete: handleRecordingDelete,
+                onCloudActivityOpenRequested: openCloudActivity,
                 onRemoteActivityRestoreRequested: restoreRemoteActivity
             )
             .sheet(item: recordingInfoEditorPickerSheet) { editor in
@@ -890,6 +898,7 @@ struct MapScreenView: View {
             coordinator: canvasCoordinator,
             actionDockSide: input.uiState.actionDockSide,
             planRows: mapPlanRows,
+            onCloudPlanOpenRequested: openCloudPlan,
             onCloudPlanRestoreRequested: restoreCloudPlan
         )
         .mapScreenCanvasEffects(
@@ -1212,6 +1221,46 @@ struct MapScreenView: View {
                     setDrawingCanvasVisible: onSetDrawingCanvasVisible,
                     setActivityState: onActivityStateChange
                 )
+                onPresentSheet(nil)
+                onConsumeResolvedOpenAction()
+            }
+            return
+        }
+
+        if case let .openCloudActivity(payload) = input.resolvedOpenAction,
+           let regionMetadata = payload.route.regionMetadata {
+            onRequestCloseDrawing {
+                let recording = SavedRouteRecording(
+                    id: "cloud-\(payload.activityID)",
+                    name: payload.route.name,
+                    savedAtEpochMilliseconds: payload.route.exportedAtEpochMilliseconds,
+                    updatedAtEpochMilliseconds: payload.route.exportedAtEpochMilliseconds,
+                    backingFileURL: FileManager.default.temporaryDirectory
+                        .appendingPathComponent("cloud-\(payload.activityID).gpx"),
+                    regionMetadata: regionMetadata,
+                    notes: payload.route.notes
+                )
+                let routePayload = RouteDisplayPayload(
+                    recordingID: recording.id,
+                    regionID: payload.regionID,
+                    name: payload.route.name,
+                    pointCount: payload.route.points.count,
+                    startTrackingAfterDisplay: false
+                )
+                displayedSavedRecording = DisplayedSavedRecording(
+                    recording: recording,
+                    payload: routePayload,
+                    recordedDurationMilliseconds: payload.route.recordedDurationMilliseconds,
+                    stats: calculateRecordedRouteStats(payload.route),
+                    points: payload.route.points,
+                    isTransient: true
+                )
+                onShowRoute(routePayload)
+                onSetDisplayedRouteVisible(true)
+                onSetDrawingCanvasVisible(false)
+                onActivityStateChange(.default)
+                requestGeometryCamera(target: resolveRecordedRouteGeometryCameraTarget(routePoints: payload.route.points))
+                onPresentSheet(nil)
                 onConsumeResolvedOpenAction()
             }
             return
@@ -1447,12 +1496,28 @@ struct MapScreenView: View {
         }
     }
 
+    private func openCloudPlan(_ row: CloudOnlyPlanRow) async {
+        do {
+            try await onOpenCloudPlan(row)
+        } catch {
+            showToast(error.localizedDescription)
+        }
+    }
+
     private func restoreCloudPlan(_ row: CloudOnlyPlanRow) async {
         do {
             try await onRestoreCloudPlan(row)
             showToast("Plan restored")
         } catch {
             showToast("Failed to restore plan")
+        }
+    }
+
+    private func openCloudActivity(_ row: CloudOnlyActivityRow) async {
+        do {
+            try await onOpenCloudActivity(row)
+        } catch {
+            showToast(activityOpenFailureMessage(error))
         }
     }
 
@@ -2541,6 +2606,7 @@ private struct MapScreenChromeView: View {
                             recordingID: displayedSavedRecording.recording.id,
                             trackedLineTarget: trackedLineTarget
                         ),
+                        showsInfo: !displayedSavedRecording.isTransient,
                         onInfo: onSavedRouteInfoTap,
                         onTrackRoute: onTrackSavedRouteTap,
                         onClose: onCloseSavedRouteTap

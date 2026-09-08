@@ -95,6 +95,41 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(try await coordinator.cloudOnlyPlans(userID: "user-1").isEmpty)
     }
 
+    @Test func loadingCloudOnlyPlanForDisplayDoesNotPersistCanvas() async throws {
+        let store = InMemorySavedCanvasStore()
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            downloads: [
+                "doc-remote": sampleGeoJSON(
+                    regionID: "region-9",
+                    canvasName: "Remote ridge",
+                    featureID: "poi-9"
+                )
+            ]
+        )
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: api,
+            nowProvider: { 2_000 }
+        )
+        let summary = GeoJSONPrivateDocumentListItem(
+            documentID: "doc-remote",
+            name: "Remote ridge",
+            version: 4,
+            sizeBytes: 4_096,
+            publishedSlug: nil
+        )
+
+        let payload = try await coordinator.loadCloudOnlyPlanPayload(
+            summary: summary,
+            fallbackRegionID: nil
+        )
+
+        #expect(payload.regionID == "region-9")
+        #expect(payload.canvasName == "Remote ridge")
+        #expect(payload.drawings.count == 1)
+        #expect(try store.loadAllCanvases(userID: "user-1").isEmpty)
+    }
+
     @Test func reconcileSyncsPublishedSlugFromRemoteList() async throws {
         let store = InMemorySavedCanvasStore()
         try store.saveCanvas(sampleCanvas(

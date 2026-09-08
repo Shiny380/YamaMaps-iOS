@@ -5,6 +5,7 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
     let coordinator: MapScreenCanvasCoordinator
     let actionDockSide: MapActionDockSide
     let planRows: [LibraryPlanRow]
+    let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
     let onCloudPlanRestoreRequested: (CloudOnlyPlanRow) async -> Void
 
     func body(content: Content) -> some View {
@@ -25,6 +26,7 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                     onCanvasExportRequested: coordinator.openSavedCanvasExport,
                     onCanvasInfoRequested: coordinator.openSavedCanvasInfo,
                     onCanvasDeleteRequested: coordinator.deleteSavedCanvas,
+                    onCloudPlanOpenRequested: onCloudPlanOpenRequested,
                     onCloudPlanRestoreRequested: onCloudPlanRestoreRequested,
                     isShowingCanvasInfo: Binding(
                         get: {
@@ -178,6 +180,7 @@ extension View {
         coordinator: MapScreenCanvasCoordinator,
         actionDockSide: MapActionDockSide,
         planRows: [LibraryPlanRow],
+        onCloudPlanOpenRequested: @escaping (CloudOnlyPlanRow) async -> Void,
         onCloudPlanRestoreRequested: @escaping (CloudOnlyPlanRow) async -> Void
     ) -> some View {
         modifier(
@@ -185,6 +188,7 @@ extension View {
                 coordinator: coordinator,
                 actionDockSide: actionDockSide,
                 planRows: planRows,
+                onCloudPlanOpenRequested: onCloudPlanOpenRequested,
                 onCloudPlanRestoreRequested: onCloudPlanRestoreRequested
             )
         )

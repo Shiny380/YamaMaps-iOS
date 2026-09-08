@@ -243,12 +243,14 @@ struct LibraryScreenView: View {
             onCanvasExportRequested: openCanvasExportDialog,
             onCanvasInfoRequested: openCanvasInfoEditor,
             onCanvasDeleteRequested: deleteCanvas,
+            onCloudPlanOpenRequested: openCloudPlan,
             onCloudPlanRestoreRequested: restoreCloudPlan,
             onRecordingOpenRequested: openRecording,
             onRecordingTrackRequested: trackRecording,
             onRecordingExportRequested: exportRecording,
             onRecordingInfoRequested: openRecordingInfoEditor,
             onRecordingDeleteRequested: deleteRecording,
+            onCloudActivityOpenRequested: openCloudActivity,
             onRemoteActivityRestoreRequested: restoreRemoteActivity
         )
     }
@@ -853,6 +855,14 @@ struct LibraryScreenView: View {
         }
     }
 
+    private func openCloudActivity(_ row: CloudOnlyActivityRow) async {
+        do {
+            try await controller.openCloudActivityInMemory(row)
+        } catch {
+            showToast(activityOpenFailureMessage(error))
+        }
+    }
+
     private func restoreRemoteActivity(_ row: CloudOnlyActivityRow) async {
         do {
             guard try await controller.restoreRemoteActivity(row) != nil else {
@@ -863,6 +873,14 @@ struct LibraryScreenView: View {
             showToast("Activity restored")
         } catch {
             showToast(activityRestoreFailureMessage(error))
+        }
+    }
+
+    private func openCloudPlan(_ row: CloudOnlyPlanRow) async {
+        do {
+            try await controller.openCloudPlanInMemory(row)
+        } catch {
+            showToast(error.localizedDescription)
         }
     }
 

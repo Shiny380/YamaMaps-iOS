@@ -141,6 +141,22 @@ struct MapSceneOpenRequestsTests {
         #expect(resolved == .openImportedGeoJSON(payload))
     }
 
+    @Test func cloudActivityOpenActionIsNotTreatedAsPersistedRecording() {
+        let payload = CloudActivityMapOpenPayload(
+            requestToken: 4,
+            activityID: "activity-4",
+            regionID: "region-9",
+            route: RecordedRoute(
+                name: "Cloud walk",
+                exportedAtEpochMilliseconds: 1_000,
+                recordedDurationMilliseconds: nil,
+                points: []
+            )
+        )
+
+        #expect(resolveRecordingResolvedMapOpenAction(.openCloudActivity(payload)) == nil)
+    }
+
     @Test func resolveCommunityCanvasResolvedMapOpenActionMatchesCommunityCase() {
         let payload = CommunityCanvasOpenPayload(
             requestToken: 3,

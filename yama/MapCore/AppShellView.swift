@@ -211,8 +211,14 @@ private struct MapScreenRouteView: View {
             onDeleteSavedCanvas: { canvas, deleteCloudCopy in
                 try await controller.deleteSavedCanvas(canvas, deleteCloudCopy: deleteCloudCopy)
             },
+            onOpenCloudPlan: { row in
+                try await controller.openCloudPlanInMemory(row)
+            },
             onRestoreCloudPlan: { row in
                 try await controller.restoreCloudPlan(row.summary)
+            },
+            onOpenCloudActivity: { row in
+                try await controller.openCloudActivityInMemory(row)
             },
             onRestoreRemoteActivity: { row in
                 guard try await controller.restoreRemoteActivity(row) != nil else {

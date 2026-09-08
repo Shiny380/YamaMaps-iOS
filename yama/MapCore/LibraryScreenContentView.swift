@@ -13,12 +13,14 @@ struct LibraryScreenContentView: View {
     let onCanvasExportRequested: (LibraryCanvasRow) -> Void
     let onCanvasInfoRequested: (LibraryCanvasRow) -> Void
     let onCanvasDeleteRequested: (LibraryCanvasRow) -> Void
+    let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
     let onCloudPlanRestoreRequested: (CloudOnlyPlanRow) async -> Void
     let onRecordingOpenRequested: (LibraryRecordingRow) -> Void
     let onRecordingTrackRequested: (LibraryRecordingRow) -> Void
     let onRecordingExportRequested: (LibraryRecordingRow) -> Void
     let onRecordingInfoRequested: (LibraryRecordingRow) -> Void
     let onRecordingDeleteRequested: (LibraryRecordingRow) -> Void
+    let onCloudActivityOpenRequested: (CloudOnlyActivityRow) async -> Void
     let onRemoteActivityRestoreRequested: (CloudOnlyActivityRow) async -> Void
 
     var body: some View {
@@ -48,6 +50,7 @@ struct LibraryScreenContentView: View {
                             onExportRequested: onRecordingExportRequested,
                             onInfoRequested: onRecordingInfoRequested,
                             onDeleteRequested: onRecordingDeleteRequested,
+                            onCloudActivityOpenRequested: onCloudActivityOpenRequested,
                             onRemoteActivityRestoreRequested: onRemoteActivityRestoreRequested,
                             onRefreshRequested: onRefreshRequested
                         )
@@ -61,6 +64,7 @@ struct LibraryScreenContentView: View {
                             onExportRequested: onCanvasExportRequested,
                             onInfoRequested: onCanvasInfoRequested,
                             onDeleteRequested: onCanvasDeleteRequested,
+                            onCloudPlanOpenRequested: onCloudPlanOpenRequested,
                             onCloudPlanRestoreRequested: onCloudPlanRestoreRequested,
                             onRefreshRequested: onRefreshRequested
                         )
@@ -130,6 +134,7 @@ private struct LibraryCanvasGroupListView: View {
     let onExportRequested: (LibraryCanvasRow) -> Void
     let onInfoRequested: (LibraryCanvasRow) -> Void
     let onDeleteRequested: (LibraryCanvasRow) -> Void
+    let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
     let onCloudPlanRestoreRequested: (CloudOnlyPlanRow) async -> Void
     let onRefreshRequested: () async -> Void
 
@@ -150,6 +155,7 @@ private struct LibraryCanvasGroupListView: View {
                         case .cloud(let cloud):
                             LibraryCloudOnlyPlanRowView(
                                 row: cloud,
+                                onOpenRequested: { await onCloudPlanOpenRequested(cloud) },
                                 onRestoreRequested: { await onCloudPlanRestoreRequested(cloud) }
                             )
                         }
@@ -171,6 +177,7 @@ private struct LibraryRecordingGroupListView: View {
     let onExportRequested: (LibraryRecordingRow) -> Void
     let onInfoRequested: (LibraryRecordingRow) -> Void
     let onDeleteRequested: (LibraryRecordingRow) -> Void
+    let onCloudActivityOpenRequested: (CloudOnlyActivityRow) async -> Void
     let onRemoteActivityRestoreRequested: (CloudOnlyActivityRow) async -> Void
     let onRefreshRequested: () async -> Void
 
@@ -192,6 +199,7 @@ private struct LibraryRecordingGroupListView: View {
                         case .cloud(let row):
                             LibraryCloudOnlyActivityRowView(
                                 row: row,
+                                onOpenRequested: { await onCloudActivityOpenRequested(row) },
                                 onRestoreRequested: { await onRemoteActivityRestoreRequested(row) }
                             )
                         }

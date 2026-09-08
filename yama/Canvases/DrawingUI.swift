@@ -616,6 +616,7 @@ struct CanvasPickerSheetView: View {
     let onCanvasExportRequested: (SavedCanvas) -> Void
     let onCanvasInfoRequested: (SavedCanvas) -> Void
     let onCanvasDeleteRequested: (SavedCanvas, Bool) async -> Void
+    let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
     let onCloudPlanRestoreRequested: (CloudOnlyPlanRow) async -> Void
     let isShowingCanvasInfo: Binding<Bool>
     let canvasInfoSheet: (SavedCanvas) -> AnyView
@@ -653,6 +654,7 @@ struct CanvasPickerSheetView: View {
                             case let .cloud(cloud):
                                 LibraryCloudOnlyPlanRowView(
                                     row: cloud,
+                                    onOpenRequested: { await onCloudPlanOpenRequested(cloud) },
                                     onRestoreRequested: { await onCloudPlanRestoreRequested(cloud) }
                                 )
                             }

@@ -181,6 +181,7 @@ final class MapShellController: CommunityMapOpenHandling {
     private(set) var pendingLibraryCanvasNavigation: PendingLibraryCanvasNavigation?
     private(set) var pendingExternalOpenRequest: PendingExternalMapOpenRequest?
     private(set) var pendingCommunityOpenRequest: PendingCommunityMapOpenRequest?
+    private(set) var pendingCloudActivityOpenRequest: PendingCloudActivityMapOpenRequest?
     private(set) var pendingExternalFileOpenState = PendingExternalFileOpenState()
     private(set) var confirmedExternalFileOpenRequest: ExternalFileOpenRequest?
     private(set) var resolvedOpenAction: ResolvedMapSceneOpenAction?
@@ -792,6 +793,54 @@ final class MapShellController: CommunityMapOpenHandling {
                 offlineSources: buildLibraryOfflineRegionSources(offlineRegions: offlineRegions)
             )
         )
+    }
+
+    func openCloudPlanInMemory(_ row: CloudOnlyPlanRow) async throws {
+        guard let geoJSONSyncCoordinator else {
+            throw GeoJSONHTTPError.networkFailure(underlying: URLError(.notConnectedToInternet))
+        }
+        let payload = try await geoJSONSyncCoordinator.loadCloudOnlyPlanPayload(
+            summary: row.summary,
+            fallbackRegionID: row.inferredRegionID
+        )
+        let request = PendingCommunityMapOpenRequest(
+            requestToken: nextLibraryRequestToken,
+            regionID: payload.regionID,
+            title: payload.canvasName,
+            notes: payload.canvasNotes,
+            drawings: payload.drawings
+        )
+        nextLibraryRequestToken += 1
+        if let message = requestTransientCanvasMapOpen(request, returnTab: .library) {
+            throw LibraryCloudOpenError(message: message)
+        }
+    }
+
+    func openCloudActivityInMemory(_ row: CloudOnlyActivityRow) async throws {
+        guard let activityCloudAPI else {
+            throw ActivityHTTPError.networkFailure(underlying: URLError(.notConnectedToInternet))
+        }
+        let gpx = try await activityCloudAPI.downloadGPX(activityID: row.activity.activityID)
+        let route = try RecordingGPXRepository().importRouteBytes(
+            sourceBytes: gpx,
+            fileDisplayName: row.activity.name,
+            availableRegionsRoot: rootNavRegion,
+            fallbackRegionMetadata: row.inferredRegionID.flatMap(activityRegionMetadata)
+        ).route
+        guard let regionID = route.regionMetadata?.regionID,
+              openRegionByID(regionID) != .unresolved else {
+            throw LibraryCloudOpenError(message: LibraryMessages.unavailableRegion)
+        }
+        pendingCloudActivityOpenRequest = PendingCloudActivityMapOpenRequest(
+            requestToken: nextLibraryRequestToken,
+            activityID: row.activity.activityID,
+            regionID: regionID,
+            route: route
+        )
+        nextLibraryRequestToken += 1
+        setMapReturnTab(.library)
+        showMapScreen()
+        resolveMapSceneOpenRequestsIfPossible()
     }
 
     func restoreCloudPlan(_ summary: GeoJSONPrivateDocumentListItem) async throws {
@@ -1998,6 +2047,13 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     func requestCommunityMapOpen(_ request: PendingCommunityMapOpenRequest) -> String? {
+        requestTransientCanvasMapOpen(request, returnTab: .community)
+    }
+
+    private func requestTransientCanvasMapOpen(
+        _ request: PendingCommunityMapOpenRequest,
+        returnTab: MainMenuTab
+    ) -> String? {
         guard let targetRegionID = resolvePlanTargetRegionID(
             storedRegionID: request.regionID,
             drawings: request.drawings
@@ -2012,7 +2068,7 @@ final class MapShellController: CommunityMapOpenHandling {
             notes: request.notes,
             drawings: request.drawings
         )
-        setMapReturnTab(.community)
+        setMapReturnTab(returnTab)
         showMapScreen()
         resolveMapSceneOpenRequestsIfPossible()
         return nil
@@ -2035,6 +2091,10 @@ final class MapShellController: CommunityMapOpenHandling {
         case let .openCommunityCanvas(payload):
             if pendingCommunityOpenRequest?.requestToken == payload.requestToken {
                 pendingCommunityOpenRequest = nil
+            }
+        case let .openCloudActivity(payload):
+            if pendingCloudActivityOpenRequest?.requestToken == payload.requestToken {
+                pendingCloudActivityOpenRequest = nil
             }
         case nil:
             break
@@ -2327,6 +2387,19 @@ final class MapShellController: CommunityMapOpenHandling {
                     title: communityAction.title,
                     notes: communityAction.notes,
                     drawings: communityAction.drawings
+                )
+            )
+            return
+        }
+
+        if let request = pendingCloudActivityOpenRequest,
+           selectedTarget?.canonicalRegionID == request.regionID {
+            resolvedOpenAction = .openCloudActivity(
+                CloudActivityMapOpenPayload(
+                    requestToken: request.requestToken,
+                    activityID: request.activityID,
+                    regionID: request.regionID,
+                    route: request.route
                 )
             )
             return
