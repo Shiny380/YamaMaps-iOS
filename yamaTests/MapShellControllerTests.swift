@@ -867,6 +867,32 @@ struct MapShellControllerTests {
         #expect(controller.sceneInput.initialCamera == camera)
     }
 
+    @Test func resettingSavedCamerasClearsAllPersistedCameraState() throws {
+        let store = StubMapSessionStore(snapshot: nil)
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: store,
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+        let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
+        let mapOpenKey = try #require(MapOpenKey(target: .online(target)))
+        let camera = SavedMapCamera(latitude: -36, longitude: 148, zoom: 9, bearing: 0, pitch: 0)
+
+        controller.selectTarget(.online(target))
+        controller.updateCamera(camera, for: mapOpenKey)
+        controller.resetSavedCameras()
+
+        let snapshot = try #require(store.savedSnapshots.last ?? nil)
+        #expect(snapshot.selectedTarget == .online(target))
+        #expect(snapshot.lastMapOpenKey == mapOpenKey.rawValue)
+        #expect(snapshot.lastViewedCamera == nil)
+        #expect(snapshot.savedCamerasByMapKey.isEmpty)
+        #expect(controller.getSavedCamera(for: mapOpenKey) == nil)
+    }
+
     @Test func selectingNewTargetPersistsItAndBumpsNavigationNonce() throws {
         let store = StubMapSessionStore(snapshot: nil)
         let controller = MapShellController(

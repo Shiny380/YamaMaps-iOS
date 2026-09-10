@@ -1272,6 +1272,12 @@ final class MapShellController: CommunityMapOpenHandling {
         persistSessionSnapshot()
     }
 
+    func resetSavedCameras() {
+        lastViewedCamera = nil
+        savedCamerasByMapKey = [:]
+        persistSessionSnapshot()
+    }
+
     func setLastMapOpenKey(_ mapOpenKey: MapOpenKey?) {
         lastMapOpenKey = mapOpenKey
         persistSessionSnapshot()

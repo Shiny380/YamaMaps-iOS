@@ -26,14 +26,4 @@ extension SavedMapCamera {
             pitch: pitch
         )
     }
-
-    func clampedCenter(to bounds: RegionBounds) -> SavedMapCamera {
-        SavedMapCamera(
-            latitude: min(max(latitude, bounds.south), bounds.north),
-            longitude: min(max(longitude, bounds.west), bounds.east),
-            zoom: zoom,
-            bearing: bearing,
-            pitch: pitch
-        )
-    }
 }

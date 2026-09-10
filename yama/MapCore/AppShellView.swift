@@ -341,6 +341,7 @@ private struct MainMenuShellView: View {
                         onAutomaticActivitySyncChange: controller.setAutomaticActivitySync,
                         onApplyServerBaseURL: controller.applyDebugServerBaseURLOverride,
                         onResetServerBaseURL: controller.resetDebugServerBaseURLOverride,
+                        onResetSavedCameras: controller.resetSavedCameras,
                         onResetTutorials: controller.resetTutorials,
                         onSignOut: onSignOut,
                         onDeleteAccount: {
