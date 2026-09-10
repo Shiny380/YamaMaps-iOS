@@ -362,33 +362,39 @@ final class MapScreenCanvasCoordinator {
         }
     }
 
-    func enableCanvasSync(_ savedCanvas: SavedCanvas) async {
+    func enableCanvasSync(_ savedCanvas: SavedCanvas) async -> SavedCanvas? {
         do {
             let updated = try await dependencies.managementActions.enableSync(savedCanvas)
             applyManagedCanvas(updated)
             onShowToast(buildLibraryEnableSyncSuccessMessage(canvas: savedCanvas))
+            return updated
         } catch {
             onShowToast(resolveSavedCanvasActionErrorMessage(error, fallback: "Couldn't enable sync right now."))
+            return nil
         }
     }
 
-    func disableCanvasSync(_ savedCanvas: SavedCanvas) async {
+    func disableCanvasSync(_ savedCanvas: SavedCanvas) async -> SavedCanvas? {
         do {
             let updated = try await dependencies.managementActions.disableSync(savedCanvas)
             applyManagedCanvas(updated)
             onShowToast(buildLibraryDisableSyncSuccessMessage(canvas: savedCanvas))
+            return updated
         } catch {
             onShowToast(resolveSavedCanvasActionErrorMessage(error, fallback: "Couldn't disable sync right now."))
+            return nil
         }
     }
 
-    func retryCanvasSync(_ savedCanvas: SavedCanvas) async {
+    func retryCanvasSync(_ savedCanvas: SavedCanvas) async -> SavedCanvas? {
         do {
             let updated = try await dependencies.managementActions.retrySync(savedCanvas)
             applyManagedCanvas(updated)
             onShowToast(buildLibraryRetrySyncSuccessMessage())
+            return updated
         } catch {
             onShowToast(resolveSavedCanvasActionErrorMessage(error, fallback: "Couldn't sync this plan right now."))
+            return nil
         }
     }
 

@@ -1499,6 +1499,7 @@ struct MapScreenView: View {
     private func openCloudPlan(_ row: CloudOnlyPlanRow) async {
         do {
             try await onOpenCloudPlan(row)
+            canvasCoordinator.dismissCanvasPicker()
         } catch {
             showToast(error.localizedDescription)
         }

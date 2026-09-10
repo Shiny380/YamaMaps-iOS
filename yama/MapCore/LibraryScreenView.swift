@@ -714,7 +714,7 @@ struct LibraryScreenView: View {
 
     private func libraryCanvasInfoSheet(_ savedCanvas: SavedCanvas) -> some View {
         SavedCanvasInfoSheetView(
-            savedCanvas: savedCanvas,
+            canvas: { canvasInfoEditor.savedCanvas ?? savedCanvas },
             title: $canvasInfoEditor.title,
             notes: $canvasInfoEditor.notes,
             requiresNonBlankTitle: canvasInfoEditor.target?.requiresNonBlankTitle == true,
@@ -722,15 +722,24 @@ struct LibraryScreenView: View {
             onCancel: cancelCanvasInfoDismiss,
             onDismiss: requestCanvasInfoDismiss,
             onApplyChanges: { try await applyCanvasInfoChanges() },
-            onEnableSyncRequested: { await enableCanvasSync(savedCanvas) },
-            onDisableSyncRequested: { await disableCanvasSync(savedCanvas) },
-            onRetrySyncRequested: { await retryCanvasSync(savedCanvas) },
-            onResolveSyncRequested: { requestConflictResolution(savedCanvas) },
-            onRefreshPublishState: { try await refreshPublishState(savedCanvas) },
-            onPublishRequested: { request in try await publishDocument(savedCanvas, request: request) },
-            onPatchPublishMetadata: { request in try await patchPublishMetadata(savedCanvas, request: request) },
-            onRebuildPublishedSnapshot: { try await rebuildPublishedSnapshot(savedCanvas) },
-            onUnpublishRequested: { try await unpublishDocument(savedCanvas) }
+            onEnableSyncRequested: { canvas in
+                await enableCanvasSync(canvas)
+                return canvasInfoEditor.savedCanvas
+            },
+            onDisableSyncRequested: { canvas in
+                await disableCanvasSync(canvas)
+                return canvasInfoEditor.savedCanvas
+            },
+            onRetrySyncRequested: { canvas in
+                await retryCanvasSync(canvas)
+                return canvasInfoEditor.savedCanvas
+            },
+            onResolveSyncRequested: requestConflictResolution,
+            onRefreshPublishState: refreshPublishState,
+            onPublishRequested: { canvas, request in try await publishDocument(canvas, request: request) },
+            onPatchPublishMetadata: { canvas, request in try await patchPublishMetadata(canvas, request: request) },
+            onRebuildPublishedSnapshot: rebuildPublishedSnapshot,
+            onUnpublishRequested: unpublishDocument
         )
     }
 

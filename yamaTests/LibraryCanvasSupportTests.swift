@@ -167,6 +167,24 @@ struct LibraryCanvasSupportTests {
         #expect(groups[0].items.map(\.id) == ["cloud:activity-1", "local:recording-1"])
     }
 
+    @Test func cloudOnlyPlansNormalizesRegionIDs() {
+        let row = CloudOnlyPlanRow(
+            summary: GeoJSONPrivateDocumentListItem(
+                documentID: "plan-1",
+                name: "Cloud plan",
+                version: 1,
+                sizeBytes: 10,
+                createdAt: "2026-01-01T00:00:00Z",
+                updatedAt: "2026-01-01T00:00:00Z",
+                publishedSlug: nil
+            ),
+            inferredRegionID: " gamma ",
+            regionDisplayLabel: "Gamma Basin"
+        )
+
+        #expect(cloudOnlyPlans(forRegionID: "gamma", from: [row]) == [row])
+    }
+
     @Test func filteredCloudOnlyActivitiesNormalizesRegionIDs() {
         let row = CloudOnlyActivityRow(
             activity: ActivityCloudSummary(

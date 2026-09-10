@@ -83,7 +83,8 @@ struct CloudOnlyPlanRow: Equatable, Identifiable {
 }
 
 func cloudOnlyPlans(forRegionID regionID: String?, from rows: [CloudOnlyPlanRow]) -> [CloudOnlyPlanRow] {
-    rows.filter { $0.inferredRegionID == regionID }
+    let normalizedRegionID = normalizedLibraryRegionID(regionID)
+    return rows.filter { normalizedLibraryRegionID($0.inferredRegionID) == normalizedRegionID }
 }
 
 func filteredCloudOnlyActivities(forRegionID regionID: String?, from rows: [CloudOnlyActivityRow]) -> [CloudOnlyActivityRow] {

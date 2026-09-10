@@ -139,7 +139,9 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
         @Bindable var coordinator = coordinator
         return AnyView(
             SavedCanvasInfoSheetView(
-                savedCanvas: savedCanvas,
+                canvas: {
+                    coordinator.context.savedCanvases.first { $0.id == savedCanvas.id } ?? savedCanvas
+                },
                 title: $coordinator.presentationState.infoEditor.title,
                 notes: $coordinator.presentationState.infoEditor.notes,
                 requiresNonBlankTitle: true,
@@ -147,15 +149,15 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 onCancel: coordinator.cancelCanvasInfoDismiss,
                 onDismiss: coordinator.requestCanvasInfoDismiss,
                 onApplyChanges: { try await coordinator.applyCurrentSavedCanvasInfo() },
-                onEnableSyncRequested: { await coordinator.enableCanvasSync(savedCanvas) },
-                onDisableSyncRequested: { await coordinator.disableCanvasSync(savedCanvas) },
-                onRetrySyncRequested: { await coordinator.retryCanvasSync(savedCanvas) },
-                onResolveSyncRequested: { coordinator.requestCanvasSyncConflictResolution(savedCanvas) },
-                onRefreshPublishState: { try await coordinator.refreshCanvasPublishState(savedCanvas) },
-                onPublishRequested: { try await coordinator.publishCanvas(savedCanvas, request: $0) },
-                onPatchPublishMetadata: { try await coordinator.patchCanvasPublishMetadata(savedCanvas, request: $0) },
-                onRebuildPublishedSnapshot: { try await coordinator.rebuildCanvasPublishedSnapshot(savedCanvas) },
-                onUnpublishRequested: { try await coordinator.unpublishCanvas(savedCanvas) }
+                onEnableSyncRequested: { await coordinator.enableCanvasSync($0) },
+                onDisableSyncRequested: { await coordinator.disableCanvasSync($0) },
+                onRetrySyncRequested: { await coordinator.retryCanvasSync($0) },
+                onResolveSyncRequested: coordinator.requestCanvasSyncConflictResolution,
+                onRefreshPublishState: coordinator.refreshCanvasPublishState,
+                onPublishRequested: { try await coordinator.publishCanvas($0, request: $1) },
+                onPatchPublishMetadata: { try await coordinator.patchCanvasPublishMetadata($0, request: $1) },
+                onRebuildPublishedSnapshot: coordinator.rebuildCanvasPublishedSnapshot,
+                onUnpublishRequested: coordinator.unpublishCanvas
             )
         )
     }

@@ -23,6 +23,46 @@ struct MapShellControllerTests {
         #expect(controller.selectedTarget == .online(selectedTarget))
     }
 
+    @Test func mapUsesPersistedCloudOnlyPlansBeforeLibraryLoads() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cacheStore = GeoJSONRemoteCacheStore(filesDirectoryURL: directory)
+        let summary = GeoJSONPrivateDocumentListItem(
+            documentID: "cloud-plan",
+            name: "Cached plan",
+            version: 1,
+            sizeBytes: 1,
+            publishedSlug: nil
+        )
+        try cacheStore.save(
+            GeoJSONRemoteCache(
+                inferenceContextKey: "",
+                entries: [
+                    GeoJSONRemoteCacheEntry(
+                        summary: summary,
+                        geometryKey: geoJSONSummaryGeometryKey(summary),
+                        inferredRegionID: "region-1",
+                        isRegionUnmatched: false
+                    )
+                ]
+            ),
+            userID: "user-1"
+        )
+
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            canvasRepository: CanvasRepository(rootDirectoryURL: directory),
+            geoJSONRemoteCacheStore: cacheStore,
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        #expect(controller.cloudOnlyPlans().map(\.summary.documentID) == ["cloud-plan"])
+    }
+
     @Test func shellRouteCanToggleIndependentlyFromSelectedTarget() throws {
         let selectedTarget = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
         let controller = MapShellController(

@@ -31,17 +31,50 @@ struct GeoJSONRemoteCacheStoreTests {
         #expect(try store.load(userID: "user-1") == cache)
     }
 
-    @Test func upsertRetainsCloudPlanForLocalOnlyDeletion() throws {
+    @Test func upsertRetainsCloudPlanGeometryForLocalOnlyDeletion() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = GeoJSONRemoteCacheStore(filesDirectoryURL: directory)
+        let detailedSummary = summary("plan-1")
+        try store.save(
+            GeoJSONRemoteCache(
+                inferenceContextKey: "catalog-1",
+                entries: [
+                    GeoJSONRemoteCacheEntry(
+                        summary: detailedSummary,
+                        geometryKey: geoJSONSummaryGeometryKey(detailedSummary),
+                        inferredRegionID: "region-1",
+                        isRegionUnmatched: false
+                    )
+                ]
+            ),
+            userID: "user-1"
+        )
 
-        try store.upsert(userID: "user-1", summary: summary("plan-1"), inferredRegionID: "region-1")
+        try store.upsert(
+            userID: "user-1",
+            summary: GeoJSONPrivateDocumentListItem(
+                documentID: "plan-1",
+                name: "Plan one",
+                version: 1,
+                sizeBytes: 1,
+                publishedSlug: nil
+            ),
+            inferredRegionID: " region-1 "
+        )
 
         let entry = try #require(store.load(userID: "user-1").entries.first)
-        #expect(entry.summary.documentID == "plan-1")
+        #expect(entry.summary.bbox == detailedSummary.bbox)
+        #expect(entry.summary.centroid == detailedSummary.centroid)
         #expect(entry.inferredRegionID == "region-1")
         #expect(!entry.isRegionUnmatched)
+
+        let refreshed = updatedGeoJSONRemoteCache(
+            existing: try store.load(userID: "user-1"),
+            summaries: [entry.summary],
+            candidates: [candidate("region-1", north: -34, east: 150, south: -36, west: 148)]
+        )
+        #expect(refreshed.entries[0].inferredRegionID == "region-1")
     }
 
     @Test func loadsRemoteCacheWrittenBeforeTimestampsWereAdded() throws {

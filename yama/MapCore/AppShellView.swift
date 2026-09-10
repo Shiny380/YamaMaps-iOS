@@ -178,7 +178,7 @@ private struct MapScreenRouteView: View {
             input: controller.sceneInput,
             drawingCanvasSession: controller.drawingCanvasSession,
             savedCanvases: controller.savedCanvases,
-            cloudOnlyPlanRows: controller.libraryStore.content.cloudOnlyPlanRows,
+            cloudOnlyPlanRows: controller.cloudOnlyPlans(),
             cloudOnlyActivities: controller.cloudOnlyActivities(),
             selectedOnlineRegion: controller.selectedOnlineRegion,
             currentUserID: controller.user.id,

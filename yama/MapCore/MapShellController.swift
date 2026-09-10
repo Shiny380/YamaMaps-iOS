@@ -30,6 +30,7 @@ final class MapShellController: CommunityMapOpenHandling {
     private(set) var remoteActivitySummaries: [ActivityCloudSummary] = []
     private var remoteActivityCache = ActivityRemoteCache.empty
     private var inferredRemoteActivityRegionIDs: [String: String] = [:]
+    private var remotePlanCache = GeoJSONRemoteCache.empty
 
     private let mapSessionStore: any MapSessionStoring
     private let loadCachedRegions: CachedRegionsLoader
@@ -48,6 +49,7 @@ final class MapShellController: CommunityMapOpenHandling {
     private let runtimeServerEnvironment: RuntimeServerEnvironment
     private let canvasRepository: CanvasRepository
     private let activityRemoteCacheStore = ActivityRemoteCacheStore()
+    private let geoJSONRemoteCacheStore: GeoJSONRemoteCacheStore
     private let authenticatedHTTPClient: SharedAuthenticatedHTTPClient?
     private let subscriptionsEnabled: Bool
     let entitlementsStore: EntitlementsStore
@@ -224,6 +226,7 @@ final class MapShellController: CommunityMapOpenHandling {
         mapUIPreferencesStore: MapUIPreferencesStore? = nil,
         tutorialProgressStore: TutorialProgressStore? = nil,
         canvasRepository: CanvasRepository? = nil,
+        geoJSONRemoteCacheStore: GeoJSONRemoteCacheStore = .standard,
         loadCachedRegions: @escaping CachedRegionsLoader,
         refreshRegions: @escaping RegionsRefresher,
         loadCachedStyles: @escaping CachedStylesLoader,
@@ -256,6 +259,7 @@ final class MapShellController: CommunityMapOpenHandling {
         self.connectionMonitor = connectionMonitor
         self.runtimeServerEnvironment = resolvedRuntimeServerEnvironment
         self.canvasRepository = resolvedCanvasRepository
+        self.geoJSONRemoteCacheStore = geoJSONRemoteCacheStore
         self.authenticatedHTTPClient = authenticatedHTTPClient
         self.subscriptionsEnabled = subscriptionsEnabled
         self.entitlementsStore = resolvedEntitlementsStore
@@ -282,6 +286,7 @@ final class MapShellController: CommunityMapOpenHandling {
         self.remoteActivityCache = cachedActivityRemoteCache
         self.remoteActivitySummaries = cachedActivityRemoteCache.entries.map(\.summary)
         self.inferredRemoteActivityRegionIDs = activityInferredRegionIDs(entries: cachedActivityRemoteCache.entries)
+        self.remotePlanCache = (try? geoJSONRemoteCacheStore.load(userID: user.id)) ?? .empty
 
         let restoredSnapshot = (try? mapSessionStore.loadSnapshot()) ?? nil
         self.selectedTarget = restoredSnapshot?.selectedTarget
@@ -653,6 +658,7 @@ final class MapShellController: CommunityMapOpenHandling {
         if regionProviders.isEmpty, let cachedProviders = try? loadCachedRegions() {
             regionProviders = cachedProviders
             refreshRemoteActivityInferenceIfNeeded()
+            refreshRemotePlanCacheInferenceIfNeeded()
             syncRegionBrowserState()
             shouldSyncCommunityContext = true
         }
@@ -748,6 +754,7 @@ final class MapShellController: CommunityMapOpenHandling {
             offlineRegions: offlineRegions
         )
         await libraryStore.reconcileRemoteContent()
+        refreshRemotePlanCacheInferenceIfNeeded()
         await reconcileActivityCloud()
     }
 
@@ -775,6 +782,17 @@ final class MapShellController: CommunityMapOpenHandling {
 
     func reconcileAutomaticActivitySync() async {
         await queueAutomaticActivitySync()
+    }
+
+    func cloudOnlyPlans() -> [CloudOnlyPlanRow] {
+        buildCloudOnlyPlanRows(
+            cacheEntries: remotePlanCache.entries,
+            localCanvases: (try? canvasRepository.loadAllCanvases(userID: user.id)) ?? [],
+            regionLabelsByID: buildLibraryRegionLabels(
+                availableRegionsRoot: rootNavRegion,
+                offlineSources: buildLibraryOfflineRegionSources(offlineRegions: offlineRegions)
+            )
+        )
     }
 
     func cloudOnlyActivities() -> [CloudOnlyActivityRow] {
@@ -903,6 +921,19 @@ final class MapShellController: CommunityMapOpenHandling {
         updateRemoteActivityCache(with: remoteActivitySummaries)
     }
 
+    private func refreshRemotePlanCacheInferenceIfNeeded() {
+        let existing = (try? geoJSONRemoteCacheStore.load(userID: user.id)) ?? remotePlanCache
+        let updated = updatedGeoJSONRemoteCache(
+            existing: existing,
+            summaries: existing.entries.map(\.summary),
+            candidates: geoJSONRegionBoundsCandidates(root: rootNavRegion)
+        )
+        if updated != existing {
+            try? geoJSONRemoteCacheStore.save(updated, userID: user.id)
+        }
+        remotePlanCache = updated
+    }
+
     private func activityRegionBoundsCandidates() -> [MapRegionBoundsCandidate]? {
         guard rootNavRegion != nil else {
             return nil
@@ -999,6 +1030,7 @@ final class MapShellController: CommunityMapOpenHandling {
             availableRegionsRoot: rootNavRegion,
             offlineRegions: offlineRegions
         )
+        refreshRemotePlanCacheInferenceIfNeeded()
     }
 
     func refreshLibraryFromServer() async {
@@ -1007,11 +1039,13 @@ final class MapShellController: CommunityMapOpenHandling {
             offlineRegions: offlineRegions
         )
         await libraryStore.reconcileRemoteContent()
+        refreshRemotePlanCacheInferenceIfNeeded()
         await reconcileActivityCloud()
     }
 
     func refreshLibraryFromServerIfLoaded() async {
         await libraryStore.reconcileLoadedRemoteContent()
+        refreshRemotePlanCacheInferenceIfNeeded()
         await reconcileActivityCloud()
     }
 
@@ -2263,6 +2297,7 @@ final class MapShellController: CommunityMapOpenHandling {
             let result = try await (force ? forceRefreshRegions() : refreshRegions())
             regionProviders = result.providers
             refreshRemoteActivityInferenceIfNeeded()
+            refreshRemotePlanCacheInferenceIfNeeded()
             syncRegionBrowserState()
             scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
             if result.changed {
