@@ -245,6 +245,12 @@ private func routeMarkerImage(color: UIColor) -> UIImage {
     }
 }
 
+private func deferMapStateUpdate(_ update: @escaping @MainActor () -> Void) {
+    Task { @MainActor in
+        update()
+    }
+}
+
 private struct MapSceneNativeMapView: UIViewRepresentable {
     let state: MapSceneRenderSurfaceState
     let mapBridge: OfflineRegionMapBridge?
@@ -272,7 +278,9 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         mapView.delegate = context.coordinator
         mapBridge?.attach(mapView: mapView)
         drawingBridge?.attach(mapView: mapView)
-        onMapViewReady(mapView)
+        deferMapStateUpdate {
+            onMapViewReady(mapView)
+        }
         context.coordinator.apply(state, to: mapView, force: true)
         return mapView
     }
@@ -406,8 +414,10 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                     self.pendingRegionOpenToken = nil
                     self.lastAppliedRegionOpenToken = state.regionOpenToken
                     self.lastAppliedCamera = camera
-                    self.onCameraChanged(camera)
-                    self.onCameraIdle(camera)
+                    deferMapStateUpdate {
+                        self.onCameraChanged(camera)
+                        self.onCameraIdle(camera)
+                    }
                 }
                 switch result {
                 case let .applied(camera):
@@ -430,7 +440,9 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                     pendingGeometryCameraRequestToken = nil
                     lastAppliedGeometryCameraRequestToken = geometryCameraRequest.requestToken
                     lastAppliedCamera = camera
-                    onGeometryCameraApplied(geometryCameraRequest.requestToken, camera)
+                    deferMapStateUpdate {
+                        self.onGeometryCameraApplied(geometryCameraRequest.requestToken, camera)
+                    }
                 case .deferred:
                     pendingGeometryCameraRequestToken = nil
                     lastAppliedGeometryCameraRequestToken = geometryCameraRequest.requestToken
@@ -463,8 +475,8 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             let styleURI = mapView.styleURL?.absoluteString
             let styleJSON = style.styleJSON
 
-            Task { @MainActor in
-                onStyleLoaded(styleURI, styleJSON)
+            deferMapStateUpdate {
+                self.onStyleLoaded(styleURI, styleJSON)
             }
         }
 
@@ -474,14 +486,19 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             guard isGesturePan, !isProgrammatic else {
                 return
             }
-            onGesturePanBegan()
+            deferMapStateUpdate {
+                self.onGesturePanBegan()
+            }
         }
 
         func mapView(_ mapView: MLNMapView, regionIsChangingWith reason: MLNCameraChangeReason) {
             guard shouldPublishCameraCallbacks(regionFitLockPending: isRegionFitLockPending) else {
                 return
             }
-            onCameraChanged(visibleCamera(on: mapView))
+            let camera = visibleCamera(on: mapView)
+            deferMapStateUpdate {
+                self.onCameraChanged(camera)
+            }
         }
 
         func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
@@ -490,7 +507,9 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             }
             let camera = visibleCamera(on: mapView)
             lastAppliedCamera = camera
-            onCameraIdle(camera)
+            deferMapStateUpdate {
+                self.onCameraIdle(camera)
+            }
         }
 
 
@@ -810,7 +829,9 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                         to: mapView
                     ) {
                         self.lastAppliedCamera = camera
-                        self.onGeometryCameraApplied(deferredGeometryCameraRequest.requestToken, camera)
+                        deferMapStateUpdate {
+                            self.onGeometryCameraApplied(deferredGeometryCameraRequest.requestToken, camera)
+                        }
                     }
                 }
             }

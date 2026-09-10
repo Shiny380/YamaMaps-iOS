@@ -20,12 +20,23 @@ struct AccountDeletionRepository {
 
     init(
         client: SharedAuthenticatedHTTPClient,
-        endpoints: ServerEndpointBuilder = ServerEndpointBuilder(),
+        endpoints: ServerEndpointBuilder,
         authorizer: any AccountDeletionAuthorizing
     ) {
         self.client = client
         self.endpoints = endpoints
         self.authorizer = authorizer
+    }
+
+    init(
+        client: SharedAuthenticatedHTTPClient,
+        authorizer: any AccountDeletionAuthorizing
+    ) {
+        self.init(
+            client: client,
+            endpoints: ServerEndpointBuilder(),
+            authorizer: authorizer
+        )
     }
 
     func deleteAccount() async throws {
