@@ -730,7 +730,7 @@ struct MapScreenView: View {
                 onExportCanvas: canvasCoordinator.openCanvasExport,
                 onUndoCanvas: { drawingCanvasState.undo() },
                 onRedoCanvas: { drawingCanvasState.redo() },
-                onClearCanvas: { drawingCanvasState.clear() },
+                onDeleteSelectedDrawing: { drawingCanvasState.deleteSelectedDrawing() },
                 onCancelActiveShape: { drawingCanvasState.cancelActiveStroke() },
                 onCompleteActiveShape: { drawingCanvasState.finishStroke() },
                 onDeselectSelectedDrawing: { drawingCanvasState.clearSelectionState() },
@@ -2352,7 +2352,7 @@ private struct MapScreenChromeView: View {
     let onExportCanvas: () -> Void
     let onUndoCanvas: () -> Void
     let onRedoCanvas: () -> Void
-    let onClearCanvas: () -> Void
+    let onDeleteSelectedDrawing: () -> Void
     let onCancelActiveShape: () -> Void
     let onCompleteActiveShape: () -> Void
     let onDeselectSelectedDrawing: () -> Void
@@ -2657,7 +2657,7 @@ private struct MapScreenChromeView: View {
             onExport: onExportCanvas,
             onUndo: onUndoCanvas,
             onRedo: onRedoCanvas,
-            onClear: onClearCanvas,
+            onDeleteSelectedDrawing: onDeleteSelectedDrawing,
             onCancelActiveShape: onCancelActiveShape,
             onCompleteActiveShape: onCompleteActiveShape,
             onDeselectSelectedDrawing: onDeselectSelectedDrawing,

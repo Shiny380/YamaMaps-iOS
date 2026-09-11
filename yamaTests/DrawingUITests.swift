@@ -129,7 +129,7 @@ struct DrawingUITests {
             actionSpecs: samplePaletteActionSpecs()
         )
 
-        #expect(layout.primaryActions.map(\.kind) == [.undo, .redo, .clear, .save, .export, .openCanvasPicker, .openCanvasInfo])
+        #expect(layout.primaryActions.map(\.kind) == [.undo, .redo, .deleteSelectedDrawing, .save, .export, .openCanvasPicker, .openCanvasInfo])
         #expect(layout.secondaryActions.isEmpty)
         #expect(layout.closeAction.kind == .close)
         #expect(layout.showOverflowToggle == false)
@@ -141,7 +141,7 @@ struct DrawingUITests {
             actionSpecs: samplePaletteActionSpecs()
         )
 
-        #expect(layout.primaryActions.map(\.kind) == [.undo, .redo, .clear])
+        #expect(layout.primaryActions.map(\.kind) == [.undo, .redo, .deleteSelectedDrawing])
         #expect(layout.secondaryActions.map(\.kind) == [.save, .export, .openCanvasPicker, .openCanvasInfo])
         #expect(layout.closeAction.kind == .close)
         #expect(layout.showOverflowToggle)
@@ -283,7 +283,7 @@ private func samplePaletteActionSpecs() -> [DrawingPaletteActionSpec] {
     [
         DrawingPaletteActionSpec(kind: .undo, isEnabled: true, action: {}),
         DrawingPaletteActionSpec(kind: .redo, isEnabled: true, action: {}),
-        DrawingPaletteActionSpec(kind: .clear, isEnabled: true, action: {}),
+        DrawingPaletteActionSpec(kind: .deleteSelectedDrawing, isEnabled: true, action: {}),
         DrawingPaletteActionSpec(kind: .save, isEnabled: true, action: {}),
         DrawingPaletteActionSpec(kind: .export, isEnabled: true, action: {}),
         DrawingPaletteActionSpec(kind: .openCanvasPicker, isEnabled: true, action: {}),

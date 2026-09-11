@@ -220,7 +220,7 @@ struct DrawingPaletteActionSpec {
 enum DrawingPaletteActionKind: Equatable {
     case undo
     case redo
-    case clear
+    case deleteSelectedDrawing
     case save
     case export
     case openCanvasPicker
@@ -233,7 +233,7 @@ enum DrawingPaletteActionKind: Equatable {
             "arrow.uturn.backward"
         case .redo:
             "arrow.uturn.forward"
-        case .clear:
+        case .deleteSelectedDrawing:
             "trash.fill"
         case .save:
             "square.and.arrow.down.fill"
@@ -254,8 +254,8 @@ enum DrawingPaletteActionKind: Equatable {
             "Undo"
         case .redo:
             "Redo"
-        case .clear:
-            "Clear drawings"
+        case .deleteSelectedDrawing:
+            "Delete selected drawing"
         case .save:
             "Save canvas"
         case .export:
@@ -271,7 +271,7 @@ enum DrawingPaletteActionKind: Equatable {
 
     var tint: Color? {
         switch self {
-        case .clear:
+        case .deleteSelectedDrawing:
             .red
         case .save:
             .green
@@ -369,7 +369,7 @@ struct DrawingPaletteView: View {
     let onExport: () -> Void
     let onUndo: () -> Void
     let onRedo: () -> Void
-    let onClear: () -> Void
+    let onDeleteSelectedDrawing: () -> Void
     let onCancelActiveShape: () -> Void
     let onCompleteActiveShape: () -> Void
     let onDeselectSelectedDrawing: () -> Void
@@ -404,7 +404,11 @@ struct DrawingPaletteView: View {
         [
             DrawingPaletteActionSpec(kind: .undo, isEnabled: canvasState.canUndo, action: onUndo),
             DrawingPaletteActionSpec(kind: .redo, isEnabled: canvasState.canRedo, action: onRedo),
-            DrawingPaletteActionSpec(kind: .clear, isEnabled: canvasState.hasCanvasContent, action: onClear),
+            DrawingPaletteActionSpec(
+                kind: .deleteSelectedDrawing,
+                isEnabled: selectedDrawing != nil,
+                action: onDeleteSelectedDrawing
+            ),
             DrawingPaletteActionSpec(kind: .save, isEnabled: canvasState.hasCanvasContent, action: onSave),
             DrawingPaletteActionSpec(
                 kind: .export,
