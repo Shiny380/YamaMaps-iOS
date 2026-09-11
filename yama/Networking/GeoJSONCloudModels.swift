@@ -85,12 +85,38 @@ struct GeoJSONCoordinate: Equatable, Sendable, Codable {
     }
 }
 
-struct GeoJSONPrivateDocumentListItem: Equatable, Sendable {
+struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
     let documentID: String
     let name: String
     let version: Int
     let sizeBytes: Int64
+    let createdAt: String?
+    let updatedAt: String?
     let publishedSlug: String?
+    let bbox: GeoJSONBoundingBox?
+    let centroid: GeoJSONCoordinate?
+
+    init(
+        documentID: String,
+        name: String,
+        version: Int,
+        sizeBytes: Int64,
+        createdAt: String? = nil,
+        updatedAt: String? = nil,
+        publishedSlug: String?,
+        bbox: GeoJSONBoundingBox? = nil,
+        centroid: GeoJSONCoordinate? = nil
+    ) {
+        self.documentID = documentID
+        self.name = name
+        self.version = version
+        self.sizeBytes = sizeBytes
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.publishedSlug = publishedSlug
+        self.bbox = bbox
+        self.centroid = centroid
+    }
 }
 
 struct GeoJSONPrivateDocumentListResponse: Equatable, Sendable {
@@ -276,7 +302,11 @@ enum GeoJSONModelParser {
                     name: try requiredString("name", in: object),
                     version: try requiredInt("version", in: object),
                     sizeBytes: try requiredInt64("sizeBytes", in: object),
-                    publishedSlug: optionalString("publishedSlug", in: object)
+                    createdAt: try requiredString("createdAt", in: object),
+                    updatedAt: try requiredString("updatedAt", in: object),
+                    publishedSlug: optionalString("publishedSlug", in: object),
+                    bbox: GeoJSONBoundingBox(jsonValue: object["bbox"]),
+                    centroid: GeoJSONCoordinate(jsonValue: object["centroid"])
                 )
             }
             return GeoJSONPrivateDocumentListResponse(documents: documents)

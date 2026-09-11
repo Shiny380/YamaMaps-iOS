@@ -75,7 +75,11 @@ final class OfflineRegionMapBridge {
         }
     }
 
-    func estimateFirstTileZoom(for bounds: RegionBounds, padding: CGFloat = 64) -> Double {
+    func estimateFirstTileZoom(for bounds: RegionBounds) -> Double {
+        estimateFirstTileZoom(for: bounds, padding: mapCameraPaddingPoints)
+    }
+
+    func estimateFirstTileZoom(for bounds: RegionBounds, padding: CGFloat) -> Double {
         guard let mapView else {
             return 1.0
         }
@@ -398,7 +402,11 @@ final class OfflineRegionMapBridge {
     func updateSelectionMode(isEnabled _: Bool, selection _: Binding<OfflineRegionSelectionDraft>) {}
     func coordinate(for _: CGPoint) -> OfflineSelectionVertex? { nil }
     func point(for _: OfflineSelectionVertex) -> CGPoint? { nil }
-    func estimateFirstTileZoom(for _: RegionBounds, padding _: CGFloat = 64) -> Double { 1.0 }
+    func estimateFirstTileZoom(for bounds: RegionBounds) -> Double {
+        estimateFirstTileZoom(for: bounds, padding: mapCameraPaddingPoints)
+    }
+
+    func estimateFirstTileZoom(for _: RegionBounds, padding _: CGFloat) -> Double { 1.0 }
 }
 
 struct OfflineRegionMapSelectionOverlay: View {

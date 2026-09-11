@@ -4,6 +4,7 @@ enum ProFeaturePrompt: Identifiable, Equatable {
     case subscription
     case region(name: String)
     case layer(name: String)
+    case activitySync
 
     var id: String {
         switch self {
@@ -13,6 +14,8 @@ enum ProFeaturePrompt: Identifiable, Equatable {
             "region-\(name)"
         case let .layer(name):
             "layer-\(name)"
+        case .activitySync:
+            "activity-sync"
         }
     }
 
@@ -22,6 +25,8 @@ enum ProFeaturePrompt: Identifiable, Equatable {
             "Yama Pro"
         case let .region(name), let .layer(name):
             name
+        case .activitySync:
+            "Activity cloud sync"
         }
     }
 
@@ -33,11 +38,18 @@ enum ProFeaturePrompt: Identifiable, Equatable {
             "This map region is part of Pro."
         case .layer:
             "This map layer is part of Pro."
+        case .activitySync:
+            "Cloud sync for activities is part of Pro."
         }
     }
 
     var benefit: String {
-        "Access more map regions, layers and more."
+        switch self {
+        case .activitySync:
+            "Back up and restore your activities across devices."
+        case .subscription, .region, .layer:
+            "Access more map regions, layers and more."
+        }
     }
 }
 

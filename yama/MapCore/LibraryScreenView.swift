@@ -36,7 +36,18 @@ enum LibraryTab: String, CaseIterable, Equatable {
 
 struct LibraryLoadedContent: Equatable, Sendable {
     let canvasGroups: [LibraryRegionGroup<LibraryCanvasRow>]
+    let cloudOnlyPlanRows: [CloudOnlyPlanRow]
     let recordingGroups: [LibraryRegionGroup<LibraryRecordingRow>]
+
+    init(
+        canvasGroups: [LibraryRegionGroup<LibraryCanvasRow>],
+        cloudOnlyPlanRows: [CloudOnlyPlanRow] = [],
+        recordingGroups: [LibraryRegionGroup<LibraryRecordingRow>]
+    ) {
+        self.canvasGroups = canvasGroups
+        self.cloudOnlyPlanRows = cloudOnlyPlanRows
+        self.recordingGroups = recordingGroups
+    }
 
     static let empty = LibraryLoadedContent(canvasGroups: [], recordingGroups: [])
 }
@@ -147,8 +158,10 @@ struct LibraryScreenView: View {
     @State private var isSyncFeedbackSuccess = false
     @State private var canvasInfoEditor = LibraryCanvasInfoEditorState()
     @State private var pendingDeleteCanvasDialog: SavedCanvasDeleteConfirmationState?
+    @State private var pendingDeleteRecordingDialog: RecordingDeleteConfirmationState?
     @State private var activeConflictDialog: LibraryCanvasConflictDialogState?
     @State private var recordingInfoEditor: RecordingInfoEditorSession?
+    @State private var recordingInfoSyncState: ActivitySyncState?
     @State private var recordingInfoTitle = ""
     @State private var recordingInfoNotes = ""
     @State private var recordingInfoStatsState: RecordingInfoStatsState = .unloaded
@@ -210,11 +223,17 @@ struct LibraryScreenView: View {
     }
 
     var body: some View {
+        libraryPresentationBody
+            .sensoryFeedback(isSyncFeedbackSuccess ? .success : .error, trigger: syncFeedbackID)
+    }
+
+    private var libraryContent: some View {
         LibraryScreenContentView(
             selectedTab: selectedTab,
             isLoading: controller.libraryStore.isLoadingInitial,
             emptyMessage: emptyMessage,
             content: controller.libraryStore.content,
+            cloudOnlyActivities: controller.cloudOnlyActivities(),
             toastMessage: toastMessage,
             onRefreshRequested: {
                 await controller.refreshLibraryFromServer()
@@ -224,13 +243,20 @@ struct LibraryScreenView: View {
             onCanvasExportRequested: openCanvasExportDialog,
             onCanvasInfoRequested: openCanvasInfoEditor,
             onCanvasDeleteRequested: deleteCanvas,
+            onCloudPlanOpenRequested: openCloudPlan,
+            onCloudPlanRestoreRequested: restoreCloudPlan,
             onRecordingOpenRequested: openRecording,
             onRecordingTrackRequested: trackRecording,
             onRecordingExportRequested: exportRecording,
             onRecordingInfoRequested: openRecordingInfoEditor,
-            onRecordingDeleteRequested: deleteRecording
+            onRecordingDeleteRequested: deleteRecording,
+            onCloudActivityOpenRequested: openCloudActivity,
+            onRemoteActivityRestoreRequested: restoreRemoteActivity
         )
-        .sensoryFeedback(isSyncFeedbackSuccess ? .success : .error, trigger: syncFeedbackID)
+    }
+
+    private var libraryPresentationBody: some View {
+        libraryContent
         .navigationTitle("Library")
         .navigationBarTitleDisplayMode(.large)
         .toolbarBackground(Color(uiColor: .systemGroupedBackground), for: .navigationBar)
@@ -278,47 +304,11 @@ struct LibraryScreenView: View {
             set: { if !$0 { requestCanvasInfoDismiss() } }
         )) {
             if let savedCanvas = canvasInfoEditor.savedCanvas {
-                SavedCanvasInfoSheetView(
-                    savedCanvas: savedCanvas,
-                    title: $canvasInfoEditor.title,
-                    notes: $canvasInfoEditor.notes,
-                    requiresNonBlankTitle: canvasInfoEditor.target?.requiresNonBlankTitle == true,
-                    stats: buildCanvasInfoStats(drawings: savedCanvas.drawings),
-                    onCancel: cancelCanvasInfoDismiss,
-                    onDismiss: requestCanvasInfoDismiss,
-                    onApplyChanges: { try await applyCanvasInfoChanges() },
-                    onEnableSyncRequested: { Task { await enableCanvasSync(savedCanvas) } },
-                    onDisableSyncRequested: { Task { await disableCanvasSync(savedCanvas) } },
-                    onRetrySyncRequested: { Task { await retryCanvasSync(savedCanvas) } },
-                    onResolveSyncRequested: { requestConflictResolution(savedCanvas) },
-                    onRefreshPublishState: { try await refreshPublishState(savedCanvas) },
-                    onPublishRequested: { request in try await publishDocument(savedCanvas, request: request) },
-                    onPatchPublishMetadata: { request in try await patchPublishMetadata(savedCanvas, request: request) },
-                    onRebuildPublishedSnapshot: { try await rebuildPublishedSnapshot(savedCanvas) },
-                    onUnpublishRequested: { try await unpublishDocument(savedCanvas) }
-                )
+                libraryCanvasInfoSheet(savedCanvas)
             }
         }
         .sheet(item: $recordingInfoEditor) { editor in
-            RecordingInfoEditorView(
-                confirmLabel: recordingInfoConfirmLabel(
-                    editor: editor,
-                    title: recordingInfoTitle,
-                    notes: recordingInfoNotes
-                ),
-                requiresNonBlankTitle: true,
-                title: $recordingInfoTitle,
-                notes: $recordingInfoNotes,
-                statsState: recordingInfoStatsState,
-                hasChanges: hasRecordingInfoChanges(
-                    editor: recordingInfoEditor,
-                    title: recordingInfoTitle,
-                    notes: recordingInfoNotes
-                ),
-                onLoadStats: loadRecordingInfoStats,
-                onDismiss: requestRecordingInfoDismiss,
-                onConfirm: confirmRecordingInfo
-            )
+            libraryRecordingInfoSheet(editor)
         }
         .sheet(isPresented: isShowingLibraryCanvasSaveDialog) {
             CanvasSaveDialogView(
@@ -344,8 +334,27 @@ struct LibraryScreenView: View {
         } message: {
             Text("Current draft has unsaved changes. Save before closing it?")
         }
-        .savedCanvasDeleteConfirmation($pendingDeleteCanvasDialog) { canvas in
-            Task { await confirmDeleteCanvas(canvas) }
+        .sheet(item: $pendingDeleteCanvasDialog) { state in
+            LibraryDeleteConfirmationSheet(
+                itemLabel: "plan",
+                hasCloudCopy: state.hasCloudCopy,
+                onDismiss: { pendingDeleteCanvasDialog = nil },
+                onConfirm: { deleteCloudCopy in
+                    await confirmDeleteCanvas(state.canvas, deleteCloudCopy: deleteCloudCopy)
+                }
+            )
+            .presentationDetents([.height(state.hasCloudCopy ? 240 : 190)])
+        }
+        .sheet(item: $pendingDeleteRecordingDialog) { state in
+            LibraryDeleteConfirmationSheet(
+                itemLabel: "activity",
+                hasCloudCopy: state.hasCloudCopy,
+                onDismiss: { pendingDeleteRecordingDialog = nil },
+                onConfirm: { deleteCloudCopy in
+                    await confirmDeleteRecording(state.row, deleteCloudCopy: deleteCloudCopy)
+                }
+            )
+            .presentationDetents([.height(state.hasCloudCopy ? 240 : 190)])
         }
         .confirmationDialog(
             activeConflictDialog?.prompt.title ?? "",
@@ -356,7 +365,7 @@ struct LibraryScreenView: View {
             titleVisibility: .visible,
             presenting: activeConflictDialog
         ) { state in
-            ForEach(Array(state.prompt.actions.enumerated()), id: \.offset) { _, action in
+            ForEach(state.prompt.actions, id: \.label) { action in
                 Button(action.label) {
                     Task { await resolveCanvasConflict(state.canvas, action: action.action) }
                 }
@@ -460,6 +469,7 @@ struct LibraryScreenView: View {
                     repository: recordingRepository
                 )
                 selectedTabRawValue = route.tab.rawValue
+                await controller.queueAutomaticActivitySync()
                 await reloadLibrary()
                 showToast(outcome.successMessage(activeRegionID: nil))
             }
@@ -613,15 +623,14 @@ struct LibraryScreenView: View {
         }
     }
 
-    private func confirmDeleteCanvas(_ savedCanvas: SavedCanvas) async {
-        pendingDeleteCanvasDialog = nil
+    private func confirmDeleteCanvas(_ savedCanvas: SavedCanvas, deleteCloudCopy: Bool) async {
         do {
-            try await controller.deleteSavedCanvas(savedCanvas)
+            try await controller.deleteSavedCanvas(savedCanvas, deleteCloudCopy: deleteCloudCopy)
             if canvasInfoEditor.savedCanvas?.id == savedCanvas.id {
                 dismissCanvasInfoEditor()
             }
             await reloadLibrary()
-            showToast(buildLibraryDeleteCanvasSuccessMessage(canvas: savedCanvas))
+            showToast(buildLibraryDeleteCanvasSuccessMessage(deleteCloudCopy: deleteCloudCopy))
         } catch {
             showToast(resolveLibraryActionErrorMessage(error, fallback: "Couldn't delete this plan right now."))
         }
@@ -687,7 +696,55 @@ struct LibraryScreenView: View {
         }
     }
 
+    private func libraryRecordingInfoSheet(_ editor: RecordingInfoEditorSession) -> some View {
+        RecordingInfoEditorView(
+            confirmLabel: recordingInfoConfirmLabel(editor: editor, title: recordingInfoTitle, notes: recordingInfoNotes),
+            requiresNonBlankTitle: true,
+            title: $recordingInfoTitle,
+            notes: $recordingInfoNotes,
+            statsState: recordingInfoStatsState,
+            hasChanges: hasRecordingInfoChanges(editor: recordingInfoEditor, title: recordingInfoTitle, notes: recordingInfoNotes),
+            syncChip: buildLibraryActivitySyncUIState(state: recordingInfoSyncState).chip,
+            syncAction: recordingInfoSyncAction(for: editor.savedRecording),
+            onLoadStats: loadRecordingInfoStats,
+            onDismiss: requestRecordingInfoDismiss,
+            onConfirm: confirmRecordingInfo
+        )
+    }
+
+    private func libraryCanvasInfoSheet(_ savedCanvas: SavedCanvas) -> some View {
+        SavedCanvasInfoSheetView(
+            canvas: { canvasInfoEditor.savedCanvas ?? savedCanvas },
+            title: $canvasInfoEditor.title,
+            notes: $canvasInfoEditor.notes,
+            requiresNonBlankTitle: canvasInfoEditor.target?.requiresNonBlankTitle == true,
+            stats: buildCanvasInfoStats(drawings: savedCanvas.drawings),
+            onCancel: cancelCanvasInfoDismiss,
+            onDismiss: requestCanvasInfoDismiss,
+            onApplyChanges: { try await applyCanvasInfoChanges() },
+            onEnableSyncRequested: { canvas in
+                await enableCanvasSync(canvas)
+                return canvasInfoEditor.savedCanvas
+            },
+            onDisableSyncRequested: { canvas in
+                await disableCanvasSync(canvas)
+                return canvasInfoEditor.savedCanvas
+            },
+            onRetrySyncRequested: { canvas in
+                await retryCanvasSync(canvas)
+                return canvasInfoEditor.savedCanvas
+            },
+            onResolveSyncRequested: requestConflictResolution,
+            onRefreshPublishState: refreshPublishState,
+            onPublishRequested: { canvas, request in try await publishDocument(canvas, request: request) },
+            onPatchPublishMetadata: { canvas, request in try await patchPublishMetadata(canvas, request: request) },
+            onRebuildPublishedSnapshot: rebuildPublishedSnapshot,
+            onUnpublishRequested: unpublishDocument
+        )
+    }
+
     private func openRecordingInfoEditor(_ row: LibraryRecordingRow) {
+        recordingInfoSyncState = row.activitySyncState
         let state = openSavedRecordingInfoEditor(
             savedRecording: row.recording,
             displayedSavedRoute: nil
@@ -710,6 +767,7 @@ struct LibraryScreenView: View {
     private func dismissRecordingInfoEditor() {
         isPresentingRecordingInfoDismissChanges = false
         recordingInfoEditor = nil
+        recordingInfoSyncState = nil
         recordingInfoTitle = ""
         recordingInfoNotes = ""
         recordingInfoStatsState = .unloaded
@@ -774,6 +832,7 @@ struct LibraryScreenView: View {
             switch result {
             case .success:
                 dismissRecordingInfoEditor()
+                await controller.queueAutomaticActivitySync()
                 await reloadLibrary()
             case .failure:
                 showToast("Failed to update activity info")
@@ -781,26 +840,79 @@ struct LibraryScreenView: View {
         }
     }
 
-    private func deleteRecording(_ row: LibraryRecordingRow) {
-        Task {
-            let result = await withCheckedContinuation { continuation in
-                DispatchQueue.global(qos: .userInitiated).async {
-                    let result = Result {
-                        try recordingRepository.deleteSavedRecording(
-                            userID: controller.user.id,
-                            recording: row.recording
-                        )
-                    }
-                    continuation.resume(returning: result)
-                }
-            }
+    private func recordingInfoSyncAction(for recording: SavedRouteRecording) -> RecordingInfoContextualAction? {
+        let action = buildLibraryActivitySyncUIState(state: recordingInfoSyncState).action
+        guard let action else { return nil }
+        return RecordingInfoContextualAction(
+            title: action.label,
+            role: action == .disable ? .destructive : nil,
+            confirmationCopy: action == .disable ? buildActivityDisableSyncDialogCopy() : nil
+        ) {
+            await performRecordingSyncAction(action, recording: recording)
+        }
+    }
 
-            switch result {
-            case .success:
-                await reloadLibrary()
-            case .failure:
-                showToast("Failed to delete activity")
+    private func performRecordingSyncAction(_ action: LibraryActivitySyncAction, recording: SavedRouteRecording) async {
+        do {
+            guard try await controller.performActivitySyncAction(action, recording: recording) else {
+                return
             }
+            await reloadLibrary()
+            recordingInfoSyncState = controller.activitySyncState(recording)
+        } catch {
+            return
+        }
+    }
+
+    private func openCloudActivity(_ row: CloudOnlyActivityRow) async {
+        do {
+            try await controller.openCloudActivityInMemory(row)
+        } catch {
+            showToast(activityOpenFailureMessage(error))
+        }
+    }
+
+    private func restoreRemoteActivity(_ row: CloudOnlyActivityRow) async {
+        do {
+            guard try await controller.restoreRemoteActivity(row) != nil else {
+                return
+            }
+            await controller.reconcileActivityCloud()
+            await reloadLibrary()
+            showToast("Activity restored")
+        } catch {
+            showToast(activityRestoreFailureMessage(error))
+        }
+    }
+
+    private func openCloudPlan(_ row: CloudOnlyPlanRow) async {
+        do {
+            try await controller.openCloudPlanInMemory(row)
+        } catch {
+            showToast(error.localizedDescription)
+        }
+    }
+
+    private func restoreCloudPlan(_ row: CloudOnlyPlanRow) async {
+        do {
+            try await controller.restoreCloudPlan(row.summary)
+            await reloadLibrary()
+            showToast("Plan restored")
+        } catch {
+            showToast("Failed to restore plan")
+        }
+    }
+
+    private func deleteRecording(_ row: LibraryRecordingRow) {
+        pendingDeleteRecordingDialog = RecordingDeleteConfirmationState(row: row)
+    }
+
+    private func confirmDeleteRecording(_ row: LibraryRecordingRow, deleteCloudCopy: Bool) async {
+        do {
+            try await controller.deleteSavedRecording(row.recording, deleteCloudCopy: deleteCloudCopy)
+            await reloadLibrary()
+        } catch {
+            showToast("Failed to delete activity")
         }
     }
 

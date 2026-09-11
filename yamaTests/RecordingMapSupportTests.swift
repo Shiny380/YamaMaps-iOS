@@ -31,6 +31,24 @@ struct RecordingMapSupportTests {
         #expect(resolveDisplayedSavedRecordingSyncAction(routeDisplay: current.payload, currentDisplayedSavedRecording: current) == .keepCurrent)
     }
 
+    @Test func updatingTransientDisplayedRecordingKeepsTransientState() {
+        let current = DisplayedSavedRecording(
+            recording: savedRecording(id: "cloud-1", regionID: "region-1", backingFileURL: URL(fileURLWithPath: "/tmp/cloud-1.gpx")),
+            payload: RouteDisplayPayload(recordingID: "cloud-1", regionID: "region-1", name: "Cloud route", pointCount: 2),
+            recordedDurationMilliseconds: nil,
+            stats: RecordedRouteStats(totalDistanceMeters: 1000, totalAscentMeters: 0, totalDescentMeters: 0, averagePaceMillisecondsPerKilometer: nil),
+            points: samplePoints(),
+            isTransient: true
+        )
+
+        let updated = updateDisplayedSavedRecording(
+            current,
+            payload: RouteDisplayPayload(recordingID: "cloud-1", regionID: "region-1", name: "Cloud route", pointCount: 2)
+        )
+
+        #expect(updated.isTransient)
+    }
+
     @Test func resolveRecordingResolvedMapOpenActionExtractsRecordingAndImportedGPX() {
         let route = RouteDisplayPayload(recordingID: "route-1", regionID: "region-1", name: "Morning", pointCount: 2)
         let libraryAction = resolveRecordingResolvedMapOpenAction(
@@ -68,7 +86,7 @@ struct RecordingMapSupportTests {
             requestedFileName: "morning-route"
         )
         let payload = RouteDisplayPayload(
-            recordingID: savedURL.path,
+            recordingID: savedURL.deletingPathExtension().lastPathComponent,
             regionID: "region-1",
             name: "Morning Route",
             pointCount: 2,
@@ -84,7 +102,7 @@ struct RecordingMapSupportTests {
             )
         )
 
-        #expect(displayed.recording.id == savedURL.path)
+        #expect(displayed.recording.id == savedURL.deletingPathExtension().lastPathComponent)
         #expect(displayed.payload.startTrackingAfterDisplay)
         #expect(displayed.payload.pointCount == 2)
         #expect(displayed.points == samplePoints())

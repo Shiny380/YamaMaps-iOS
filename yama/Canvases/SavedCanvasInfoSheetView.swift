@@ -9,7 +9,7 @@ enum SavedCanvasPublishSectionState {
 }
 
 struct SavedCanvasInfoSheetView: View {
-    let savedCanvas: SavedCanvas
+    let canvas: () -> SavedCanvas
     @Binding var title: String
     @Binding var notes: String
     let requiresNonBlankTitle: Bool
@@ -17,18 +17,19 @@ struct SavedCanvasInfoSheetView: View {
     let onCancel: () -> Void
     let onDismiss: () -> Void
     let onApplyChanges: () async throws -> Void
-    let onEnableSyncRequested: () -> Void
-    let onDisableSyncRequested: () -> Void
-    let onRetrySyncRequested: () -> Void
-    let onResolveSyncRequested: () -> Void
-    let onRefreshPublishState: () async throws -> SavedCanvas
-    let onPublishRequested: (GeoJSONPublishUpsertRequest) async throws -> SavedCanvas
-    let onPatchPublishMetadata: (GeoJSONPublishMetadataPatchRequest) async throws -> SavedCanvas
-    let onRebuildPublishedSnapshot: () async throws -> SavedCanvas
-    let onUnpublishRequested: () async throws -> SavedCanvas
+    let onEnableSyncRequested: (SavedCanvas) async -> SavedCanvas?
+    let onDisableSyncRequested: (SavedCanvas) async -> SavedCanvas?
+    let onRetrySyncRequested: (SavedCanvas) async -> SavedCanvas?
+    let onResolveSyncRequested: (SavedCanvas) -> Void
+    let onRefreshPublishState: (SavedCanvas) async throws -> SavedCanvas
+    let onPublishRequested: (SavedCanvas, GeoJSONPublishUpsertRequest) async throws -> SavedCanvas
+    let onPatchPublishMetadata: (SavedCanvas, GeoJSONPublishMetadataPatchRequest) async throws -> SavedCanvas
+    let onRebuildPublishedSnapshot: (SavedCanvas) async throws -> SavedCanvas
+    let onUnpublishRequested: (SavedCanvas) async throws -> SavedCanvas
 
     @State private var publishSectionState: SavedCanvasPublishSectionState = .ready
     @State private var activePublishAction: SavedCanvasPublishAction?
+    @State private var activeSyncAction: SavedCanvasSyncAction?
     @State private var publishErrorMessage: String?
     @State private var isPresentingDisableSyncConfirmation = false
     @State private var isPresentingPublishDialog = false
@@ -41,13 +42,17 @@ struct SavedCanvasInfoSheetView: View {
     @FocusState private var canvasInfoFocusedField: CanvasInfoDetailsField?
     @FocusState private var publishMetadataFocusedField: SavedCanvasPublishedMetadataField?
 
+    private var currentCanvas: SavedCanvas {
+        canvas()
+    }
+
     private var isTitleMissing: Bool {
         requiresNonBlankTitle && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var hasChanges: Bool {
-        savedCanvas.name.trimmingCharacters(in: .whitespacesAndNewlines) != title.trimmingCharacters(in: .whitespacesAndNewlines) ||
-            savedCanvas.notes.trimmingCharacters(in: .whitespacesAndNewlines) != notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        currentCanvas.name.trimmingCharacters(in: .whitespacesAndNewlines) != title.trimmingCharacters(in: .whitespacesAndNewlines) ||
+            currentCanvas.notes.trimmingCharacters(in: .whitespacesAndNewlines) != notes.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var publishStatusMessage: String? {
@@ -64,15 +69,15 @@ struct SavedCanvasInfoSheetView: View {
     }
 
     private var syncState: LibraryCanvasSyncUIState {
-        buildLibraryCanvasSyncUIState(canvas: savedCanvas)
+        buildLibraryCanvasSyncUIState(canvas: currentCanvas)
     }
 
     private var canManagePublish: Bool {
-        savedCanvas.syncEnabled
+        currentCanvas.syncEnabled
     }
 
-    private var disableSyncDialogCopy: SavedCanvasActionDialogCopy {
-        buildSavedCanvasDisableSyncDialogCopy(canvas: savedCanvas)
+    private var disableSyncDialogCopy: DestructiveActionDialogCopy {
+        buildSavedCanvasDisableSyncDialogCopy(canvas: currentCanvas)
     }
 
     var body: some View {
@@ -88,16 +93,17 @@ struct SavedCanvasInfoSheetView: View {
                 CanvasInfoStatsSectionView(stats: stats)
 
                 SavedCanvasSyncSectionView(
-                    savedCanvas: savedCanvas,
+                    savedCanvas: currentCanvas,
                     syncState: syncState,
-                    onEnableSyncRequested: onEnableSyncRequested,
+                    activeAction: activeSyncAction,
+                    onEnableSyncRequested: { runSyncAction(.enable) { await onEnableSyncRequested(currentCanvas) } },
                     onDisableSyncRequested: { isPresentingDisableSyncConfirmation = true },
-                    onRetrySyncRequested: onRetrySyncRequested,
-                    onResolveSyncRequested: onResolveSyncRequested
+                    onRetrySyncRequested: { runSyncAction(.retry) { await onRetrySyncRequested(currentCanvas) } },
+                    onResolveSyncRequested: { onResolveSyncRequested(currentCanvas) }
                 )
 
                 SavedCanvasPublishSectionView(
-                    savedCanvas: savedCanvas,
+                    savedCanvas: currentCanvas,
                     publishSectionState: publishSectionState,
                     activePublishAction: activePublishAction,
                     publishStatusMessage: publishStatusMessage,
@@ -136,8 +142,15 @@ struct SavedCanvasInfoSheetView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if hasChanges {
-                        Button("Apply") {
+                        Button {
                             Task { await applyInfoChanges() }
+                        } label: {
+                            if isApplyingInfoChanges {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Text("Apply")
+                            }
                         }
                         .disabled(isTitleMissing || isApplyingInfoChanges)
                     } else {
@@ -153,22 +166,14 @@ struct SavedCanvasInfoSheetView: View {
             } message: {
                 Text(infoSaveErrorMessage ?? "")
             }
-            .alert(
-                disableSyncDialogCopy.title,
-                isPresented: $isPresentingDisableSyncConfirmation
-            ) {
-                Button(
-                    disableSyncDialogCopy.confirmLabel,
-                    role: .destructive,
-                    action: onDisableSyncRequested
-                )
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(disableSyncDialogCopy.message)
-            }
-            .task(id: [savedCanvas.id, savedCanvas.cloud.cloudDocumentID ?? "", savedCanvas.publish.publishedDocumentID ?? "", savedCanvas.publish.publishedSlug ?? ""].joined(separator: "|")) {
+            .syncDisableConfirmation(
+                copy: disableSyncDialogCopy,
+                isPresented: $isPresentingDisableSyncConfirmation,
+                onConfirm: { runSyncAction(.disable) { await onDisableSyncRequested(currentCanvas) } }
+            )
+            .task(id: [currentCanvas.id, currentCanvas.cloud.cloudDocumentID ?? "", currentCanvas.publish.publishedDocumentID ?? "", currentCanvas.publish.publishedSlug ?? ""].joined(separator: "|")) {
                 syncPublishEditorState()
-                guard shouldAutoRefreshPublishState(canvas: savedCanvas), activePublishAction == nil else {
+                guard shouldAutoRefreshPublishState(canvas: currentCanvas), activePublishAction == nil else {
                     publishSectionState = canManagePublish ? .ready : .unavailable
                     publishErrorMessage = nil
                     return
@@ -177,8 +182,8 @@ struct SavedCanvasInfoSheetView: View {
             }
             .sheet(isPresented: $isPresentingPublishDialog) {
                 SavedCanvasInitialPublishDialog(
-                    initialTitle: savedCanvas.name,
-                    initialDescription: savedCanvas.notes,
+                    initialTitle: currentCanvas.name,
+                    initialDescription: currentCanvas.notes,
                     enabled: activePublishAction == nil,
                     onDismiss: { isPresentingPublishDialog = false },
                     onConfirm: { title, description, visibility in
@@ -197,6 +202,18 @@ struct SavedCanvasInfoSheetView: View {
         }
     }
 
+    private func runSyncAction(
+        _ action: SavedCanvasSyncAction,
+        operation: @escaping () async -> SavedCanvas?
+    ) {
+        guard activeSyncAction == nil else { return }
+        activeSyncAction = action
+        Task {
+            defer { activeSyncAction = nil }
+            _ = await operation()
+        }
+    }
+
     private var canApplyPublishMetadata: Bool {
         guard activePublishAction == nil else {
             return false
@@ -205,9 +222,9 @@ struct SavedCanvasInfoSheetView: View {
         guard !trimmedTitle.isEmpty else {
             return false
         }
-        return trimmedTitle != (savedCanvas.publish.publishedTitle ?? "") ||
-            editablePublishedDescription != (savedCanvas.publish.publishedDescription ?? "") ||
-            editablePublishedVisibility != savedCanvas.publish.publishedVisibility
+        return trimmedTitle != (currentCanvas.publish.publishedTitle ?? "") ||
+            editablePublishedDescription != (currentCanvas.publish.publishedDescription ?? "") ||
+            editablePublishedVisibility != currentCanvas.publish.publishedVisibility
     }
 
     private func applyInfoChanges() async {
@@ -225,16 +242,16 @@ struct SavedCanvasInfoSheetView: View {
     }
 
     func syncPublishEditorState() {
-        editablePublishedTitle = savedCanvas.publish.publishedTitle ?? ""
-        editablePublishedDescription = savedCanvas.publish.publishedDescription ?? ""
-        editablePublishedVisibility = savedCanvas.publish.publishedVisibility ?? .public
+        editablePublishedTitle = currentCanvas.publish.publishedTitle ?? ""
+        editablePublishedDescription = currentCanvas.publish.publishedDescription ?? ""
+        editablePublishedVisibility = currentCanvas.publish.publishedVisibility ?? .public
     }
 
     func refreshPublishStatus() async {
         publishSectionState = .loading
         publishErrorMessage = nil
         do {
-            _ = try await onRefreshPublishState()
+            _ = try await onRefreshPublishState(currentCanvas)
             publishSectionState = .ready
         } catch {
             publishSectionState = .error
@@ -246,7 +263,7 @@ struct SavedCanvasInfoSheetView: View {
         activePublishAction = .publish
         publishErrorMessage = nil
         do {
-            _ = try await onPublishRequested(request)
+            _ = try await onPublishRequested(currentCanvas, request)
             publishSectionState = .ready
             isPresentingPublishDialog = false
         } catch {
@@ -265,7 +282,7 @@ struct SavedCanvasInfoSheetView: View {
                 description: editablePublishedDescription,
                 visibility: editablePublishedVisibility
             )
-            _ = try await onPatchPublishMetadata(request)
+            _ = try await onPatchPublishMetadata(currentCanvas, request)
             publishSectionState = .ready
             isEditingPublishMetadata = false
         } catch {
@@ -279,7 +296,7 @@ struct SavedCanvasInfoSheetView: View {
         activePublishAction = .rebuild
         publishErrorMessage = nil
         do {
-            _ = try await onRebuildPublishedSnapshot()
+            _ = try await onRebuildPublishedSnapshot(currentCanvas)
             publishSectionState = .ready
         } catch {
             publishSectionState = .error
@@ -292,7 +309,7 @@ struct SavedCanvasInfoSheetView: View {
         activePublishAction = .unpublish
         publishErrorMessage = nil
         do {
-            _ = try await onUnpublishRequested()
+            _ = try await onUnpublishRequested(currentCanvas)
             publishSectionState = .ready
             isEditingPublishMetadata = false
         } catch {
@@ -308,30 +325,47 @@ struct SavedCanvasSectionActionButton: View {
     let title: String
     let role: ButtonRole?
     let isEnabled: Bool
+    let isPending: Bool
     let action: () -> Void
 
     init(
         _ title: String,
         role: ButtonRole? = nil,
         isEnabled: Bool = true,
+        isPending: Bool = false,
         action: @escaping () -> Void
     ) {
         self.title = title
         self.role = role
         self.isEnabled = isEnabled
+        self.isPending = isPending
         self.action = action
     }
 
     var body: some View {
-        Button(title, role: role, action: action)
-            .disabled(!isEnabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        Button(role: role, action: action) {
+            if isPending {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                Text(title)
+            }
+        }
+        .disabled(!isEnabled || isPending)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-struct SavedCanvasSyncSectionView: View {
+private enum SavedCanvasSyncAction: Equatable {
+    case enable
+    case disable
+    case retry
+}
+
+private struct SavedCanvasSyncSectionView: View {
     let savedCanvas: SavedCanvas
     let syncState: LibraryCanvasSyncUIState
+    let activeAction: SavedCanvasSyncAction?
     let onEnableSyncRequested: () -> Void
     let onDisableSyncRequested: () -> Void
     let onRetrySyncRequested: () -> Void
@@ -348,21 +382,41 @@ struct SavedCanvasSyncSectionView: View {
                     .foregroundStyle(.secondary)
             }
             if !savedCanvas.syncEnabled {
-                SavedCanvasSectionActionButton("Enable sync", action: onEnableSyncRequested)
+                SavedCanvasSectionActionButton(
+                    "Enable sync",
+                    isEnabled: activeAction == nil,
+                    isPending: activeAction == .enable,
+                    action: onEnableSyncRequested
+                )
             } else {
-                SavedCanvasSectionActionButton("Disable sync", role: .destructive, action: onDisableSyncRequested)
+                SavedCanvasSectionActionButton(
+                    "Disable sync",
+                    role: .destructive,
+                    isEnabled: activeAction == nil,
+                    isPending: activeAction == .disable,
+                    action: onDisableSyncRequested
+                )
             }
             if syncState.retryAvailable {
-                SavedCanvasSectionActionButton(syncState.badge == .dirty ? "Sync now" : "Retry sync", action: onRetrySyncRequested)
+                SavedCanvasSectionActionButton(
+                    syncState.badge == .dirty ? "Sync now" : "Retry sync",
+                    isEnabled: activeAction == nil,
+                    isPending: activeAction == .retry,
+                    action: onRetrySyncRequested
+                )
             }
             if syncState.conflictPrompt != nil {
-                SavedCanvasSectionActionButton("Review sync options", action: onResolveSyncRequested)
+                SavedCanvasSectionActionButton(
+                    "Review sync options",
+                    isEnabled: activeAction == nil,
+                    action: onResolveSyncRequested
+                )
             }
         } header: {
             HStack {
                 Text("Cloud sync")
                 Spacer()
-                LibraryCanvasSyncBadgeView(sync: syncState)
+                LibrarySyncStatusChipView(chip: syncState.chip)
             }
         }
     }
@@ -443,20 +497,36 @@ struct SavedCanvasPublishedManagementActionsView: View {
 
     var body: some View {
         if isEditingPublishMetadata {
-            SavedCanvasSectionActionButton("Apply metadata", isEnabled: canApplyPublishMetadata, action: onApplyPublishMetadata)
-            SavedCanvasSectionActionButton("Cancel editing", role: .cancel, action: onCancelEditingPublishMetadata)
+            SavedCanvasSectionActionButton(
+                "Apply metadata",
+                isEnabled: canApplyPublishMetadata,
+                isPending: activePublishAction == .applyMetadata,
+                action: onApplyPublishMetadata
+            )
+            SavedCanvasSectionActionButton(
+                "Cancel editing",
+                role: .cancel,
+                isEnabled: activePublishAction == nil,
+                action: onCancelEditingPublishMetadata
+            )
         } else {
-            SavedCanvasSectionActionButton("Edit published metadata", action: onBeginEditingPublishMetadata)
+            SavedCanvasSectionActionButton(
+                "Edit published metadata",
+                isEnabled: activePublishAction == nil,
+                action: onBeginEditingPublishMetadata
+            )
         }
         SavedCanvasSectionActionButton(
             "Republish new version",
             isEnabled: canRebuildPublishedSnapshot(canvas: savedCanvas) && activePublishAction == nil,
+            isPending: activePublishAction == .rebuild,
             action: onRebuildPublishedSnapshot
         )
         SavedCanvasSectionActionButton(
             "Unpublish",
             role: .destructive,
             isEnabled: activePublishAction == nil,
+            isPending: activePublishAction == .unpublish,
             action: onUnpublishRequested
         )
     }
@@ -516,7 +586,12 @@ struct SavedCanvasPublishSectionView: View {
                         onUnpublishRequested: onUnpublishRequested
                     )
                 } else {
-                    SavedCanvasSectionActionButton("Publish", isEnabled: activePublishAction == nil, action: onPublishRequested)
+                    SavedCanvasSectionActionButton(
+                        "Publish",
+                        isEnabled: activePublishAction == nil,
+                        isPending: activePublishAction == .publish,
+                        action: onPublishRequested
+                    )
                 }
             }
             if let activePublishAction, activePublishAction != .load {

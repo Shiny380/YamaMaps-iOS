@@ -371,6 +371,17 @@ final class DrawingCanvasState {
         drawings = []
     }
 
+    func deleteSelectedDrawing() {
+        guard let selectedDrawingID,
+              drawings.contains(where: { $0.id == selectedDrawingID }) else {
+            return
+        }
+
+        recordHistoryBeforeMutation()
+        drawings.removeAll { $0.id == selectedDrawingID }
+        clearSelectionState()
+    }
+
     func resetToDefaults(resetHistory: Bool = true) {
         selectedTool = .hand
         selectedColor = .red

@@ -52,9 +52,6 @@ struct EntitlementsRepository {
             expiresAt: entitlements.expiresAt,
             productID: entitlements.productID
         )
-        guard resolvedEntitlements.hasActivePro(at: now()) else {
-            return .free
-        }
-        return resolvedEntitlements
+        return resolvedEntitlements.normalized(at: now())
     }
 }

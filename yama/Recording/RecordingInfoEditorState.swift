@@ -6,6 +6,23 @@ struct DisplayedSavedRecording: Equatable, Sendable {
     let recordedDurationMilliseconds: Int64?
     let stats: RecordedRouteStats
     let points: [RecordedTrackPoint]
+    let isTransient: Bool
+
+    init(
+        recording: SavedRouteRecording,
+        payload: RouteDisplayPayload,
+        recordedDurationMilliseconds: Int64?,
+        stats: RecordedRouteStats,
+        points: [RecordedTrackPoint],
+        isTransient: Bool = false
+    ) {
+        self.recording = recording
+        self.payload = payload
+        self.recordedDurationMilliseconds = recordedDurationMilliseconds
+        self.stats = stats
+        self.points = points
+        self.isTransient = isTransient
+    }
 
     var elevationProfile: ElevationProfile? {
         deriveRecordedRouteElevationProfile(points)

@@ -44,6 +44,34 @@ struct DrawingCanvasStateTests {
         #expect(canvas.selectedTool == .hand)
     }
 
+    @Test func deleteSelectedDrawingRemovesOnlySelectionAndSupportsUndo() {
+        let canvas = DrawingCanvasState()
+        canvas.setTool(.line)
+        canvas.startStroke(point: linePoint(0))
+        canvas.appendPoint(linePoint(1))
+        canvas.finishStroke()
+        let selectedDrawingID = try! #require(canvas.drawings.first?.id)
+
+        canvas.setTool(.poi)
+        canvas.startStroke(point: linePoint(2))
+        canvas.finishStroke()
+        let remainingDrawingID = try! #require(canvas.drawings.last?.id)
+
+        canvas.selectDrawing(selectedDrawingID)
+        canvas.deleteSelectedDrawing()
+
+        #expect(canvas.drawings.map(\.id) == [remainingDrawingID])
+        #expect(canvas.selectedDrawingID == nil)
+
+        canvas.undo()
+
+        #expect(canvas.drawings.map(\.id) == [selectedDrawingID, remainingDrawingID])
+        #expect(canvas.selectedDrawingID == nil)
+
+        canvas.deleteSelectedDrawing()
+        #expect(canvas.drawings.map(\.id) == [selectedDrawingID, remainingDrawingID])
+    }
+
     @Test func appendPointIgnoresNearbyPoints() {
         let canvas = DrawingCanvasState()
 

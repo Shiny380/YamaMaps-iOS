@@ -10,7 +10,7 @@ final class MapScreenCanvasCoordinator {
         let onBeginDrawing: () -> Void
         let onRequestCloseDrawing: (@escaping @MainActor @Sendable () -> Void) -> Void
         let onLoadSavedCanvas: (SavedCanvas) -> Void
-        let onDeleteSavedCanvas: (SavedCanvas) async throws -> Void
+        let onDeleteSavedCanvas: (SavedCanvas, Bool) async throws -> Void
         let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?
         let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
         let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
@@ -362,39 +362,39 @@ final class MapScreenCanvasCoordinator {
         }
     }
 
-    func enableCanvasSync(_ savedCanvas: SavedCanvas) {
-        Task {
-            do {
-                let updated = try await dependencies.managementActions.enableSync(savedCanvas)
-                applyManagedCanvas(updated)
-                onShowToast(buildLibraryEnableSyncSuccessMessage(canvas: savedCanvas))
-            } catch {
-                onShowToast(resolveSavedCanvasActionErrorMessage(error, fallback: "Couldn't enable sync right now."))
-            }
+    func enableCanvasSync(_ savedCanvas: SavedCanvas) async -> SavedCanvas? {
+        do {
+            let updated = try await dependencies.managementActions.enableSync(savedCanvas)
+            applyManagedCanvas(updated)
+            onShowToast(buildLibraryEnableSyncSuccessMessage(canvas: savedCanvas))
+            return updated
+        } catch {
+            onShowToast(resolveSavedCanvasActionErrorMessage(error, fallback: "Couldn't enable sync right now."))
+            return nil
         }
     }
 
-    func disableCanvasSync(_ savedCanvas: SavedCanvas) {
-        Task {
-            do {
-                let updated = try await dependencies.managementActions.disableSync(savedCanvas)
-                applyManagedCanvas(updated)
-                onShowToast(buildLibraryDisableSyncSuccessMessage(canvas: savedCanvas))
-            } catch {
-                onShowToast(resolveSavedCanvasActionErrorMessage(error, fallback: "Couldn't disable sync right now."))
-            }
+    func disableCanvasSync(_ savedCanvas: SavedCanvas) async -> SavedCanvas? {
+        do {
+            let updated = try await dependencies.managementActions.disableSync(savedCanvas)
+            applyManagedCanvas(updated)
+            onShowToast(buildLibraryDisableSyncSuccessMessage(canvas: savedCanvas))
+            return updated
+        } catch {
+            onShowToast(resolveSavedCanvasActionErrorMessage(error, fallback: "Couldn't disable sync right now."))
+            return nil
         }
     }
 
-    func retryCanvasSync(_ savedCanvas: SavedCanvas) {
-        Task {
-            do {
-                let updated = try await dependencies.managementActions.retrySync(savedCanvas)
-                applyManagedCanvas(updated)
-                onShowToast(buildLibraryRetrySyncSuccessMessage())
-            } catch {
-                onShowToast(resolveSavedCanvasActionErrorMessage(error, fallback: "Couldn't sync this plan right now."))
-            }
+    func retryCanvasSync(_ savedCanvas: SavedCanvas) async -> SavedCanvas? {
+        do {
+            let updated = try await dependencies.managementActions.retrySync(savedCanvas)
+            applyManagedCanvas(updated)
+            onShowToast(buildLibraryRetrySyncSuccessMessage())
+            return updated
+        } catch {
+            onShowToast(resolveSavedCanvasActionErrorMessage(error, fallback: "Couldn't sync this plan right now."))
+            return nil
         }
     }
 
@@ -727,14 +727,12 @@ final class MapScreenCanvasCoordinator {
         presentationState.infoEditor.openSavedCanvas(savedCanvas)
     }
 
-    func deleteSavedCanvas(_ savedCanvas: SavedCanvas) {
-        Task {
-            do {
-                try await dependencies.onDeleteSavedCanvas(savedCanvas)
-                onShowToast("Deleted \(savedCanvas.name)")
-            } catch {
-                onShowToast("Failed to delete plan")
-            }
+    func deleteSavedCanvas(_ savedCanvas: SavedCanvas, deleteCloudCopy: Bool) async {
+        do {
+            try await dependencies.onDeleteSavedCanvas(savedCanvas, deleteCloudCopy)
+            onShowToast("Deleted \(savedCanvas.name)")
+        } catch {
+            onShowToast("Failed to delete plan")
         }
     }
 

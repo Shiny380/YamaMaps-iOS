@@ -87,6 +87,7 @@ struct RecordingPaletteView: View {
 struct SavedRoutePaletteView: View {
     let displayedSavedRoute: DisplayedSavedRecording
     let isTrackingRoute: Bool
+    let showsInfo: Bool
     let onInfo: () -> Void
     let onTrackRoute: () -> Void
     let onClose: () -> Void
@@ -120,11 +121,13 @@ struct SavedRoutePaletteView: View {
                 .opacity(isTrackEnabled ? 1 : MapChromeStyle.disabledForegroundAlpha)
 
                 HStack(spacing: 8) {
-                    PaletteCircleButton(
-                        systemImage: "info.circle",
-                        accessibilityLabel: "Route info",
-                        action: onInfo
-                    )
+                    if showsInfo {
+                        PaletteCircleButton(
+                            systemImage: "info.circle",
+                            accessibilityLabel: "Route info",
+                            action: onInfo
+                        )
+                    }
                     PaletteCircleButton(
                         systemImage: "xmark",
                         accessibilityLabel: "Close route",
@@ -156,7 +159,8 @@ func shouldShowSavedRoutePalette(
 }
 
 struct RecordingPickerSheetView: View {
-    let recordings: [SavedRouteRecording]
+    let rows: [LibraryRecordingRow]
+    let cloudOnlyActivities: [CloudOnlyActivityRow]
     let regionName: String?
     let onDismiss: () -> Void
     let onImport: () -> Void
@@ -164,24 +168,35 @@ struct RecordingPickerSheetView: View {
     let onTrack: (SavedRouteRecording) -> Void
     let onExport: (SavedRouteRecording) -> Void
     let onInfo: (SavedRouteRecording) -> Void
-    let onDelete: (SavedRouteRecording) -> Void
+    let onDelete: (SavedRouteRecording, Bool) async -> Void
+    let onCloudActivityOpenRequested: (CloudOnlyActivityRow) async -> Void
+    let onRemoteActivityRestoreRequested: (CloudOnlyActivityRow) async -> Void
+    @State private var pendingDeleteConfirmation: RecordingDeleteConfirmationState?
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    if recordings.isEmpty {
+                    if rows.isEmpty && cloudOnlyActivities.isEmpty {
                         Text("No saved activities for this region yet.")
                             .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(recordings, id: \.id) { recording in
-                            RecordingPickerRowView(
-                                recording: recording,
-                                onOpen: { onOpen(recording) },
-                                onTrack: { onTrack(recording) },
-                                onExport: { onExport(recording) },
-                                onInfo: { onInfo(recording) },
-                                onDelete: { onDelete(recording) }
+                    }
+                    ForEach(activityRows) { row in
+                        switch row {
+                        case let .cloud(row):
+                            LibraryCloudOnlyActivityRowView(
+                                row: row,
+                                onOpenRequested: { await onCloudActivityOpenRequested(row) },
+                                onRestoreRequested: { await onRemoteActivityRestoreRequested(row) }
+                            )
+                        case let .local(row):
+                            LibraryRecordingRowView(
+                                row: row,
+                                onOpenRequested: { onOpen(row.recording) },
+                                onTrackRequested: { onTrack(row.recording) },
+                                onExportRequested: { onExport(row.recording) },
+                                onInfoRequested: { onInfo(row.recording) },
+                                onDeleteRequested: { pendingDeleteConfirmation = RecordingDeleteConfirmationState(row: row) }
                             )
                         }
                     }
@@ -198,40 +213,22 @@ struct RecordingPickerSheetView: View {
                 }
             }
         }
-    }
-}
-
-private struct RecordingPickerRowView: View {
-    let recording: SavedRouteRecording
-    let onOpen: () -> Void
-    let onTrack: () -> Void
-    let onExport: () -> Void
-    let onInfo: () -> Void
-    let onDelete: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(recording.name)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                    Text("Updated \(Date(timeIntervalSince1970: TimeInterval(recording.updatedAtEpochMilliseconds) / 1_000), format: .dateTime.year().month().day().hour().minute())")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        .sheet(item: $pendingDeleteConfirmation) { state in
+            LibraryDeleteConfirmationSheet(
+                itemLabel: "activity",
+                hasCloudCopy: state.hasCloudCopy,
+                onDismiss: { pendingDeleteConfirmation = nil },
+                onConfirm: { deleteCloudCopy in
+                    await onDelete(state.row.recording, deleteCloudCopy)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            ListItemOverflowMenu(accessibilityLabel: "Recording actions") {
-                Button("Track", systemImage: "location.fill") { onTrack() }
-                Button("Export", systemImage: "square.and.arrow.up") { onExport() }
-                Button("Info", systemImage: "info.circle") { onInfo() }
-                Button("Delete", systemImage: "trash", role: .destructive) { onDelete() }
-            }
+            )
+            .presentationDetents([.height(state.hasCloudCopy ? 240 : 190)])
         }
+    }
+
+    private var activityRows: [LibraryActivityRow] {
+        (rows.map(LibraryActivityRow.local) + cloudOnlyActivities.map(LibraryActivityRow.cloud))
+            .sorted(by: libraryActivityRowTimestampDescending)
     }
 }
 
@@ -270,6 +267,25 @@ struct RecordingSaveDialogView: View {
     }
 }
 
+struct RecordingInfoContextualAction {
+    let title: String
+    let role: ButtonRole?
+    let confirmationCopy: DestructiveActionDialogCopy?
+    let action: () async -> Void
+
+    init(
+        title: String,
+        role: ButtonRole? = nil,
+        confirmationCopy: DestructiveActionDialogCopy? = nil,
+        action: @escaping () async -> Void
+    ) {
+        self.title = title
+        self.role = role
+        self.confirmationCopy = confirmationCopy
+        self.action = action
+    }
+}
+
 struct RecordingInfoEditorView: View {
     private enum Field {
         case title
@@ -282,10 +298,40 @@ struct RecordingInfoEditorView: View {
     @Binding var notes: String
     let statsState: RecordingInfoStatsState
     let hasChanges: Bool
+    let syncChip: LibrarySyncStatusChip?
+    let syncAction: RecordingInfoContextualAction?
     let onLoadStats: () -> Void
     let onDismiss: () -> Void
     let onConfirm: () -> Void
+    @State private var isPerformingSyncAction = false
+    @State private var isPresentingSyncActionConfirmation = false
     @FocusState private var focusedField: Field?
+
+    init(
+        confirmLabel: String,
+        requiresNonBlankTitle: Bool,
+        title: Binding<String>,
+        notes: Binding<String>,
+        statsState: RecordingInfoStatsState,
+        hasChanges: Bool,
+        syncChip: LibrarySyncStatusChip? = nil,
+        syncAction: RecordingInfoContextualAction? = nil,
+        onLoadStats: @escaping () -> Void,
+        onDismiss: @escaping () -> Void,
+        onConfirm: @escaping () -> Void
+    ) {
+        self.confirmLabel = confirmLabel
+        self.requiresNonBlankTitle = requiresNonBlankTitle
+        _title = title
+        _notes = notes
+        self.statsState = statsState
+        self.hasChanges = hasChanges
+        self.syncChip = syncChip
+        self.syncAction = syncAction
+        self.onLoadStats = onLoadStats
+        self.onDismiss = onDismiss
+        self.onConfirm = onConfirm
+    }
 
     var body: some View {
         NavigationStack {
@@ -304,6 +350,26 @@ struct RecordingInfoEditorView: View {
                     }
                 }
 
+                if let syncChip {
+                    Section("Cloud") {
+                        LibrarySyncStatusChipView(chip: syncChip)
+                        if let syncAction {
+                            SavedCanvasSectionActionButton(
+                                syncAction.title,
+                                role: syncAction.role,
+                                isEnabled: !isPerformingSyncAction,
+                                isPending: isPerformingSyncAction
+                            ) {
+                                if syncAction.confirmationCopy != nil {
+                                    isPresentingSyncActionConfirmation = true
+                                } else {
+                                    performSyncAction(syncAction)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Section("Stats") {
                     RecordingInfoStatsFooterView(
                         state: statsState,
@@ -312,6 +378,14 @@ struct RecordingInfoEditorView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            .syncDisableConfirmation(
+                copy: syncAction?.confirmationCopy,
+                isPresented: $isPresentingSyncActionConfirmation,
+                onConfirm: {
+                    guard let syncAction else { return }
+                    performSyncAction(syncAction)
+                }
+            )
             .navigationTitle("Activity info")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -331,6 +405,15 @@ struct RecordingInfoEditorView: View {
                         .disabled(requiresNonBlankTitle && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+        }
+    }
+
+    private func performSyncAction(_ syncAction: RecordingInfoContextualAction) {
+        guard !isPerformingSyncAction else { return }
+        isPerformingSyncAction = true
+        Task {
+            defer { isPerformingSyncAction = false }
+            await syncAction.action()
         }
     }
 }

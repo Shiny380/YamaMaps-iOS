@@ -12,6 +12,7 @@ struct MapUIPreferencesStore {
     private enum Keys {
         static let actionDockPosition = "action_dock_position"
         static let activeColorPreset = "active_color_preset"
+        static let automaticActivitySync = "automatic_activity_sync"
     }
 
     private let storage: any MapUIPreferencesKeyValueStoring
@@ -55,6 +56,18 @@ struct MapUIPreferencesStore {
             storage.removeObject(forKey: Keys.activeColorPreset)
         } else {
             storage.set(activeColorPreset.rawValue, forKey: Keys.activeColorPreset)
+        }
+    }
+
+    func storedAutomaticActivitySync() -> Bool {
+        storage.string(forKey: Keys.automaticActivitySync) == "true"
+    }
+
+    func saveAutomaticActivitySync(_ enabled: Bool) {
+        if enabled {
+            storage.set("true", forKey: Keys.automaticActivitySync)
+        } else {
+            storage.removeObject(forKey: Keys.automaticActivitySync)
         }
     }
 }
