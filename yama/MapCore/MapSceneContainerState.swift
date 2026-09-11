@@ -73,6 +73,8 @@ struct MapSceneContainerState: Equatable, Sendable {
                 return "GPX · \(payload.name)"
             case let .openCommunityCanvas(payload):
                 return "Community · \(payload.title)"
+            case let .openCloudActivity(payload):
+                return "Cloud activity · \(payload.route.name)"
             case nil:
                 return nil
             }

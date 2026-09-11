@@ -39,6 +39,51 @@ struct MapSceneRenderSurfaceTests {
         ))
     }
 
+    @Test func mapCameraPaddingUsesSharedVisualPoints() {
+        #expect(mapCameraPaddingPoints == 24)
+    }
+
+    @Test func cameraTargetBoundsApplyOnRegionChangeOrForcedRender() {
+        let bounds = RegionBounds(north: 2, east: 2, south: 1, west: 1)
+        let otherBounds = RegionBounds(north: 3, east: 3, south: 2, west: 2)
+
+        #expect(!shouldApplyCameraTargetBounds(
+            force: false,
+            activeRegionBounds: nil,
+            lastAppliedCameraTargetBounds: nil
+        ))
+        #expect(shouldApplyCameraTargetBounds(
+            force: false,
+            activeRegionBounds: bounds,
+            lastAppliedCameraTargetBounds: nil
+        ))
+        #expect(!shouldApplyCameraTargetBounds(
+            force: false,
+            activeRegionBounds: bounds,
+            lastAppliedCameraTargetBounds: bounds
+        ))
+        #expect(shouldApplyCameraTargetBounds(
+            force: false,
+            activeRegionBounds: otherBounds,
+            lastAppliedCameraTargetBounds: bounds
+        ))
+        #expect(shouldApplyCameraTargetBounds(
+            force: false,
+            activeRegionBounds: nil,
+            lastAppliedCameraTargetBounds: bounds
+        ))
+        #expect(shouldApplyCameraTargetBounds(
+            force: true,
+            activeRegionBounds: bounds,
+            lastAppliedCameraTargetBounds: bounds
+        ))
+    }
+
+    @Test func regionFitDoesNotPublishIntermediateCameraCallbacks() {
+        #expect(!shouldPublishCameraCallbacks(regionFitLockPending: true))
+        #expect(shouldPublishCameraCallbacks(regionFitLockPending: false))
+    }
+
     @Test func geometryCameraRequestWaitsForRegionFitZoomLock() {
         #expect(shouldDeferGeometryCameraRequest(regionFitLockPending: true))
         #expect(!shouldDeferGeometryCameraRequest(regionFitLockPending: false))

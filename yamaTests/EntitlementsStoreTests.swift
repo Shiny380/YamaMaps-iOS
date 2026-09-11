@@ -8,12 +8,15 @@ struct EntitlementsStoreTests {
         let client = StubEntitlementsHTTPTransport(
             entitlements: EntitlementsResponse(
                 isPro: true,
-                expiresAt: Date(timeIntervalSince1970: 456),
+                expiresAt: Date(timeIntervalSince1970: 1_000),
                 productID: "pro"
             )
         )
-        let repository = makeEntitlementsRepository(transport: client)
         let expectedTimestamp = Date(timeIntervalSince1970: 999)
+        let repository = makeEntitlementsRepository(
+            transport: client,
+            now: { expectedTimestamp }
+        )
         let store = EntitlementsStore(
             repository: repository,
             refreshInterval: 300,
@@ -24,12 +27,26 @@ struct EntitlementsStoreTests {
 
         #expect(store.current == UserEntitlements(
             isPro: true,
-            expiresAt: Date(timeIntervalSince1970: 456),
+            expiresAt: Date(timeIntervalSince1970: 1_000),
             productID: "pro"
         ))
         #expect(store.lastFetchedAt == expectedTimestamp)
         #expect(store.lastErrorMessage == nil)
         #expect(client.fetchCallCount == 1)
+    }
+
+    @Test func applyVerifiedExpiredProNormalizesToFree() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        let store = EntitlementsStore(
+            repository: makeEntitlementsRepository(transport: StubEntitlementsHTTPTransport()),
+            now: { now }
+        )
+
+        store.applyVerifiedEntitlements(
+            UserEntitlements(isPro: true, expiresAt: now, productID: "pro")
+        )
+
+        #expect(store.current == .free)
     }
 
     @Test func refreshIfNeededSkipsFreshSnapshotAndRefreshesAfterInterval() async {
@@ -106,7 +123,7 @@ struct EntitlementsStoreTests {
         let client = StubEntitlementsHTTPTransport(
             entitlements: EntitlementsResponse(
                 isPro: true,
-                expiresAt: Date(timeIntervalSince1970: 1_000),
+                expiresAt: Date(timeIntervalSince1970: 2_000_000_000),
                 productID: "pro"
             )
         )

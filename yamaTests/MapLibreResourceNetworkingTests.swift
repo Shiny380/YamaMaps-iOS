@@ -22,13 +22,15 @@ struct MapLibreResourceNetworkingTests {
                 connectionMonitor: nil
             )
         )
-        let request = URLRequest(url: URL(string: "https://example.com/v1/tiles/styles.json")!)
+        var request = URLRequest(url: URL(string: "https://example.com/v1/tiles/styles.json")!)
+        request.cachePolicy = .returnCacheDataElseLoad
 
         let (data, response) = try await handler.load(request)
 
         #expect(String(decoding: data, as: UTF8.self) == "ok")
         #expect(response.statusCode == 200)
         #expect(transport.requests.count == 1)
+        #expect(transport.requests[0].cachePolicy == .returnCacheDataElseLoad)
         #expect(transport.requests[0].headers["Authorization"] == "Bearer map-access")
     }
 

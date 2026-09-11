@@ -40,7 +40,7 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(try await coordinator.disableSync(userID: "user-1", regionID: "region-1", canvasID: "local-1")?.id == "local-1")
     }
 
-    @Test func reconcileDownloadsRemoteDocsAndKeepsMissingDocsLocalOnly() async throws {
+    @Test func reconcileCachesRemoteDocsAndRestoresOnlySelectedPlan() async throws {
         let store = InMemorySavedCanvasStore()
         try store.saveCanvas(sampleCanvas(
             id: "doc-missing",
@@ -65,22 +65,69 @@ struct GeoJSONSyncCoordinatorTests {
                 "doc-remote": sampleGeoJSON(regionID: "region-9", canvasName: "Remote ridge", featureID: "poi-9")
             ]
         )
-        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api, nowProvider: { 2_000 })
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: api,
+            remoteCacheStore: GeoJSONRemoteCacheStore(filesDirectoryURL: directory),
+            nowProvider: { 2_000 }
+        )
 
         let result = try await coordinator.reconcileLibraryCanvases(userID: "user-1")
 
-        #expect(result.downloadedDocumentCount == 1)
+        #expect(result.downloadedDocumentCount == 0)
         #expect(result.remoteMissingCount == 1)
+        #expect(api.downloadCallCount == 0)
         let missing = try #require(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "doc-missing"))
         #expect(missing.cloud.deleteState == .remoteMissing)
         #expect(missing.cloud.syncStatus == .localOnly)
         #expect(!missing.cloud.syncEnabled)
-        let downloaded = try #require(try store.loadCanvas(userID: "user-1", regionID: "region-9", canvasID: "doc-remote"))
-        #expect(downloaded.cloud.syncStatus == .clean)
-        #expect(downloaded.cloud.cloudVersion == 4)
-        #expect(downloaded.cloud.cloudSizeBytes == 4_096)
-        #expect(downloaded.publish.publishedSlug == "remote-ridge-a1")
-        #expect(downloaded.publish.isPublished)
+        let remote = try #require(try await coordinator.cloudOnlyPlans(userID: "user-1").first?.summary)
+        let restored = try await coordinator.restoreCloudOnlyPlan(userID: "user-1", summary: remote)
+        #expect(api.downloadCallCount == 1)
+        #expect(restored.id == "doc-remote")
+        #expect(restored.cloud.syncStatus == .clean)
+        #expect(restored.cloud.cloudVersion == 4)
+        #expect(restored.cloud.cloudSizeBytes == 4_096)
+        #expect(restored.publish.publishedSlug == "remote-ridge-a1")
+        #expect(restored.publish.isPublished)
+        #expect(try await coordinator.cloudOnlyPlans(userID: "user-1").isEmpty)
+    }
+
+    @Test func loadingCloudOnlyPlanForDisplayDoesNotPersistCanvas() async throws {
+        let store = InMemorySavedCanvasStore()
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            downloads: [
+                "doc-remote": sampleGeoJSON(
+                    regionID: "region-9",
+                    canvasName: "Remote ridge",
+                    featureID: "poi-9"
+                )
+            ]
+        )
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: api,
+            nowProvider: { 2_000 }
+        )
+        let summary = GeoJSONPrivateDocumentListItem(
+            documentID: "doc-remote",
+            name: "Remote ridge",
+            version: 4,
+            sizeBytes: 4_096,
+            publishedSlug: nil
+        )
+
+        let payload = try await coordinator.loadCloudOnlyPlanPayload(
+            summary: summary,
+            fallbackRegionID: nil
+        )
+
+        #expect(payload.regionID == "region-9")
+        #expect(payload.canvasName == "Remote ridge")
+        #expect(payload.drawings.count == 1)
+        #expect(try store.loadAllCanvases(userID: "user-1").isEmpty)
     }
 
     @Test func reconcileSyncsPublishedSlugFromRemoteList() async throws {
@@ -203,11 +250,34 @@ struct GeoJSONSyncCoordinatorTests {
             )
         ))
         let api = FakeGeoJSONPrivateCloudDataSource()
-        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api, nowProvider: { 9_000 })
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let remoteCacheStore = GeoJSONRemoteCacheStore(filesDirectoryURL: directory)
+        try remoteCacheStore.save(
+            GeoJSONRemoteCache(
+                inferenceContextKey: "",
+                entries: [
+                    GeoJSONRemoteCacheEntry(
+                        summary: GeoJSONPrivateDocumentListItem(documentID: "doc-7", name: "Plan", version: 1, sizeBytes: 1, publishedSlug: nil),
+                        geometryKey: "",
+                        inferredRegionID: "region-1",
+                        isRegionUnmatched: false
+                    )
+                ]
+            ),
+            userID: "user-1"
+        )
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: api,
+            remoteCacheStore: remoteCacheStore,
+            nowProvider: { 9_000 }
+        )
 
         let updated = try await coordinator.disableSync(userID: "user-1", regionID: "region-1", canvasID: "doc-7")
 
         #expect(api.deletedDocumentIDs == ["doc-7"])
+        #expect(try remoteCacheStore.load(userID: "user-1").entries.isEmpty)
         #expect(updated?.cloud == SavedCanvasCloudState())
         #expect(updated?.publish == SavedCanvasPublishState())
     }
@@ -405,6 +475,7 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
     var deleteError: Error?
 
     private(set) var createCallCount = 0
+    private(set) var downloadCallCount = 0
     private(set) var updatedDocumentIDs: [String] = []
     private(set) var deletedDocumentIDs: [String] = []
 
@@ -431,6 +502,7 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
     }
 
     func downloadPrivateDocumentGeoJSON(documentID: String) async throws -> String {
+        downloadCallCount += 1
         guard let payload = downloads[documentID] else {
             throw StubFailure(message: "Missing download for \(documentID)")
         }

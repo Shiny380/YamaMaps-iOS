@@ -20,8 +20,10 @@ struct SettingsScreenView: View {
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onActionDockSideChange: (MapActionDockSide) -> Void
     let onActiveColorPresetChange: (ActiveColorPreset) -> Void
+    let onAutomaticActivitySyncChange: (Bool) -> Void
     let onApplyServerBaseURL: (String) throws -> Void
     let onResetServerBaseURL: () -> Void
+    let onResetSavedCameras: () -> Void
     let onResetTutorials: () -> Void
     let onSignOut: () async -> Void
     let onDeleteAccount: () async throws -> Void
@@ -46,8 +48,10 @@ struct SettingsScreenView: View {
         onSubmitFeedback: @escaping (String?, String?, String) async throws -> Void,
         onActionDockSideChange: @escaping (MapActionDockSide) -> Void,
         onActiveColorPresetChange: @escaping (ActiveColorPreset) -> Void,
+        onAutomaticActivitySyncChange: @escaping (Bool) -> Void = { _ in },
         onApplyServerBaseURL: @escaping (String) throws -> Void,
         onResetServerBaseURL: @escaping () -> Void,
+        onResetSavedCameras: @escaping () -> Void,
         onResetTutorials: @escaping () -> Void,
         onSignOut: @escaping () async -> Void,
         onDeleteAccount: @escaping () async throws -> Void = {}
@@ -60,8 +64,10 @@ struct SettingsScreenView: View {
         self.onSubmitFeedback = onSubmitFeedback
         self.onActionDockSideChange = onActionDockSideChange
         self.onActiveColorPresetChange = onActiveColorPresetChange
+        self.onAutomaticActivitySyncChange = onAutomaticActivitySyncChange
         self.onApplyServerBaseURL = onApplyServerBaseURL
         self.onResetServerBaseURL = onResetServerBaseURL
+        self.onResetSavedCameras = onResetSavedCameras
         self.onResetTutorials = onResetTutorials
         self.onSignOut = onSignOut
         self.onDeleteAccount = onDeleteAccount
@@ -83,6 +89,8 @@ struct SettingsScreenView: View {
                     actionDockSection
                     Divider()
                     activeColorSection
+                    Divider()
+                    automaticActivitySyncSection
                     Divider()
                     tutorialsSection
                     Divider()
@@ -274,6 +282,25 @@ struct SettingsScreenView: View {
         })
     }
 
+    private var automaticActivitySyncSection: some View {
+        SettingsListRow(
+            title: "Automatic activity syncing",
+            supporting: {
+                Text("Back up enabled activities when app is active.")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+            },
+            trailing: {
+                Toggle("Automatic activity syncing", isOn: Binding(
+                    get: { state.automaticActivitySync },
+                    set: onAutomaticActivitySyncChange
+                ))
+                .labelsHidden()
+                .tint(state.activeColorPreset.color)
+            }
+        )
+    }
+
     private var tutorialsSection: some View {
         SettingsListRow(
             title: "Tutorials",
@@ -304,32 +331,46 @@ struct SettingsScreenView: View {
     }
 
     private var debugSection: some View {
-        SettingsListRow(title: "Debug", trailing: {
-            VStack(alignment: .leading, spacing: SettingsScreenLayout.sectionSpacing) {
-                LabeledSelectableTextField(
-                    title: "Server URL",
-                    text: $serverBaseURLInput,
-                    isFocused: $isServerURLFocused
-                )
+        VStack(spacing: 0) {
+            SettingsListRow(title: "Debug", trailing: {
+                VStack(alignment: .leading, spacing: SettingsScreenLayout.sectionSpacing) {
+                    LabeledSelectableTextField(
+                        title: "Server URL",
+                        text: $serverBaseURLInput,
+                        isFocused: $isServerURLFocused
+                    )
 
-                if let serverBaseURLError {
-                    Text(serverBaseURLError)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                }
-
-                trailingAlignedControls {
-                    Button("Apply") {
-                        applyServerBaseURL()
+                    if let serverBaseURLError {
+                        Text(serverBaseURLError)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
                     }
-                    .buttonStyle(.borderedProminent)
 
-                    Button("Reset") {
-                        resetServerBaseURL()
+                    trailingAlignedControls {
+                        Button("Apply") {
+                            applyServerBaseURL()
+                        }
+                        .buttonStyle(.borderedProminent)
+
+                        Button("Reset") {
+                            resetServerBaseURL()
+                        }
                     }
                 }
-            }
-        })
+            })
+            Divider()
+            SettingsListRow(
+                title: "Map camera states",
+                supporting: {
+                    Text("Forget saved position, zoom, bearing, and pitch for every map.")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                },
+                trailing: {
+                    Button("Reset all", action: resetSavedCameras)
+                }
+            )
+        }
     }
 
     private var bottomActions: some View {
@@ -415,6 +456,11 @@ struct SettingsScreenView: View {
                 Spacer(minLength: 0)
             }
         }
+    }
+
+    private func resetSavedCameras() {
+        onResetSavedCameras()
+        showToast("Map camera states reset.")
     }
 
     private func resetTutorials() {

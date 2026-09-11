@@ -41,6 +41,8 @@ struct RecordingGPXRepository {
 
     private let fileManager: FileManager
     private let filesDirectoryURL: URL
+    private let localMetadataStore: RecordingLocalMetadataStore
+    private let activitySyncStore: ActivitySyncStore
 
     init(
         filesDirectoryURL: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -49,6 +51,8 @@ struct RecordingGPXRepository {
     ) {
         self.filesDirectoryURL = filesDirectoryURL
         self.fileManager = fileManager
+        self.localMetadataStore = RecordingLocalMetadataStore(filesDirectoryURL: filesDirectoryURL, fileManager: fileManager)
+        self.activitySyncStore = ActivitySyncStore(filesDirectoryURL: filesDirectoryURL, fileManager: fileManager)
     }
 
     func routesDirectoryURL() -> URL {
@@ -71,7 +75,8 @@ struct RecordingGPXRepository {
         }()
 
         return listRouteFiles(in: directories)
-            .compactMap(parseSavedRecording)
+            .map(migrateLegacyRecordingIfNeeded)
+            .compactMap { parseSavedRecording(fileURL: $0, userID: userID) }
             .filter { $0.regionMetadata.regionID == trimmedRegionID }
             .sorted { $0.updatedAtEpochMilliseconds > $1.updatedAtEpochMilliseconds }
     }
@@ -83,7 +88,8 @@ struct RecordingGPXRepository {
         }
 
         return listRouteFiles(in: [userRoutesDirectoryURL(userID: trimmedUserID)])
-            .compactMap(parseSavedRecording)
+            .map(migrateLegacyRecordingIfNeeded)
+            .compactMap { parseSavedRecording(fileURL: $0, userID: trimmedUserID) }
             .sorted { $0.updatedAtEpochMilliseconds > $1.updatedAtEpochMilliseconds }
     }
 
@@ -129,8 +135,7 @@ struct RecordingGPXRepository {
         route: RecordedRoute,
         requestedFileName: String
     ) throws -> URL {
-        let destinationURL = userRoutesDirectoryURL(userID: userID)
-            .appendingPathComponent(sanitizeRouteFileName(requestedFileName), isDirectory: false)
+        let destinationURL = uniqueDestinationURL(userID: userID, requestedFileName: requestedFileName)
         try fileManager.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true)
 
         let document = GPXDocumentModel.savedRoute(route)
@@ -140,13 +145,20 @@ struct RecordingGPXRepository {
 
     func deleteSavedRecording(
         userID: String,
-        recording: SavedRouteRecording
+        recording: SavedRouteRecording,
+        deleteCloudCopy: Bool = true
     ) throws -> Bool {
         try requireRecordingWritableByUser(userID: userID, recording: recording)
         guard fileManager.fileExists(atPath: recording.backingFileURL.path) else {
             return false
         }
         try fileManager.removeItem(at: recording.backingFileURL)
+        try localMetadataStore.remove(userID: userID, recordingID: recording.id)
+        if deleteCloudCopy {
+            try activitySyncStore.markPendingDeletion(userID: userID, recordingID: recording.id)
+        } else {
+            try activitySyncStore.remove(userID: userID, recordingID: recording.id)
+        }
         return true
     }
 
@@ -170,26 +182,29 @@ struct RecordingGPXRepository {
         guard !renamedRouteName.isEmpty else {
             throw RecordingGPXRepositoryError.emptyActivityTitle
         }
-        let sanitizedFileName = sanitizeRouteFileName(buildFileName(title: renamedRouteName))
         let normalizedNotes = requestedNotes.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetURL = recording.backingFileURL
         let parsed = try readDocument(at: recording.backingFileURL)
-        let targetURL = recording.backingFileURL.deletingLastPathComponent().appendingPathComponent(sanitizedFileName, isDirectory: false)
-
         let updatedDocument = parsed.rewritingRouteInfo(
             routeName: renamedRouteName,
             routeNotes: normalizedNotes,
             fallbackRegionMetadata: recording.regionMetadata
         )
         try write(document: updatedDocument, to: targetURL)
-
-        if recording.backingFileURL.standardizedFileURL != targetURL.standardizedFileURL,
-           fileManager.fileExists(atPath: recording.backingFileURL.path) {
-            try fileManager.removeItem(at: recording.backingFileURL)
-        }
+        try localMetadataStore.save(
+            RecordingLocalMetadata(
+                recordingID: recording.id,
+                name: renamedRouteName,
+                savedAtEpochMilliseconds: recording.savedAtEpochMilliseconds,
+                regionMetadata: recording.regionMetadata,
+                notes: normalizedNotes
+            ),
+            userID: userID
+        )
 
         let updatedAt = fileTimestamp(for: targetURL) ?? Int64(Date().timeIntervalSince1970 * 1_000)
         return SavedRouteRecording(
-            id: targetURL.path,
+            id: recording.id,
             name: renamedRouteName,
             savedAtEpochMilliseconds: recording.savedAtEpochMilliseconds,
             updatedAtEpochMilliseconds: max(updatedAt, recording.savedAtEpochMilliseconds),
@@ -220,42 +235,42 @@ struct RecordingGPXRepository {
         userID: String,
         sourceData: Data,
         fileDisplayName: String?,
-        availableRegionsRoot: NavRegion?
+        availableRegionsRoot: NavRegion?,
+        fallbackRegionMetadata: RecordingRegionMetadata? = nil
     ) throws -> ImportedRecordingSaveResult {
         let imported = try importRouteBytes(
             sourceBytes: sourceData,
             fileDisplayName: fileDisplayName,
-            availableRegionsRoot: availableRegionsRoot
+            availableRegionsRoot: availableRegionsRoot,
+            fallbackRegionMetadata: fallbackRegionMetadata
         )
-        let destinationURL = userRoutesDirectoryURL(userID: userID)
-            .appendingPathComponent(sanitizeRouteFileName(imported.requestedFileName), isDirectory: false)
+        let destinationURL = uniqueDestinationURL(userID: userID, requestedFileName: imported.requestedFileName)
         try fileManager.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true)
 
-        let document = GPXDocumentModel.importedRoute(imported.route, preservedMetadataDescription: nil)
-        try write(document: document, to: destinationURL)
+        try sourceData.write(to: destinationURL, options: .atomic)
 
         let updatedAt = fileTimestamp(for: destinationURL) ?? imported.route.exportedAtEpochMilliseconds
         guard let regionMetadata = imported.route.regionMetadata else {
             throw RecordingGPXRepositoryError.noAvailableRegionContainsRoute
         }
-        return ImportedRecordingSaveResult(
-            recording: SavedRouteRecording(
-                id: destinationURL.path,
-                name: imported.route.name,
-                savedAtEpochMilliseconds: imported.route.exportedAtEpochMilliseconds,
-                updatedAtEpochMilliseconds: max(updatedAt, imported.route.exportedAtEpochMilliseconds),
-                backingFileURL: destinationURL,
-                regionMetadata: regionMetadata,
-                notes: imported.route.notes
-            ),
-            usedFallbackRegionMetadata: imported.usedFallbackRegionMetadata
+        let recording = SavedRouteRecording(
+            id: recordingID(for: destinationURL),
+            name: imported.route.name,
+            savedAtEpochMilliseconds: imported.route.exportedAtEpochMilliseconds,
+            updatedAtEpochMilliseconds: max(updatedAt, imported.route.exportedAtEpochMilliseconds),
+            backingFileURL: destinationURL,
+            regionMetadata: regionMetadata,
+            notes: imported.route.notes
         )
+        try localMetadataStore.save(RecordingLocalMetadata(recordingID: recording.id, name: recording.name, savedAtEpochMilliseconds: recording.savedAtEpochMilliseconds, regionMetadata: recording.regionMetadata, notes: recording.notes), userID: userID)
+        return ImportedRecordingSaveResult(recording: recording, usedFallbackRegionMetadata: imported.usedFallbackRegionMetadata)
     }
 
     func importRouteBytes(
         sourceBytes: Data,
         fileDisplayName: String?,
-        availableRegionsRoot: NavRegion?
+        availableRegionsRoot: NavRegion?,
+        fallbackRegionMetadata: RecordingRegionMetadata? = nil
     ) throws -> ImportedRecordingPayload {
         let parsed: GPXDocumentModel
         do {
@@ -271,7 +286,7 @@ struct RecordingGPXRepository {
         let importedName = parsed.importedRouteName(fileDisplayName: fileDisplayName)
         let resolvedRegionMetadata = try (parsed.recordingRegionMetadata?.regionID?.nilIfEmpty != nil
             ? parsed.recordingRegionMetadata
-            : inferRouteRegionMetadata(points: points, availableRegionsRoot: availableRegionsRoot))
+            : fallbackRegionMetadata ?? inferRouteRegionMetadata(points: points, availableRegionsRoot: availableRegionsRoot))
         let requestedFileName = fileDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty ?? importedName
         let route = RecordedRoute(
             name: importedName,
@@ -286,6 +301,11 @@ struct RecordingGPXRepository {
             requestedFileName: requestedFileName,
             usedFallbackRegionMetadata: resolvedRegionMetadata?.source == Self.importInferredRegionSource
         )
+    }
+
+    private func uniqueDestinationURL(userID: String, requestedFileName _: String) -> URL {
+        userRoutesDirectoryURL(userID: userID)
+            .appendingPathComponent("\(UUID().uuidString).gpx", isDirectory: false)
     }
 
     func exportRecording(_ recording: SavedRouteRecording, to destinationURL: URL) throws {
@@ -316,22 +336,35 @@ struct RecordingGPXRepository {
         .filter { $0.pathExtension.lowercased() == "gpx" }
     }
 
-    private func parseSavedRecording(fileURL: URL) -> SavedRouteRecording? {
-        guard let parsed = try? readDocument(at: fileURL),
-              let regionMetadata = parsed.recordingRegionMetadata else {
-            return nil
+    private func parseSavedRecording(fileURL: URL, userID: String?) -> SavedRouteRecording? {
+        let recordingID = recordingID(for: fileURL)
+        if let userID, let metadata = try? localMetadataStore.metadata(userID: userID, recordingID: recordingID) {
+            let updatedAt = max(fileTimestamp(for: fileURL) ?? metadata.savedAtEpochMilliseconds, metadata.savedAtEpochMilliseconds)
+            return SavedRouteRecording(id: recordingID, name: metadata.name, savedAtEpochMilliseconds: metadata.savedAtEpochMilliseconds, updatedAtEpochMilliseconds: updatedAt, backingFileURL: fileURL, regionMetadata: metadata.regionMetadata, notes: metadata.notes)
         }
+        guard let parsed = try? readDocument(at: fileURL), let regionMetadata = parsed.recordingRegionMetadata else { return nil }
         let savedAt = parsed.preferredRouteTimeEpochMilliseconds ?? fileTimestamp(for: fileURL) ?? 0
         let updatedAt = max(fileTimestamp(for: fileURL) ?? savedAt, savedAt)
-        return SavedRouteRecording(
-            id: fileURL.path,
-            name: parsed.preferredRouteName ?? fileURL.deletingPathExtension().lastPathComponent,
-            savedAtEpochMilliseconds: savedAt,
-            updatedAtEpochMilliseconds: updatedAt,
-            backingFileURL: fileURL,
-            regionMetadata: regionMetadata,
-            notes: parsed.preferredRouteNotes ?? ""
-        )
+        return SavedRouteRecording(id: recordingID, name: parsed.preferredRouteName ?? fileURL.deletingPathExtension().lastPathComponent, savedAtEpochMilliseconds: savedAt, updatedAtEpochMilliseconds: updatedAt, backingFileURL: fileURL, regionMetadata: regionMetadata, notes: parsed.preferredRouteNotes ?? "")
+    }
+
+    private func recordingID(for fileURL: URL) -> String {
+        fileURL.deletingPathExtension().lastPathComponent
+    }
+
+    private func migrateLegacyRecordingIfNeeded(fileURL: URL) -> URL {
+        guard UUID(uuidString: recordingID(for: fileURL)) == nil else {
+            return fileURL
+        }
+
+        let destinationURL = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("\(UUID().uuidString).gpx", isDirectory: false)
+        do {
+            try fileManager.moveItem(at: fileURL, to: destinationURL)
+            return destinationURL
+        } catch {
+            return fileURL
+        }
     }
 
     private func readDocument(at fileURL: URL) throws -> GPXDocumentModel {

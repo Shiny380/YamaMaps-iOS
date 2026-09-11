@@ -64,6 +64,25 @@ struct RecordingGPXRepositoryTests {
         #expect(newerContents.contains("<trkpt lat=\"-36.0\" lon=\"148.0\">"))
     }
 
+    @Test func saveRouteDoesNotReuseDeletedSyncStatePath() throws {
+        let directory = try temporaryDirectory()
+        let repository = RecordingGPXRepository(filesDirectoryURL: directory)
+        let first = try repository.saveRoute(
+            userID: "user-1",
+            route: makeRoute(name: "Morning", exportedAt: 1_700_000_000_000, regionID: "region-1"),
+            requestedFileName: "morning"
+        )
+        let second = try repository.saveRoute(
+            userID: "user-1",
+            route: makeRoute(name: "Morning", exportedAt: 1_700_000_001_000, regionID: "region-1"),
+            requestedFileName: "morning"
+        )
+
+        #expect(first != second)
+        #expect(UUID(uuidString: first.deletingPathExtension().lastPathComponent) != nil)
+        #expect(UUID(uuidString: second.deletingPathExtension().lastPathComponent) != nil)
+    }
+
     @Test func deleteAllSavedRecordingsRemovesOnlyRequestedUserData() throws {
         let repository = RecordingGPXRepository(filesDirectoryURL: try temporaryDirectory())
         _ = try repository.saveRoute(
@@ -83,7 +102,7 @@ struct RecordingGPXRepositoryTests {
         #expect(repository.listAllSavedRecordings(forUserID: "user-2").map(\.name) == ["Theirs"])
     }
 
-    @Test func updateSavedRecordingInfoRenamesFileAndRewritesNotes() throws {
+    @Test func updateSavedRecordingInfoPreservesIDAndRewritesNotes() throws {
         let directory = try temporaryDirectory()
         let repository = RecordingGPXRepository(filesDirectoryURL: directory)
         _ = try repository.saveRoute(
@@ -102,7 +121,8 @@ struct RecordingGPXRepositoryTests {
         let reparsed = try #require(repository.loadSavedRoute(updated))
         let contents = try String(contentsOf: updated.backingFileURL, encoding: .utf8)
 
-        #expect(updated.backingFileURL.lastPathComponent == "scenic_route_01.gpx")
+        #expect(updated.backingFileURL == original.backingFileURL)
+        #expect(updated.id == original.id)
         #expect(updated.name == "Scenic Route 01")
         #expect(updated.notes == "Water near creek")
         #expect(reparsed.name == "Scenic Route 01")
@@ -199,6 +219,48 @@ struct RecordingGPXRepositoryTests {
         #expect(imported.route.regionMetadata?.source == RecordingGPXRepository.importInferredRegionSource)
         #expect(imported.requestedFileName == "third-party.gpx")
         #expect(imported.usedFallbackRegionMetadata)
+    }
+
+    @Test func importRouteBytesUsesProvidedFallbackRegionBeforeTrackInference() throws {
+        let repository = RecordingGPXRepository(filesDirectoryURL: try temporaryDirectory())
+        let fallback = RecordingRegionMetadata(
+            regionID: "summary-region",
+            regionName: "Summary Region",
+            regionSlug: "summary-region",
+            source: RecordingGPXRepository.importInferredRegionSource
+        )
+
+        let imported = try repository.importRouteBytes(
+            sourceBytes: Data("""
+            <gpx version="1.1" creator="ThirdParty"><trk><trkseg>
+              <trkpt lat="-36.0" lon="148.0"/><trkpt lat="-36.1" lon="148.1"/>
+            </trkseg></trk></gpx>
+            """.utf8),
+            fileDisplayName: "cloud.gpx",
+            availableRegionsRoot: nil,
+            fallbackRegionMetadata: fallback
+        )
+
+        #expect(imported.route.regionMetadata == fallback)
+    }
+
+    @Test func importRouteBytesKeepsEmbeddedRegionBeforeSummaryFallback() throws {
+        let repository = RecordingGPXRepository(filesDirectoryURL: try temporaryDirectory())
+        let fallback = RecordingRegionMetadata(
+            regionID: "summary-region",
+            regionName: "Summary Region",
+            regionSlug: "summary-region",
+            source: RecordingGPXRepository.importInferredRegionSource
+        )
+
+        let imported = try repository.importRouteBytes(
+            sourceBytes: Data(makeSerializedRoute(name: "Embedded", exportedAt: 1_700_000_000_000, regionID: "embedded-region").utf8),
+            fileDisplayName: "cloud.gpx",
+            availableRegionsRoot: nil,
+            fallbackRegionMetadata: fallback
+        )
+
+        #expect(imported.route.regionMetadata?.regionID == "embedded-region")
     }
 
     @Test func deleteAndListAllSavedRecordingsStayUserScoped() throws {

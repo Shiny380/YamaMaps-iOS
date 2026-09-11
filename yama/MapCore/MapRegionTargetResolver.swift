@@ -35,6 +35,17 @@ func resolvePlanRegionID(
         return nil
     }
 
+    return resolveRegionID(points: points, candidates: candidates)
+}
+
+func resolveRegionID(
+    points: [GeoPoint],
+    candidates: [MapRegionBoundsCandidate]
+) -> String? {
+    guard !points.isEmpty else {
+        return nil
+    }
+
     let matches = candidates.filter { candidate in
         candidate.bounds.isValid && points.allSatisfy {
             candidate.bounds.contains(latitude: $0.latitude, longitude: $0.longitude)

@@ -67,6 +67,8 @@ struct AppShellView: View {
             Task {
                 await controller.refreshSubscriptionsOnForeground()
                 await controller.refreshEntitlementsIfNeeded()
+                await controller.reconcileActivityCloud()
+                await controller.reconcileAutomaticActivitySync()
                 await controller.refreshLibraryFromServerIfLoaded()
             }
         }
@@ -176,6 +178,8 @@ private struct MapScreenRouteView: View {
             input: controller.sceneInput,
             drawingCanvasSession: controller.drawingCanvasSession,
             savedCanvases: controller.savedCanvases,
+            cloudOnlyPlanRows: controller.cloudOnlyPlans(),
+            cloudOnlyActivities: controller.cloudOnlyActivities(),
             selectedOnlineRegion: controller.selectedOnlineRegion,
             currentUserID: controller.user.id,
             rootAvailableRegion: controller.rootNavRegion,
@@ -192,6 +196,10 @@ private struct MapScreenRouteView: View {
             onAllowLayeringChange: controller.updateActiveAllowLayering,
             onLockedLayerTap: controller.presentProFeaturePrompt,
             onActivityStateChange: controller.changeActivityState,
+            onRecordingChanged: { Task { await controller.queueAutomaticActivitySync() } },
+            activitySyncStateForRecording: controller.activitySyncState,
+            onActivitySyncAction: controller.performActivitySyncAction,
+            onDeleteSavedRecording: controller.deleteSavedRecording,
             onBeginDrawing: controller.beginDrawingForSelectedRegion,
             onRequestCloseDrawing: controller.requestCloseDrawingIfDirty,
             onConfirmPendingCanvasClose: controller.confirmPendingCanvasClose,
@@ -200,7 +208,25 @@ private struct MapScreenRouteView: View {
             onSetDrawingCanvasVisible: controller.setDrawingCanvasVisible,
             onSetDisplayedRouteVisible: controller.setDisplayedRouteVisible,
             onLoadSavedCanvas: controller.loadSavedCanvasIntoActiveSession,
-            onDeleteSavedCanvas: controller.deleteSavedCanvas,
+            onDeleteSavedCanvas: { canvas, deleteCloudCopy in
+                try await controller.deleteSavedCanvas(canvas, deleteCloudCopy: deleteCloudCopy)
+            },
+            onOpenCloudPlan: { row in
+                try await controller.openCloudPlanInMemory(row)
+            },
+            onRestoreCloudPlan: { row in
+                try await controller.restoreCloudPlan(row.summary)
+            },
+            onOpenCloudActivity: { row in
+                try await controller.openCloudActivityInMemory(row)
+            },
+            onRestoreRemoteActivity: { row in
+                guard try await controller.restoreRemoteActivity(row) != nil else {
+                    return false
+                }
+                await controller.reconcileActivityCloud()
+                return true
+            },
             onSaveActiveCanvas: controller.saveActiveCanvas,
             onApplyDraftCanvasInfo: controller.applyDraftCanvasInfo,
             onUpdateSavedCanvasInfo: controller.updateSavedCanvasInfo,
@@ -312,8 +338,10 @@ private struct MainMenuShellView: View {
                         onSubmitFeedback: onSubmitFeedback,
                         onActionDockSideChange: controller.setActionDockSide,
                         onActiveColorPresetChange: controller.setActiveColorPreset,
+                        onAutomaticActivitySyncChange: controller.setAutomaticActivitySync,
                         onApplyServerBaseURL: controller.applyDebugServerBaseURLOverride,
                         onResetServerBaseURL: controller.resetDebugServerBaseURLOverride,
+                        onResetSavedCameras: controller.resetSavedCameras,
                         onResetTutorials: controller.resetTutorials,
                         onSignOut: onSignOut,
                         onDeleteAccount: {

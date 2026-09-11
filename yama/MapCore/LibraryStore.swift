@@ -16,14 +16,14 @@ final class LibraryStore {
 
     private(set) var content = LibraryLoadedContent.empty
     private(set) var isLoadingInitial = false
-    private(set) var isReconciling = false
     private(set) var loadFailureMessage: String?
 
     private var hasLoadedLocalContent = false
-    private var hasReconciledRemoteContent = false
     private var loadedContextKey: String?
     private var localLoadGeneration = 0
     private var regionLabelsByID: [String: String] = [:]
+    private var loadedAvailableRegionsRoot: NavRegion?
+    private var loadedOfflineRegions: [OfflineRegionListItem] = []
 
     init(
         userID: String,
@@ -82,40 +82,41 @@ final class LibraryStore {
         guard hasLoadedLocalContent else {
             return
         }
-        await reconcileRemoteContentIfNeeded(force: true)
+        await reconcileRemoteContent()
     }
 
-    func reconcileRemoteContentIfNeeded(force: Bool = false) async {
-        guard let reconciler, !isReconciling,
-              force || !hasReconciledRemoteContent else {
+    func refreshLoadedLocalContent() async {
+        guard hasLoadedLocalContent else {
+            return
+        }
+        await refreshLocalContent(
+            availableRegionsRoot: loadedAvailableRegionsRoot,
+            offlineRegions: loadedOfflineRegions
+        )
+    }
+
+    func reconcileRemoteContent() async {
+        guard let reconciler else {
             return
         }
 
-        isReconciling = true
-        let loadGeneration = localLoadGeneration
-        let regionLabelsByID = regionLabelsByID
-        defer { isReconciling = false }
-
+        let update: LibraryReconcileUpdate
         do {
-            let update = try await reconcileLibraryContent(
+            update = try await reconcileLibraryContent(
                 userID: userID,
                 regionLabelsByID: regionLabelsByID,
+                regionCandidates: geoJSONRegionBoundsCandidates(root: loadedAvailableRegionsRoot),
                 reconciler: reconciler
-            )
-            guard !Task.isCancelled else {
-                return
-            }
-            hasReconciledRemoteContent = true
-            guard loadGeneration == localLoadGeneration else {
-                return
-            }
-            content = LibraryLoadedContent(
-                canvasGroups: update.canvasGroups,
-                recordingGroups: content.recordingGroups
             )
         } catch {
             return
         }
+
+        content = LibraryLoadedContent(
+            canvasGroups: update.canvasGroups,
+            cloudOnlyPlanRows: update.cloudOnlyPlanRows,
+            recordingGroups: content.recordingGroups
+        )
     }
 
     private func refreshLocalContent(
@@ -150,6 +151,8 @@ final class LibraryStore {
         case .success(let localLoad):
             content = localLoad.content
             regionLabelsByID = localLoad.regionLabelsByID
+            loadedAvailableRegionsRoot = availableRegionsRoot
+            loadedOfflineRegions = offlineRegions
             loadedContextKey = contextKey
             hasLoadedLocalContent = true
         case .failure:
@@ -167,6 +170,9 @@ final class LibraryStore {
         offlineRegions: [OfflineRegionListItem]
     ) -> String {
         let offlineIDs = offlineRegions.map(\.id).joined(separator: "|")
-        return [availableRegionsRoot?.id ?? "none", offlineIDs].joined(separator: "#")
+        let catalogFingerprint = geoJSONInferenceContextKey(
+            candidates: geoJSONRegionBoundsCandidates(root: availableRegionsRoot)
+        )
+        return [catalogFingerprint, offlineIDs].joined(separator: "#")
     }
 }

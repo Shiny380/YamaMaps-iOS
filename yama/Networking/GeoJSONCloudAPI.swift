@@ -13,7 +13,11 @@ struct GeoJSONCloudAPI {
     }
 
     func listPrivateDocuments() async throws -> GeoJSONPrivateDocumentListResponse {
-        let response = try await send(url: try endpoints.geoJSONPrivateListURL())
+        let response = try await send(
+            url: try endpoints.geoJSONPrivateListURL(),
+            cachePolicy: .reloadIgnoringLocalCacheData,
+            headers: ["Cache-Control": "no-cache, no-store, max-age=0", "Pragma": "no-cache"]
+        )
         return try GeoJSONModelParser.parsePrivateDocumentListResponse(response.body)
     }
 
@@ -97,11 +101,12 @@ struct GeoJSONCloudAPI {
     private func send(
         url: URL,
         method: HTTPMethod = .get,
+        cachePolicy: HTTPCachePolicy = .useProtocolCachePolicy,
         headers: [String: String] = [:],
         body: Data? = nil
     ) async throws -> HTTPResponse {
         try await GeoJSONHTTPTransport.execute(
-            request: HTTPRequest(url: url, method: method, headers: headers, body: body),
+            request: HTTPRequest(url: url, method: method, cachePolicy: cachePolicy, headers: headers, body: body),
             with: client
         )
     }

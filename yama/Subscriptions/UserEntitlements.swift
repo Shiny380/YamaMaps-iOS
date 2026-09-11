@@ -34,11 +34,15 @@ struct UserEntitlements: Equatable, Codable, Sendable {
     )
 
     var hasActivePro: Bool {
-        isPro
+        hasActivePro(at: Date())
     }
 
     func hasActivePro(at date: Date) -> Bool {
-        isPro && (expiresAt ?? .distantPast) > date
+        isPro && (expiresAt.map { $0 > date } ?? false)
+    }
+
+    func normalized(at date: Date) -> UserEntitlements {
+        hasActivePro(at: date) ? self : .free
     }
 
     func allows(_ accessLevel: EntitlementAccessLevel) -> Bool {

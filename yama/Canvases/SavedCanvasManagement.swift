@@ -7,14 +7,14 @@ struct SavedCanvasManagementUnavailableError: LocalizedError {
     }
 }
 
-struct SavedCanvasActionDialogCopy: Equatable {
+struct DestructiveActionDialogCopy: Equatable {
     let title: String
     let message: String
     let confirmLabel: String
 }
 
-func buildSavedCanvasDisableSyncDialogCopy(canvas: SavedCanvas) -> SavedCanvasActionDialogCopy {
-    SavedCanvasActionDialogCopy(
+func buildSavedCanvasDisableSyncDialogCopy(canvas: SavedCanvas) -> DestructiveActionDialogCopy {
+    DestructiveActionDialogCopy(
         title: "Disable sync?",
         message: canvas.publish.isPublished
             ? "This deletes private and published cloud copies for this plan, while keeping local copy here."
@@ -23,28 +23,36 @@ func buildSavedCanvasDisableSyncDialogCopy(canvas: SavedCanvas) -> SavedCanvasAc
     )
 }
 
-func buildSavedCanvasDeleteDialogCopy(canvas: SavedCanvas) -> SavedCanvasActionDialogCopy {
+func buildActivityDisableSyncDialogCopy() -> DestructiveActionDialogCopy {
+    DestructiveActionDialogCopy(
+        title: "Disable sync?",
+        message: "This deletes cloud copy for this activity while keeping local copy on this device.",
+        confirmLabel: "Disable sync"
+    )
+}
+
+func buildSavedCanvasDeleteDialogCopy(canvas: SavedCanvas) -> DestructiveActionDialogCopy {
     switch (canvas.syncEnabled, canvas.publish.isPublished) {
     case (true, true):
-        return SavedCanvasActionDialogCopy(
+        return DestructiveActionDialogCopy(
             title: "Delete synced plan?",
             message: "This deletes local, private cloud, and published copies for this plan.",
             confirmLabel: "Delete plan"
         )
     case (true, false):
-        return SavedCanvasActionDialogCopy(
+        return DestructiveActionDialogCopy(
             title: "Delete synced plan?",
             message: "This deletes local copy and private cloud copy for this plan.",
             confirmLabel: "Delete plan"
         )
     case (false, true):
-        return SavedCanvasActionDialogCopy(
+        return DestructiveActionDialogCopy(
             title: "Delete local plan?",
             message: "This deletes local copy from this device.",
             confirmLabel: "Delete local copy"
         )
     case (false, false):
-        return SavedCanvasActionDialogCopy(
+        return DestructiveActionDialogCopy(
             title: "Delete local plan?",
             message: "This deletes local copy from this device.",
             confirmLabel: "Delete plan"
@@ -56,8 +64,12 @@ struct SavedCanvasDeleteConfirmationState: Identifiable {
     let id = UUID()
     let canvas: SavedCanvas
 
-    var copy: SavedCanvasActionDialogCopy {
+    var copy: DestructiveActionDialogCopy {
         buildSavedCanvasDeleteDialogCopy(canvas: canvas)
+    }
+
+    var hasCloudCopy: Bool {
+        canvas.cloud.cloudDocumentID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
     }
 }
 
@@ -85,6 +97,73 @@ extension View {
         onConfirm: @escaping (SavedCanvas) -> Void
     ) -> some View {
         modifier(SavedCanvasDeleteConfirmationModifier(confirmation: confirmation, onConfirm: onConfirm))
+    }
+
+    @ViewBuilder
+    func syncDisableConfirmation(
+        copy: DestructiveActionDialogCopy?,
+        isPresented: Binding<Bool>,
+        onConfirm: @escaping () -> Void
+    ) -> some View {
+        if let copy {
+            alert(copy.title, isPresented: isPresented) {
+                Button(copy.confirmLabel, role: .destructive, action: onConfirm)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(copy.message)
+            }
+        } else {
+            self
+        }
+    }
+}
+
+struct LibraryDeleteConfirmationSheet: View {
+    let itemLabel: String
+    let hasCloudCopy: Bool
+    let onDismiss: () -> Void
+    let onConfirm: (Bool) async -> Void
+
+    @State private var deleteCloudCopy = false
+    @State private var isDeleting = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("This removes local copy from this device.")
+                if hasCloudCopy {
+                    Toggle("Also delete cloud copy", isOn: $deleteCloudCopy)
+                }
+                Spacer()
+            }
+            .padding()
+            .navigationTitle("Delete \(itemLabel)?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: onDismiss)
+                        .disabled(isDeleting)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(role: .destructive) {
+                        Task {
+                            isDeleting = true
+                            await onConfirm(deleteCloudCopy)
+                            isDeleting = false
+                            onDismiss()
+                        }
+                    } label: {
+                        if isDeleting {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Text("Delete")
+                        }
+                    }
+                    .disabled(isDeleting)
+                }
+            }
+        }
     }
 }
 

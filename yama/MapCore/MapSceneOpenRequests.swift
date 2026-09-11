@@ -45,6 +45,20 @@ struct ImportedGeoJSONOpenPayload: Equatable, Sendable, Codable {
     let canvasName: String
 }
 
+struct CloudActivityMapOpenPayload: Equatable, Sendable, Codable {
+    let requestToken: Int
+    let activityID: String
+    let regionID: String
+    let route: RecordedRoute
+}
+
+struct PendingCloudActivityMapOpenRequest: Equatable, Sendable, Codable {
+    let requestToken: Int
+    let activityID: String
+    let regionID: String
+    let route: RecordedRoute
+}
+
 enum PendingExternalMapOpenRequest: Equatable, Sendable, Codable {
     case geoJSON(ImportedGeoJSONOpenPayload)
     case gpx(RouteDisplayPayload)
@@ -61,6 +75,7 @@ enum ResolvedMapSceneOpenAction: Equatable, Sendable, Codable {
     case openImportedGeoJSON(ImportedGeoJSONOpenPayload)
     case openImportedGPX(RouteDisplayPayload)
     case openCommunityCanvas(CommunityCanvasOpenPayload)
+    case openCloudActivity(CloudActivityMapOpenPayload)
 }
 
 func resolvePendingLibraryMapOpenAction(

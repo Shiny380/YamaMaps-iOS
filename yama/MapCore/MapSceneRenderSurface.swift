@@ -61,8 +61,22 @@ func canApplyRegionOpenCameraFit(mapSize: CGSize) -> Bool {
     mapSize.width > 0 && mapSize.height > 0
 }
 
+let mapCameraPaddingPoints: CGFloat = 24
+
 func shouldDeferGeometryCameraRequest(regionFitLockPending: Bool) -> Bool {
     regionFitLockPending
+}
+
+func shouldApplyCameraTargetBounds(
+    force: Bool,
+    activeRegionBounds: RegionBounds?,
+    lastAppliedCameraTargetBounds: RegionBounds?
+) -> Bool {
+    force || activeRegionBounds != lastAppliedCameraTargetBounds
+}
+
+func shouldPublishCameraCallbacks(regionFitLockPending: Bool) -> Bool {
+    !regionFitLockPending
 }
 
 func shouldApplyInitialMapCamera(
@@ -201,7 +215,12 @@ private struct FixedHeightModifier: ViewModifier {
 }
 
 #if canImport(MapLibre)
-private let regionOpenCameraPadding = UIEdgeInsets(top: 64, left: 64, bottom: 64, right: 64)
+private let regionOpenCameraPadding = UIEdgeInsets(
+    top: mapCameraPaddingPoints,
+    left: mapCameraPaddingPoints,
+    bottom: mapCameraPaddingPoints,
+    right: mapCameraPaddingPoints
+)
 private let unlockedMinimumZoomLevel = 0.0
 private let temporaryRegionFitMinimumZoomLevel = 1.0
 
@@ -223,6 +242,12 @@ private func routeMarkerImage(color: UIColor) -> UIImage {
     return UIGraphicsImageRenderer(size: size).image { _ in
         color.setFill()
         UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).fill()
+    }
+}
+
+private func deferMapStateUpdate(_ update: @escaping @MainActor () -> Void) {
+    Task { @MainActor in
+        update()
     }
 }
 
@@ -253,7 +278,9 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         mapView.delegate = context.coordinator
         mapBridge?.attach(mapView: mapView)
         drawingBridge?.attach(mapView: mapView)
-        onMapViewReady(mapView)
+        deferMapStateUpdate {
+            onMapViewReady(mapView)
+        }
         context.coordinator.apply(state, to: mapView, force: true)
         return mapView
     }
@@ -287,7 +314,6 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         var onGesturePanBegan: () -> Void
 
         private var desiredLayerGroups: [String: LayerGroup] = [:]
-        private var activeRegionBounds: RegionBounds?
         private var lastAppliedStyleURLString: String?
         private var lastAppliedLayerGroups: [String: LayerGroup] = [:]
         private var lastAppliedCamera: SavedMapCamera?
@@ -306,7 +332,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         private weak var displayedRouteStartAnnotation: DisplayedRouteStartPoint?
         private weak var activeRecordingStartAnnotation: ActiveRecordingStartPoint?
         private weak var displayedRouteEndAnnotation: DisplayedRouteEndPoint?
-        private var isApplyingCenterClamp = false
+        private var lastAppliedCameraTargetBounds: RegionBounds?
         private var regionFitRequestVersion = 0
         private var isRegionFitLockPending = false
         private var deferredGeometryCameraRequest: MapSceneGeometryCameraRequest?
@@ -329,7 +355,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
 
         func apply(_ state: MapSceneRenderSurfaceState, to mapView: MLNMapView, force: Bool) {
             desiredLayerGroups = state.layerGroups
-            activeRegionBounds = state.activeRegionBounds
+            applyCameraTargetBounds(state.activeRegionBounds, to: mapView, force: force)
 
             if force || lastAppliedStyleURLString != state.styleURLString {
                 mapView.styleURL = state.styleURLString.flatMap(URL.init(string:))
@@ -388,7 +414,10 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                     self.pendingRegionOpenToken = nil
                     self.lastAppliedRegionOpenToken = state.regionOpenToken
                     self.lastAppliedCamera = camera
-                    self.onCameraChanged(camera)
+                    deferMapStateUpdate {
+                        self.onCameraChanged(camera)
+                        self.onCameraIdle(camera)
+                    }
                 }
                 switch result {
                 case let .applied(camera):
@@ -411,7 +440,9 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                     pendingGeometryCameraRequestToken = nil
                     lastAppliedGeometryCameraRequestToken = geometryCameraRequest.requestToken
                     lastAppliedCamera = camera
-                    onGeometryCameraApplied(geometryCameraRequest.requestToken, camera)
+                    deferMapStateUpdate {
+                        self.onGeometryCameraApplied(geometryCameraRequest.requestToken, camera)
+                    }
                 case .deferred:
                     pendingGeometryCameraRequestToken = nil
                     lastAppliedGeometryCameraRequestToken = geometryCameraRequest.requestToken
@@ -444,8 +475,8 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             let styleURI = mapView.styleURL?.absoluteString
             let styleJSON = style.styleJSON
 
-            Task { @MainActor in
-                onStyleLoaded(styleURI, styleJSON)
+            deferMapStateUpdate {
+                self.onStyleLoaded(styleURI, styleJSON)
             }
         }
 
@@ -455,17 +486,30 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             guard isGesturePan, !isProgrammatic else {
                 return
             }
-            onGesturePanBegan()
+            deferMapStateUpdate {
+                self.onGesturePanBegan()
+            }
         }
 
         func mapView(_ mapView: MLNMapView, regionIsChangingWith reason: MLNCameraChangeReason) {
-            onCameraChanged(visibleCamera(on: mapView))
+            guard shouldPublishCameraCallbacks(regionFitLockPending: isRegionFitLockPending) else {
+                return
+            }
+            let camera = visibleCamera(on: mapView)
+            deferMapStateUpdate {
+                self.onCameraChanged(camera)
+            }
         }
 
         func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+            guard shouldPublishCameraCallbacks(regionFitLockPending: isRegionFitLockPending) else {
+                return
+            }
             let camera = visibleCamera(on: mapView)
             lastAppliedCamera = camera
-            onCameraIdle(camera)
+            deferMapStateUpdate {
+                self.onCameraIdle(camera)
+            }
         }
 
 
@@ -703,12 +747,13 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         }
 
         private func applyCamera(_ camera: SavedMapCamera, to mapView: MLNMapView) {
-            mapView.centerCoordinate = CLLocationCoordinate2D(
-                latitude: camera.latitude,
-                longitude: camera.longitude
+            mapView.setCenter(
+                CLLocationCoordinate2D(latitude: camera.latitude, longitude: camera.longitude),
+                zoomLevel: camera.zoom,
+                direction: camera.bearing,
+                animated: false,
+                completionHandler: nil
             )
-            mapView.zoomLevel = camera.zoom
-            mapView.direction = camera.bearing
             syncPitch(camera.pitch, on: mapView)
         }
 
@@ -770,12 +815,13 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                       fitRequestVersion == self.regionFitRequestVersion else {
                     return
                 }
-                self.isRegionFitLockPending = false
                 mapView.minimumZoomLevel = mapView.zoomLevel
                 if let cameraToRestore {
                     self.applyCamera(cameraToRestore, to: mapView)
                 }
-                onComplete(self.captureCamera(from: mapView))
+                let completedCamera = self.captureCamera(from: mapView)
+                self.isRegionFitLockPending = false
+                onComplete(completedCamera)
                 if let deferredGeometryCameraRequest = self.deferredGeometryCameraRequest {
                     self.deferredGeometryCameraRequest = nil
                     if case let .applied(camera) = self.applyGeometryCameraRequest(
@@ -783,7 +829,9 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                         to: mapView
                     ) {
                         self.lastAppliedCamera = camera
-                        self.onGeometryCameraApplied(deferredGeometryCameraRequest.requestToken, camera)
+                        deferMapStateUpdate {
+                            self.onGeometryCameraApplied(deferredGeometryCameraRequest.requestToken, camera)
+                        }
                     }
                 }
             }
@@ -796,33 +844,29 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             mapView.minimumZoomLevel = unlockedMinimumZoomLevel
         }
 
-        private func visibleCamera(on mapView: MLNMapView) -> SavedMapCamera {
-            clampCameraCenterIfNeeded(on: mapView) ?? captureCamera(from: mapView)
+        private func applyCameraTargetBounds(
+            _ bounds: RegionBounds?,
+            to mapView: MLNMapView,
+            force: Bool
+        ) {
+            guard shouldApplyCameraTargetBounds(
+                force: force,
+                activeRegionBounds: bounds,
+                lastAppliedCameraTargetBounds: lastAppliedCameraTargetBounds
+            ) else {
+                return
+            }
+
+            if let bounds {
+                mapView.cameraTargetBounds = bounds.mapLibreCoordinateBounds
+            } else {
+                mapView.resetCameraTargetBounds()
+            }
+            lastAppliedCameraTargetBounds = bounds
         }
 
-        private func clampCameraCenterIfNeeded(on mapView: MLNMapView) -> SavedMapCamera? {
-            guard !isApplyingCenterClamp,
-                  let activeRegionBounds else {
-                return nil
-            }
-
-            let camera = captureCamera(from: mapView)
-            let clampedCamera = camera.clampedCenter(to: activeRegionBounds)
-            guard clampedCamera != camera else {
-                return nil
-            }
-
-            isApplyingCenterClamp = true
-            mapView.setCenter(
-                CLLocationCoordinate2D(latitude: clampedCamera.latitude, longitude: clampedCamera.longitude),
-                zoomLevel: clampedCamera.zoom,
-                direction: clampedCamera.bearing,
-                animated: false,
-                completionHandler: nil
-            )
-            syncPitch(clampedCamera.pitch, on: mapView)
-            isApplyingCenterClamp = false
-            return clampedCamera
+        private func visibleCamera(on mapView: MLNMapView) -> SavedMapCamera {
+            captureCamera(from: mapView)
         }
 
         private func syncPitch(_ pitch: Double, on mapView: MLNMapView) {

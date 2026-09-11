@@ -117,6 +117,96 @@ struct LibraryCanvasSupportTests {
         #expect(groups.first?.items.map(\.recording.id) == ["recording-1", "recording-2"])
     }
 
+    @Test func buildPlanLibraryGroupsSortsLocalAndCloudRowsByUpdatedAtDescending() {
+        let localGroups = buildCanvasLibraryGroups(
+            canvases: [savedCanvas(id: "local", regionID: "gamma", updatedAt: 2_000)],
+            regionLabelsByID: ["gamma": "Gamma Basin"]
+        )
+        let cloud = CloudOnlyPlanRow(
+            summary: GeoJSONPrivateDocumentListItem(
+                documentID: "cloud",
+                name: "Cloud plan",
+                version: 1,
+                sizeBytes: 10,
+                createdAt: "1970-01-01T00:00:00Z",
+                updatedAt: "1970-01-01T00:00:01Z",
+                publishedSlug: nil
+            ),
+            inferredRegionID: "gamma",
+            regionDisplayLabel: "Gamma Basin"
+        )
+
+        let groups = buildPlanLibraryGroups(localGroups: localGroups, cloudOnlyRows: [cloud])
+
+        #expect(groups.first?.items.map(\.id) == ["local:local", "cloud:cloud"])
+    }
+
+    @Test func buildActivityLibraryGroupsMergesLocalAndCloudRowsByCanonicalRegionID() {
+        let localGroups = buildRecordingLibraryGroups(
+            recordings: [savedRecording(id: "recording-1", regionID: "gamma", updatedAt: 400)],
+            regionLabelsByID: ["gamma": "Gamma Basin"]
+        )
+        let cloud = CloudOnlyActivityRow(
+            activity: ActivityCloudSummary(
+                activityID: "activity-1",
+                name: "Cloud walk",
+                version: 1,
+                sizeBytes: 10,
+                createdAt: "2026-01-01T00:00:00Z",
+                updatedAt: "2026-01-01T00:00:00Z"
+            ),
+            inferredRegionID: " gamma ",
+            regionDisplayLabel: "Gamma Basin"
+        )
+
+        let groups = buildActivityLibraryGroups(localGroups: localGroups, cloudOnlyActivities: [cloud])
+
+        #expect(groups.count == 1)
+        #expect(groups[0].title == "Gamma Basin")
+        #expect(groups[0].items.count == 2)
+        #expect(groups[0].items.map(\.id) == ["cloud:activity-1", "local:recording-1"])
+    }
+
+    @Test func cloudOnlyPlansNormalizesRegionIDs() {
+        let row = CloudOnlyPlanRow(
+            summary: GeoJSONPrivateDocumentListItem(
+                documentID: "plan-1",
+                name: "Cloud plan",
+                version: 1,
+                sizeBytes: 10,
+                createdAt: "2026-01-01T00:00:00Z",
+                updatedAt: "2026-01-01T00:00:00Z",
+                publishedSlug: nil
+            ),
+            inferredRegionID: " gamma ",
+            regionDisplayLabel: "Gamma Basin"
+        )
+
+        #expect(cloudOnlyPlans(forRegionID: "gamma", from: [row]) == [row])
+    }
+
+    @Test func filteredCloudOnlyActivitiesNormalizesRegionIDs() {
+        let row = CloudOnlyActivityRow(
+            activity: ActivityCloudSummary(
+                activityID: "activity-1",
+                name: "Cloud walk",
+                version: 1,
+                sizeBytes: 10,
+                createdAt: "2026-01-01T00:00:00Z",
+                updatedAt: "2026-01-01T00:00:00Z"
+            ),
+            inferredRegionID: " gamma ",
+            regionDisplayLabel: "Gamma Basin"
+        )
+
+        #expect(filteredCloudOnlyActivities(forRegionID: "gamma", from: [row]) == [row])
+    }
+
+    @Test func formatLibraryCloudDateTimeRejectsInvalidTimestamp() {
+        #expect(formatLibraryCloudDateTime("2026-01-01T00:00:00Z") != nil)
+        #expect(formatLibraryCloudDateTime("invalid") == nil)
+    }
+
     @Test func buildLibraryCanvasSyncUIStateMapsStatuses() {
         let localOnly = buildLibraryCanvasSyncUIState(canvas: savedCanvas(id: "a", regionID: "r", updatedAt: 1))
         let disabled = buildLibraryCanvasSyncUIState(
@@ -126,6 +216,9 @@ struct LibraryCanvasSupportTests {
                 updatedAt: 1,
                 cloud: SavedCanvasCloudState(syncEnabled: false, syncStatus: .localOnly, deleteState: .softDeletedPublished, restorableCloudDocumentID: "doc")
             )
+        )
+        let remoteMissing = buildLibraryCanvasSyncUIState(
+            canvas: savedCanvas(id: "missing", regionID: "r", updatedAt: 1, cloud: SavedCanvasCloudState(syncEnabled: false, syncStatus: .localOnly, deleteState: .remoteMissing))
         )
         let dirty = buildLibraryCanvasSyncUIState(
             canvas: savedCanvas(id: "c", regionID: "r", updatedAt: 1, cloud: SavedCanvasCloudState(syncEnabled: true, syncStatus: .dirty))
@@ -137,6 +230,9 @@ struct LibraryCanvasSupportTests {
         #expect(localOnly.badge == .localOnly)
         #expect(localOnly.label == "Local only")
         #expect(disabled.label == "Local only")
+        #expect(remoteMissing.badge == .remoteMissing)
+        #expect(remoteMissing.label == "Cloud copy removed")
+        #expect(remoteMissing.chip.kind == .failed)
         #expect(dirty.retryAvailable)
         #expect(conflict.badge == LibraryCanvasSyncBadge.conflict)
         #expect(conflict.conflictPrompt != nil)
@@ -187,7 +283,7 @@ struct LibraryCanvasSupportTests {
             id: "canvas-1",
             regionID: "region-1",
             updatedAt: 1,
-            cloud: SavedCanvasCloudState(syncEnabled: true, syncStatus: .clean),
+            cloud: SavedCanvasCloudState(syncEnabled: true, cloudDocumentID: "doc-1", syncStatus: .clean),
             publish: SavedCanvasPublishState(publishedDocumentID: "pub-1")
         )
 
@@ -197,11 +293,24 @@ struct LibraryCanvasSupportTests {
         let deleteConfirmation = SavedCanvasDeleteConfirmationState(canvas: syncedPublished)
         #expect(deleteConfirmation.canvas == syncedPublished)
         #expect(deleteConfirmation.copy == buildSavedCanvasDeleteDialogCopy(canvas: syncedPublished))
+        #expect(deleteConfirmation.hasCloudCopy)
         #expect(buildLibraryEnableSyncSuccessMessage(canvas: syncedPublished) == "Sync enabled. Uploading latest plan.")
         #expect(buildLibraryDisableSyncSuccessMessage(canvas: syncedPublished) == "Private sync disabled. Published copy deleted.")
-        #expect(buildLibraryDeleteCanvasSuccessMessage(canvas: syncedPublished) == "Plan deleted from device and cloud.")
+        #expect(buildLibraryDeleteCanvasSuccessMessage(deleteCloudCopy: true) == "Plan deleted from device and cloud.")
+        #expect(buildLibraryDeleteCanvasSuccessMessage(deleteCloudCopy: false) == "Plan deleted from this device.")
         #expect(buildLibraryConflictResolutionSuccessMessage(action: .overwriteCloud) == "Cloud version overwritten with local plan.")
         #expect(buildLibraryRetrySyncSuccessMessage() == "Plan sync finished.")
+    }
+
+    @Test func deleteConfirmationFindsCloudCopyWhenSyncIsDisabled() {
+        let canvas = savedCanvas(
+            id: "canvas-1",
+            regionID: "region-1",
+            updatedAt: 1,
+            cloud: SavedCanvasCloudState(syncEnabled: false, cloudDocumentID: "doc-1", syncStatus: .localOnly)
+        )
+
+        #expect(SavedCanvasDeleteConfirmationState(canvas: canvas).hasCloudCopy)
     }
 
     @Test func sharedManagementActionsReportUnavailableForSyncAndPublish() async {
@@ -297,6 +406,39 @@ struct LibraryCanvasSupportTests {
         #expect(resolveCanvasResolvedMapOpenAction(.openCanvas(canvasPayload)) == canvasPayload)
         #expect(resolveCanvasResolvedMapOpenAction(.openImportedGPX(RouteDisplayPayload(recordingID: "r", regionID: "region-1", name: "GPX", pointCount: 1))) == nil)
         #expect(resolveImportedGeoJSONResolvedMapOpenAction(.openImportedGeoJSON(importedPayload)) == importedPayload)
+    }
+
+    @Test func cloudOnlyPlansUseInferredRegionAndCloudPlansFallback() {
+        let local = savedCanvas(id: "local", regionID: "alpha", updatedAt: 1)
+        let entries = [
+            GeoJSONRemoteCacheEntry(
+                summary: GeoJSONPrivateDocumentListItem(documentID: "remote-alpha", name: "Remote alpha", version: 1, sizeBytes: 1, publishedSlug: nil),
+                geometryKey: "a",
+                inferredRegionID: "alpha",
+                isRegionUnmatched: false
+            ),
+            GeoJSONRemoteCacheEntry(
+                summary: GeoJSONPrivateDocumentListItem(documentID: "remote-cloud", name: "Remote cloud", version: 1, sizeBytes: 1, publishedSlug: nil),
+                geometryKey: "b",
+                inferredRegionID: nil,
+                isRegionUnmatched: true
+            )
+        ]
+
+        let cloudRows = buildCloudOnlyPlanRows(
+            cacheEntries: entries,
+            localCanvases: [local],
+            regionLabelsByID: ["alpha": "Alpha"]
+        )
+        let groups = buildPlanLibraryGroups(
+            localGroups: buildCanvasLibraryGroups(canvases: [local], regionLabelsByID: ["alpha": "Alpha"]),
+            cloudOnlyRows: cloudRows
+        )
+
+        #expect(groups.first(where: { $0.regionID == "alpha" })?.items.count == 2)
+        #expect(groups.first(where: { $0.regionID == "cloud-plans" })?.regionDisplayLabel == "Cloud plans")
+        #expect(cloudOnlyPlans(forRegionID: "alpha", from: cloudRows).map(\.id) == ["remote-alpha"])
+        #expect(cloudOnlyPlans(forRegionID: nil, from: cloudRows).map(\.id) == ["remote-cloud"])
     }
 }
 

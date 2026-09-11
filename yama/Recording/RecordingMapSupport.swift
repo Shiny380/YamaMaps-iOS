@@ -48,7 +48,7 @@ func resolveRecordingResolvedMapOpenAction(
         return .open(payload.route)
     case let .openImportedGPX(payload):
         return .open(payload)
-    case .openCanvas, .openImportedGeoJSON, .openCommunityCanvas, nil:
+    case .openCanvas, .openImportedGeoJSON, .openCommunityCanvas, .openCloudActivity, nil:
         return nil
     }
 }
@@ -62,7 +62,8 @@ func updateDisplayedSavedRecording(
         payload: payload,
         recordedDurationMilliseconds: displayedSavedRecording.recordedDurationMilliseconds,
         stats: displayedSavedRecording.stats,
-        points: displayedSavedRecording.points
+        points: displayedSavedRecording.points,
+        isTransient: displayedSavedRecording.isTransient
     )
 }
 
