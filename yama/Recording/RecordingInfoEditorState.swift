@@ -7,6 +7,7 @@ struct DisplayedSavedRecording: Equatable, Sendable {
     let stats: RecordedRouteStats
     let points: [RecordedTrackPoint]
     let isTransient: Bool
+    let cloudOnlyActivitySource: CloudOnlyActivitySource?
 
     init(
         recording: SavedRouteRecording,
@@ -14,7 +15,8 @@ struct DisplayedSavedRecording: Equatable, Sendable {
         recordedDurationMilliseconds: Int64?,
         stats: RecordedRouteStats,
         points: [RecordedTrackPoint],
-        isTransient: Bool = false
+        isTransient: Bool = false,
+        cloudOnlyActivitySource: CloudOnlyActivitySource? = nil
     ) {
         self.recording = recording
         self.payload = payload
@@ -22,6 +24,7 @@ struct DisplayedSavedRecording: Equatable, Sendable {
         self.stats = stats
         self.points = points
         self.isTransient = isTransient
+        self.cloudOnlyActivitySource = cloudOnlyActivitySource
     }
 
     var elevationProfile: ElevationProfile? {

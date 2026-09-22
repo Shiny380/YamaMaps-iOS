@@ -4,6 +4,61 @@ import Testing
 
 @MainActor
 struct MapScreenCanvasCoordinatorTests {
+    @Test func applyCanvasViewPresentationShowsCanvasInDefaultMode() {
+        var events: [String] = []
+
+        applyCanvasViewPresentation(
+            setDrawingCanvasVisible: { isVisible in events.append("visible:\(isVisible)") },
+            setActivityState: { state in events.append("state:\(state.rawValue)") }
+        )
+
+        #expect(events == ["visible:true", "state:default"])
+    }
+
+    @Test func canvasInfoAvailabilityGroupsCloudNoticeAndPublishMessage() async {
+        var restoreRequested = false
+        let availability = CanvasInfoSheetAvailability(
+            cloudNotice: CanvasInfoSheetCloudNotice(
+                message: "Restore this plan locally to manage cloud sync.",
+                actionTitle: "Restore plan",
+                action: { restoreRequested = true }
+            ),
+            publishUnavailableMessage: "Enable sync before publishing."
+        )
+
+        #expect(availability.cloudNotice?.message == "Restore this plan locally to manage cloud sync.")
+        #expect(availability.cloudNotice?.actionTitle == "Restore plan")
+        #expect(availability.publishUnavailableMessage == "Enable sync before publishing.")
+        await availability.cloudNotice?.action?()
+        #expect(restoreRequested)
+    }
+
+    @Test func resolveCloudOnlyPlanSaveIntentMapsUpdateAndCopyChoices() {
+        let source = CloudOnlyPlanSource(summary: GeoJSONPrivateDocumentListItem(
+            documentID: "cloud-plan",
+            name: "Cloud plan",
+            version: 1,
+            sizeBytes: 1,
+            publishedSlug: nil
+        ))
+
+        #expect(resolveCanvasSaveIntent(
+            cloudOnlyPlanSource: source,
+            choice: .updateCloud,
+            syncCopyToCloud: false
+        ) == .updateCloudOnly(source))
+        #expect(resolveCanvasSaveIntent(
+            cloudOnlyPlanSource: source,
+            choice: .createCopy,
+            syncCopyToCloud: false
+        ) == .createCopy(syncToCloud: false))
+        #expect(resolveCanvasSaveIntent(
+            cloudOnlyPlanSource: source,
+            choice: .createCopy,
+            syncCopyToCloud: true
+        ) == .createCopy(syncToCloud: true))
+    }
+
     @Test func startSavedRouteLineTrackingStartsTargetWithoutContextRefresh() {
         let coordinator = makeCoordinator()
         let recording = SavedRouteRecording(
@@ -124,6 +179,42 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(coordinator.trackingState.drawingStatsSheetState == nil)
         #expect(coordinator.drawingCanvasState.drawings.first?.name == "Original")
         #expect(coordinator.drawingCanvasState.drawings.first?.notes == "Keep")
+    }
+
+    @Test func cloudOnlyCanvasInfoUsesUnavailableCloudAndPublishSections() {
+        var session = DrawingCanvasSessionState()
+        session.currentCloudOnlyPlanSource = CloudOnlyPlanSource(summary: GeoJSONPrivateDocumentListItem(
+            documentID: "cloud-plan",
+            name: "Cloud plan",
+            version: 1,
+            sizeBytes: 1,
+            publishedSlug: nil
+        ))
+        let coordinator = makeCoordinator(drawingCanvasSession: session)
+
+        coordinator.openCanvasInfoFromMap()
+
+        #expect(coordinator.presentationState.infoEditor.isEditable)
+        #expect(coordinator.canvasInfoCloudUnavailableMessage() == "Restore this plan locally to manage cloud sync.")
+        #expect(coordinator.canvasInfoPublishUnavailableMessage() == "Save and sync this plan privately before publishing.")
+        #expect(coordinator.currentCanvasInfoSheetCanvas().id == "cloud-cloud-plan")
+    }
+
+    @Test func savePlanFromDraftInfoAppliesChangesBeforeOpeningSaveDialog() async {
+        var session = DrawingCanvasSessionState()
+        session.currentCanvasInfo = CanvasInfo(title: "Original", notes: "Keep")
+        let coordinator = makeCoordinator(drawingCanvasSession: session) { title, notes in
+            session.currentCanvasInfo = CanvasInfo(title: title, notes: notes)
+        }
+        coordinator.openCanvasInfoEditor()
+        coordinator.presentationState.infoEditor.title = "Changed"
+        coordinator.presentationState.infoEditor.notes = "Updated"
+
+        await coordinator.openCanvasSaveFromInfo()
+
+        #expect(session.currentCanvasInfo == CanvasInfo(title: "Changed", notes: "Updated"))
+        #expect(!coordinator.presentationState.infoEditor.isPresenting)
+        #expect(coordinator.presentationState.isPresentingCanvasSaveDialog)
     }
 
     @Test func requestCanvasInfoDismissAppliesDraftChangesAndClosesSheet() {
@@ -358,7 +449,7 @@ struct MapScreenCanvasCoordinatorTests {
                 onRequestCloseDrawing: { _ in },
                 onLoadSavedCanvas: { _ in },
                 onDeleteSavedCanvas: { _, _ in },
-                onSaveActiveCanvas: { _, _, _ in nil },
+                onSaveActiveCanvas: { _, _, _, _ in nil },
                 onApplyDraftCanvasInfo: onApplyDraftCanvasInfo,
                 onUpdateSavedCanvasInfo: onUpdateSavedCanvasInfo,
                 onManagedSavedCanvas: onManagedSavedCanvas,

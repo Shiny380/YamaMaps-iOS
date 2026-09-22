@@ -177,7 +177,7 @@ struct CanvasCloseSupportTests {
             clearTrackedLine: {},
             loadCanvas: { loadedCanvas = $0 },
             dismissPicker: { dismissed = true },
-            enterDrawSession: { entered = true }
+            completeCanvasOpen: { entered = true }
         )
 
         #expect(!requestedPrompt)
@@ -197,7 +197,7 @@ struct CanvasCloseSupportTests {
             clearTrackedLine: {},
             loadCanvas: { loadedCanvas = $0 },
             dismissPicker: { dismissed = true },
-            enterDrawSession: { entered = true }
+            completeCanvasOpen: { entered = true }
         )
         deferredAction?()
 

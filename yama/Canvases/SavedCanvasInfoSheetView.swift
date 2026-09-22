@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Reusable information and cloud-management sheet for a persisted plan.
+/// Reusable information sheet for draft, cloud-only, and persisted plans.
 enum SavedCanvasPublishSectionState {
     case unavailable
     case loading
@@ -8,7 +8,26 @@ enum SavedCanvasPublishSectionState {
     case error
 }
 
-struct SavedCanvasInfoSheetView: View {
+struct CanvasInfoSheetCloudNotice {
+    let message: String
+    let actionTitle: String?
+    let action: (() async -> Void)?
+}
+
+struct CanvasInfoSheetAvailability {
+    let cloudNotice: CanvasInfoSheetCloudNotice?
+    let publishUnavailableMessage: String?
+
+    init(
+        cloudNotice: CanvasInfoSheetCloudNotice? = nil,
+        publishUnavailableMessage: String? = nil
+    ) {
+        self.cloudNotice = cloudNotice
+        self.publishUnavailableMessage = publishUnavailableMessage
+    }
+}
+
+struct CanvasInfoSheetView: View {
     let canvas: () -> SavedCanvas
     @Binding var title: String
     @Binding var notes: String
@@ -26,6 +45,7 @@ struct SavedCanvasInfoSheetView: View {
     let onPatchPublishMetadata: (SavedCanvas, GeoJSONPublishMetadataPatchRequest) async throws -> SavedCanvas
     let onRebuildPublishedSnapshot: (SavedCanvas) async throws -> SavedCanvas
     let onUnpublishRequested: (SavedCanvas) async throws -> SavedCanvas
+    let availability: CanvasInfoSheetAvailability
 
     @State private var publishSectionState: SavedCanvasPublishSectionState = .ready
     @State private var activePublishAction: SavedCanvasPublishAction?
@@ -92,38 +112,58 @@ struct SavedCanvasInfoSheetView: View {
 
                 CanvasInfoStatsSectionView(stats: stats)
 
-                SavedCanvasSyncSectionView(
-                    savedCanvas: currentCanvas,
-                    syncState: syncState,
-                    activeAction: activeSyncAction,
-                    onEnableSyncRequested: { runSyncAction(.enable) { await onEnableSyncRequested(currentCanvas) } },
-                    onDisableSyncRequested: { isPresentingDisableSyncConfirmation = true },
-                    onRetrySyncRequested: { runSyncAction(.retry) { await onRetrySyncRequested(currentCanvas) } },
-                    onResolveSyncRequested: { onResolveSyncRequested(currentCanvas) }
-                )
+                if let cloudNotice = availability.cloudNotice {
+                    Section("Cloud") {
+                        Text(cloudNotice.message)
+                            .foregroundStyle(.secondary)
+                        if let action = cloudNotice.action,
+                           let actionTitle = cloudNotice.actionTitle {
+                            Button(actionTitle) {
+                                Task { await action() }
+                            }
+                        }
+                    }
+                } else {
+                    SavedCanvasSyncSectionView(
+                        savedCanvas: currentCanvas,
+                        syncState: syncState,
+                        activeAction: activeSyncAction,
+                        onEnableSyncRequested: { runSyncAction(.enable) { await onEnableSyncRequested(currentCanvas) } },
+                        onDisableSyncRequested: { isPresentingDisableSyncConfirmation = true },
+                        onRetrySyncRequested: { runSyncAction(.retry) { await onRetrySyncRequested(currentCanvas) } },
+                        onResolveSyncRequested: { onResolveSyncRequested(currentCanvas) }
+                    )
+                }
 
-                SavedCanvasPublishSectionView(
-                    savedCanvas: currentCanvas,
-                    publishSectionState: publishSectionState,
-                    activePublishAction: activePublishAction,
-                    publishStatusMessage: publishStatusMessage,
-                    canManagePublish: canManagePublish,
-                    isEditingPublishMetadata: $isEditingPublishMetadata,
-                    editablePublishedTitle: $editablePublishedTitle,
-                    editablePublishedDescription: $editablePublishedDescription,
-                    editablePublishedVisibility: $editablePublishedVisibility,
-                    publishMetadataFocusedField: $publishMetadataFocusedField,
-                    canApplyPublishMetadata: canApplyPublishMetadata,
-                    onApplyPublishMetadata: { Task { await applyPublishMetadata() } },
-                    onCancelEditingPublishMetadata: {
-                        isEditingPublishMetadata = false
-                        syncPublishEditorState()
-                    },
-                    onBeginEditingPublishMetadata: { isEditingPublishMetadata = true },
-                    onRebuildPublishedSnapshot: { Task { await rebuildPublishedSnapshot() } },
-                    onUnpublishRequested: { Task { await unpublish() } },
-                    onPublishRequested: { isPresentingPublishDialog = true }
-                )
+                if let publishUnavailableMessage = availability.publishUnavailableMessage {
+                    Section("Publish") {
+                        Text(publishUnavailableMessage)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    SavedCanvasPublishSectionView(
+                        savedCanvas: currentCanvas,
+                        publishSectionState: publishSectionState,
+                        activePublishAction: activePublishAction,
+                        publishStatusMessage: publishStatusMessage,
+                        canManagePublish: canManagePublish,
+                        isEditingPublishMetadata: $isEditingPublishMetadata,
+                        editablePublishedTitle: $editablePublishedTitle,
+                        editablePublishedDescription: $editablePublishedDescription,
+                        editablePublishedVisibility: $editablePublishedVisibility,
+                        publishMetadataFocusedField: $publishMetadataFocusedField,
+                        canApplyPublishMetadata: canApplyPublishMetadata,
+                        onApplyPublishMetadata: { Task { await applyPublishMetadata() } },
+                        onCancelEditingPublishMetadata: {
+                            isEditingPublishMetadata = false
+                            syncPublishEditorState()
+                        },
+                        onBeginEditingPublishMetadata: { isEditingPublishMetadata = true },
+                        onRebuildPublishedSnapshot: { Task { await rebuildPublishedSnapshot() } },
+                        onUnpublishRequested: { Task { await unpublish() } },
+                        onPublishRequested: { isPresentingPublishDialog = true }
+                    )
+                }
             }
             .navigationTitle("Canvas info")
             .navigationBarTitleDisplayMode(.inline)

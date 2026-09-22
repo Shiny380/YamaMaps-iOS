@@ -50,6 +50,21 @@ final class ActivitySyncCoordinator {
         return remoteActivities.filter { !localActivityIDs.contains($0.activityID) }
     }
 
+    func linkedRecording(
+        userID: String,
+        activityID: String,
+        recordings: [SavedRouteRecording]
+    ) throws -> SavedRouteRecording? {
+        let recordingIDs = Set(recordings.map(\.id))
+        try store.removeStaleStates(userID: userID, activeRecordingIDs: recordingIDs)
+        guard let state = try store.allStates(userID: userID).first(where: {
+            $0.activityID == activityID && !$0.deletionPending && recordingIDs.contains($0.recordingID)
+        }) else {
+            return nil
+        }
+        return recordings.first { $0.id == state.recordingID }
+    }
+
     func queueSync(userID: String, recording: SavedRouteRecording) async throws -> ActivitySyncState? {
         if try store.state(userID: userID, recordingID: recording.id) == nil {
             return try await enableSync(userID: userID, recording: recording)

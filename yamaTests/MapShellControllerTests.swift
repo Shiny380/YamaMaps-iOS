@@ -2350,14 +2350,42 @@ struct MapShellControllerTests {
         #expect(!controller.settingsState.automaticActivitySync)
         #expect(controller.proFeaturePrompt == .activitySync)
     }
+
+    @Test func localOnlyActivityDeletionInvalidatesMapPickerContent() async throws {
+        let userID = "activity-delete-\(UUID().uuidString)"
+        let repository = RecordingGPXRepository()
+        defer { try? repository.deleteAllSavedRecordings(userID: userID) }
+        _ = try repository.saveRoute(
+            userID: userID,
+            route: RecordedRoute(
+                name: "Activity",
+                exportedAtEpochMilliseconds: 1,
+                recordedDurationMilliseconds: 60_000,
+                points: [
+                    RecordedTrackPoint(latitude: -36, longitude: 148, timeEpochMilliseconds: 1),
+                    RecordedTrackPoint(latitude: -36.1, longitude: 148.1, timeEpochMilliseconds: 2)
+                ],
+                regionMetadata: RecordingRegionMetadata(regionID: "region-1", regionName: "Region", regionSlug: "region-1", source: "online")
+            ),
+            requestedFileName: "activity.gpx"
+        )
+        let recording = try #require(repository.listAllSavedRecordings(forUserID: userID).first)
+        let controller = makeActivitySyncGateController(userID: userID)
+        let initialRevision = controller.activityContentRevision
+
+        try await controller.deleteSavedRecording(recording, deleteCloudCopy: false)
+
+        #expect(controller.activityContentRevision == initialRevision + 1)
+    }
 }
 
 @MainActor
 private func makeActivitySyncGateController(
+    userID: String = "user-1",
     entitlementsStore: EntitlementsStore? = nil
 ) -> MapShellController {
     MapShellController(
-        user: User(id: "user-1", displayName: nil, email: nil),
+        user: User(id: userID, displayName: nil, email: nil),
         mapSessionStore: StubMapSessionStore(snapshot: nil),
         mapUIPreferencesStore: MapUIPreferencesStore(storage: MapUIPreferencesStoreStub()),
         loadCachedRegions: { nil },

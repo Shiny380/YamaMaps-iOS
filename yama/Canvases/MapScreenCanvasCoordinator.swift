@@ -11,7 +11,7 @@ final class MapScreenCanvasCoordinator {
         let onRequestCloseDrawing: (@escaping @MainActor @Sendable () -> Void) -> Void
         let onLoadSavedCanvas: (SavedCanvas) -> Void
         let onDeleteSavedCanvas: (SavedCanvas, Bool) async throws -> Void
-        let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?) async throws -> SavedCanvas?
+        let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?, _ intent: CanvasSaveIntent) async throws -> SavedCanvas?
         let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
         let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
         let onManagedSavedCanvas: (SavedCanvas) -> Void
@@ -37,6 +37,8 @@ final class MapScreenCanvasCoordinator {
         var isPresentingCanvasImport = false
         var isPresentingCanvasSaveDialog = false
         var canvasSaveName = ""
+        var cloudOnlyPlanSaveChoice: CloudOnlyPlanSaveChoice = .updateCloud
+        var syncCopyToCloud = false
         var infoEditor = CanvasInfoEditorState()
         var syncConflict: CanvasSyncConflictState?
         var export = CanvasExportState()
@@ -253,7 +255,13 @@ final class MapScreenCanvasCoordinator {
 
     func openCanvasSaveDialog() {
         presentationState.canvasSaveName = dependencies.drawingCanvasSession.currentCanvasName ?? ""
+        presentationState.cloudOnlyPlanSaveChoice = .updateCloud
+        presentationState.syncCopyToCloud = false
         presentationState.isPresentingCanvasSaveDialog = true
+    }
+
+    var isSavingCloudOnlyPlan: Bool {
+        dependencies.drawingCanvasSession.currentCloudOnlyPlanSource != nil
     }
 
     func dismissCanvasSaveDialog() {
@@ -267,10 +275,16 @@ final class MapScreenCanvasCoordinator {
         }
         Task {
             do {
+                let intent = resolveCanvasSaveIntent(
+                    cloudOnlyPlanSource: dependencies.drawingCanvasSession.currentCloudOnlyPlanSource,
+                    choice: presentationState.cloudOnlyPlanSaveChoice,
+                    syncCopyToCloud: presentationState.syncCopyToCloud
+                )
                 _ = try await dependencies.onSaveActiveCanvas(
                     requestedName,
                     dependencies.drawingCanvasSession.currentCanvasNotes,
-                    dependencies.drawingCanvasSession.currentCanvasSourceID
+                    dependencies.drawingCanvasSession.currentCanvasSourceID,
+                    intent
                 )
                 presentationState.isPresentingCanvasSaveDialog = false
                 onShowToast("Saved plan")
@@ -292,15 +306,7 @@ final class MapScreenCanvasCoordinator {
     }
 
     func openCanvasInfoFromMap() {
-        if let savedCanvas = currentSavedCanvas() {
-            presentationState.infoEditor.openSavedCanvas(savedCanvas)
-        } else {
-            presentationState.infoEditor.openDraft(
-                currentCanvasName: dependencies.drawingCanvasSession.currentCanvasName,
-                currentCanvasNotes: dependencies.drawingCanvasSession.currentCanvasNotes,
-                isEditable: false
-            )
-        }
+        openCanvasInfoEditor()
     }
 
     private func currentSavedCanvas() -> SavedCanvas? {
@@ -338,6 +344,43 @@ final class MapScreenCanvasCoordinator {
             target: presentationState.infoEditor.target,
             title: presentationState.infoEditor.title
         )
+    }
+
+    func currentCanvasInfoSheetCanvas() -> SavedCanvas {
+        if let savedCanvas = currentSavedCanvas() {
+            return savedCanvas
+        }
+        let sourceID = dependencies.drawingCanvasSession.currentCloudOnlyPlanSource?.summary.documentID
+        return SavedCanvas(
+            id: sourceID.map { "cloud-\($0)" } ?? "draft-canvas",
+            userID: "",
+            regionID: context.selectedTargetRegionID ?? "",
+            info: CanvasInfo(
+                title: dependencies.drawingCanvasSession.currentCanvasName ?? "",
+                notes: dependencies.drawingCanvasSession.currentCanvasNotes
+            ),
+            createdAtEpochMilliseconds: 0,
+            updatedAtEpochMilliseconds: 0,
+            drawings: drawingCanvasState.snapshotDrawings()
+        )
+    }
+
+    func cloudOnlyPlanInfoSource() -> CloudOnlyPlanSource? {
+        guard currentSavedCanvas() == nil else { return nil }
+        return dependencies.drawingCanvasSession.currentCloudOnlyPlanSource
+    }
+
+    func canvasInfoCloudUnavailableMessage() -> String? {
+        guard currentSavedCanvas() == nil else { return nil }
+        if cloudOnlyPlanInfoSource() != nil {
+            return "Restore this plan locally to manage cloud sync."
+        }
+        return "Save this plan to manage cloud sync."
+    }
+
+    func canvasInfoPublishUnavailableMessage() -> String? {
+        guard currentSavedCanvas() == nil else { return nil }
+        return "Save and sync this plan privately before publishing."
     }
 
     func currentCanvasInfoStats() -> [CanvasInfoStatItem] {
@@ -464,19 +507,41 @@ final class MapScreenCanvasCoordinator {
         )
     }
 
-    func applyCurrentSavedCanvasInfo() async throws {
-        guard canConfirmCurrentCanvasInfo(),
-              case let .savedCanvas(savedCanvas)? = presentationState.infoEditor.target,
-              currentCanvasInfoHasChanges() else {
+    func applyCurrentCanvasInfo() async throws {
+        guard canConfirmCurrentCanvasInfo(), currentCanvasInfoHasChanges() else {
             return
         }
 
-        let updatedCanvas = try await dependencies.onUpdateSavedCanvasInfo(
-            savedCanvas,
-            presentationState.infoEditor.title.trimmingCharacters(in: .whitespacesAndNewlines),
-            presentationState.infoEditor.notes
-        )
-        applyManagedCanvas(updatedCanvas)
+        switch presentationState.infoEditor.target {
+        case .draft:
+            dependencies.onApplyDraftCanvasInfo(
+                presentationState.infoEditor.title,
+                presentationState.infoEditor.notes
+            )
+        case let .savedCanvas(savedCanvas):
+            let updatedCanvas = try await dependencies.onUpdateSavedCanvasInfo(
+                savedCanvas,
+                presentationState.infoEditor.title.trimmingCharacters(in: .whitespacesAndNewlines),
+                presentationState.infoEditor.notes
+            )
+            applyManagedCanvas(updatedCanvas)
+        case nil:
+            return
+        }
+    }
+
+    func applyCurrentSavedCanvasInfo() async throws {
+        try await applyCurrentCanvasInfo()
+    }
+
+    func openCanvasSaveFromInfo() async {
+        do {
+            try await applyCurrentCanvasInfo()
+            dismissCanvasInfoEditor()
+            openCanvasSaveDialog()
+        } catch {
+            onShowToast("Failed to update plan info")
+        }
     }
 
     func requestCanvasInfoDismiss() {
@@ -714,7 +779,7 @@ final class MapScreenCanvasCoordinator {
                 self.dependencies.onLoadSavedCanvas($0)
             },
             dismissPicker: { Task { @MainActor in self.presentationState.isPresentingCanvasPicker = false } },
-            enterDrawSession: {
+            completeCanvasOpen: {
                 Task { @MainActor in
                     self.onRequestGeometryCameraForDrawings(savedCanvas.drawings)
                     self.dependencies.onBeginDrawing()

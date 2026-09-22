@@ -1,5 +1,39 @@
 import Foundation
 
+enum CloudOnlyPlanSaveChoice: String, CaseIterable, Identifiable, Sendable {
+    case updateCloud
+    case createCopy
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .updateCloud: "Update cloud plan"
+        case .createCopy: "Create local copy"
+        }
+    }
+}
+
+enum CanvasSaveIntent: Equatable, Sendable {
+    case standard
+    case updateCloudOnly(CloudOnlyPlanSource)
+    case createCopy(syncToCloud: Bool)
+}
+
+func resolveCanvasSaveIntent(
+    cloudOnlyPlanSource: CloudOnlyPlanSource?,
+    choice: CloudOnlyPlanSaveChoice,
+    syncCopyToCloud: Bool
+) -> CanvasSaveIntent {
+    guard let cloudOnlyPlanSource else {
+        return .standard
+    }
+    return switch choice {
+    case .updateCloud: .updateCloudOnly(cloudOnlyPlanSource)
+    case .createCopy: .createCopy(syncToCloud: syncCopyToCloud)
+    }
+}
+
 enum SavedCanvasCloudSyncStatus: String, Equatable, Sendable, Codable {
     case localOnly = "LOCAL_ONLY"
     case clean = "CLEAN"
