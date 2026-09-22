@@ -130,6 +130,54 @@ struct ActivitySyncCoordinatorTests {
         #expect(try fixture.store.state(userID: fixture.userID, recordingID: fixture.recording.id) == nil)
     }
 
+    @Test func linkedRecordingFindsExistingRemoteActivityByActivityID() throws {
+        let fixture = try makeFixture(content: "local route")
+        defer { fixture.cleanup() }
+        let coordinator = ActivitySyncCoordinator(store: fixture.store, cloud: ActivityReconcileCloudStub())
+
+        let linked = try coordinator.linkedRecording(
+            userID: fixture.userID,
+            activityID: fixture.state.activityID,
+            recordings: [fixture.recording]
+        )
+
+        #expect(linked == fixture.recording)
+    }
+
+    @Test func linkedRecordingRemovesStateForMissingLocalRecording() throws {
+        let fixture = try makeFixture(content: "local route")
+        defer { fixture.cleanup() }
+        let coordinator = ActivitySyncCoordinator(store: fixture.store, cloud: ActivityReconcileCloudStub())
+
+        let linked = try coordinator.linkedRecording(
+            userID: fixture.userID,
+            activityID: fixture.state.activityID,
+            recordings: []
+        )
+
+        #expect(linked == nil)
+        #expect(try fixture.store.state(userID: fixture.userID, recordingID: fixture.recording.id) == nil)
+    }
+
+    @Test func adoptedCloudActivityUpdatesOriginalRemoteActivityAfterLocalEdit() async throws {
+        let fixture = try makeFixture(content: "original route")
+        defer { fixture.cleanup() }
+        try fixture.store.remove(userID: fixture.userID, recordingID: fixture.recording.id)
+        let cloud = ActivityReconcileCloudStub()
+        let coordinator = ActivitySyncCoordinator(store: fixture.store, cloud: cloud)
+
+        try coordinator.adoptRemoteActivity(
+            userID: fixture.userID,
+            recording: fixture.recording,
+            activity: activitySummary(id: "remote-activity")
+        )
+        try "edited route".write(to: fixture.recording.backingFileURL, atomically: true, encoding: .utf8)
+        _ = try await coordinator.retrySync(userID: fixture.userID, recording: fixture.recording)
+
+        #expect(cloud.createdActivityIDs.isEmpty)
+        #expect(cloud.updatedActivityIDs == ["remote-activity"])
+    }
+
     @Test func processPendingDeletesKeepsRetryStateAfterNetworkFailure() async throws {
         let fixture = try makeFixture(content: "local route")
         defer { fixture.cleanup() }

@@ -222,6 +222,20 @@ struct LibraryScreenView: View {
         )
     }
 
+    private var libraryCloudOnlyPlanSaveChoice: Binding<CloudOnlyPlanSaveChoice> {
+        Binding(
+            get: { controller.libraryCloudOnlyPlanSaveChoice },
+            set: { controller.updateLibraryCloudOnlyPlanSaveChoice($0) }
+        )
+    }
+
+    private var librarySyncCopyToCloud: Binding<Bool> {
+        Binding(
+            get: { controller.librarySyncCopyToCloud },
+            set: { controller.updateLibrarySyncCopyToCloud($0) }
+        )
+    }
+
     var body: some View {
         libraryPresentationBody
             .sensoryFeedback(isSyncFeedbackSuccess ? .success : .error, trigger: syncFeedbackID)
@@ -313,12 +327,15 @@ struct LibraryScreenView: View {
         .sheet(isPresented: isShowingLibraryCanvasSaveDialog) {
             CanvasSaveDialogView(
                 canvasName: libraryCanvasSaveName,
+                showsCloudOnlyOptions: controller.isSavingCloudOnlyPlanFromLibrary,
+                cloudOnlyPlanSaveChoice: libraryCloudOnlyPlanSaveChoice,
+                syncCopyToCloud: librarySyncCopyToCloud,
                 onDismiss: controller.dismissPendingLibraryCanvasNavigation,
                 onConfirm: {
                     Task { await controller.savePendingLibraryCanvasNavigation() }
                 }
             )
-            .presentationDetents([.height(220)])
+            .presentationDetents([.height(controller.isSavingCloudOnlyPlanFromLibrary ? 340 : 220), .large])
             .presentationDragIndicator(.visible)
         }
         .alert("Save canvas changes?", isPresented: isShowingLibraryCanvasCloseDialog) {
@@ -713,7 +730,7 @@ struct LibraryScreenView: View {
     }
 
     private func libraryCanvasInfoSheet(_ savedCanvas: SavedCanvas) -> some View {
-        SavedCanvasInfoSheetView(
+        CanvasInfoSheetView(
             canvas: { canvasInfoEditor.savedCanvas ?? savedCanvas },
             title: $canvasInfoEditor.title,
             notes: $canvasInfoEditor.notes,
@@ -739,7 +756,8 @@ struct LibraryScreenView: View {
             onPublishRequested: { canvas, request in try await publishDocument(canvas, request: request) },
             onPatchPublishMetadata: { canvas, request in try await patchPublishMetadata(canvas, request: request) },
             onRebuildPublishedSnapshot: rebuildPublishedSnapshot,
-            onUnpublishRequested: unpublishDocument
+            onUnpublishRequested: unpublishDocument,
+            availability: CanvasInfoSheetAvailability()
         )
     }
 
@@ -877,7 +895,6 @@ struct LibraryScreenView: View {
             guard try await controller.restoreRemoteActivity(row) != nil else {
                 return
             }
-            await controller.reconcileActivityCloud()
             await reloadLibrary()
             showToast("Activity restored")
         } catch {

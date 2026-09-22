@@ -130,6 +130,76 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(try store.loadAllCanvases(userID: "user-1").isEmpty)
     }
 
+    @Test func savingCloudOnlyPlanUpdatesOriginalCloudDocument() async throws {
+        let store = InMemorySavedCanvasStore()
+        let summary = GeoJSONPrivateDocumentListItem(
+            documentID: "cloud-plan",
+            name: "Cloud plan",
+            version: 3,
+            sizeBytes: 4_096,
+            publishedSlug: nil
+        )
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            listResponse: GeoJSONPrivateDocumentListResponse(documents: [summary]),
+            updateResponse: GeoJSONPrivateDocumentUpsertResponse(
+                documentID: "cloud-plan",
+                version: 4,
+                created: false
+            )
+        )
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: api,
+            scheduleTask: { _ in },
+            nowProvider: { 2_000 },
+            uuidProvider: { "local-copy" }
+        )
+
+        let saved = try coordinator.saveCloudOnlyCanvasAndScheduleSync(
+            userID: "user-1",
+            regionID: "region-1",
+            source: CloudOnlyPlanSource(summary: summary),
+            name: "Edited cloud plan",
+            notes: "",
+            drawings: []
+        )
+
+        #expect(saved.id == "local-copy")
+        #expect(saved.cloud.cloudDocumentID == "cloud-plan")
+        #expect(saved.cloud.cloudVersion == 3)
+        #expect(saved.cloud.syncStatus == .dirty)
+        _ = try await coordinator.retrySync(userID: "user-1", regionID: "region-1", canvasID: saved.id)
+        #expect(api.createCallCount == 0)
+        #expect(api.updatedDocumentIDs == ["cloud-plan"])
+    }
+
+    @Test func savingNewCanvasWithSyncCreatesNewCloudDocument() async throws {
+        let store = InMemorySavedCanvasStore()
+        let api = FakeGeoJSONPrivateCloudDataSource()
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: api,
+            scheduleTask: { _ in },
+            nowProvider: { 2_000 },
+            uuidProvider: { "local-copy" }
+        )
+
+        let saved = try await coordinator.saveCanvasAndScheduleSync(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: nil,
+            name: "Copy",
+            drawings: [],
+            syncNewCanvas: true
+        )
+
+        #expect(saved.cloud.syncEnabled)
+        #expect(saved.cloud.syncStatus == .dirty)
+        _ = try await coordinator.retrySync(userID: "user-1", regionID: "region-1", canvasID: saved.id)
+        #expect(api.createCallCount == 1)
+        #expect(api.updatedDocumentIDs.isEmpty)
+    }
+
     @Test func reconcileSyncsPublishedSlugFromRemoteList() async throws {
         let store = InMemorySavedCanvasStore()
         try store.saveCanvas(sampleCanvas(

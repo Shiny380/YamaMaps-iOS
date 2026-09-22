@@ -3,6 +3,30 @@ import Testing
 
 @MainActor
 struct MapSceneOpenRequestsTests {
+    @Test func cloudOnlyActivitySourceBuildsRestoreRow() {
+        let source = CloudOnlyActivitySource(
+            activity: ActivityCloudSummary(
+                activityID: "activity-1",
+                name: "Cloud walk",
+                version: 2,
+                sizeBytes: 10,
+                createdAt: "2026-01-01T00:00:00Z",
+                updatedAt: "2026-01-01T00:00:00Z"
+            ),
+            gpx: Data(),
+            fallbackRegionMetadata: RecordingRegionMetadata(
+                regionID: "region-1",
+                regionName: "Region One",
+                regionSlug: nil,
+                source: "cloud"
+            )
+        )
+
+        #expect(source.cloudOnlyRow.activity == source.activity)
+        #expect(source.cloudOnlyRow.inferredRegionID == "region-1")
+        #expect(source.cloudOnlyRow.regionDisplayLabel == "Region One")
+    }
+
     @Test func waitsForLibraryCanvasUntilRegionMatches() throws {
         let payload = LibraryCanvasOpenPayload(
             requestToken: 1,
@@ -141,11 +165,47 @@ struct MapSceneOpenRequestsTests {
         #expect(resolved == .openImportedGeoJSON(payload))
     }
 
+    @Test func cloudOnlyPlanOpenRetainsCloudSourceInDraft() {
+        let summary = GeoJSONPrivateDocumentListItem(
+            documentID: "cloud-plan",
+            name: "Cloud plan",
+            version: 3,
+            sizeBytes: 4_096,
+            publishedSlug: nil
+        )
+        let payload = CloudOnlyPlanMapOpenPayload(
+            requestToken: 5,
+            regionID: "region-9",
+            summary: summary,
+            title: "Cloud plan",
+            notes: "Notes",
+            drawings: []
+        )
+        let session = DrawingCanvasSessionState()
+
+        loadCloudOnlyPlanIntoSession(payload: payload, drawingCanvasSession: session)
+
+        #expect(session.currentCanvasSourceID == nil)
+        #expect(session.currentCloudOnlyPlanSource?.summary == summary)
+        #expect(session.draft(forRegionID: "region-9")?.cloudOnlyPlanSource?.summary == summary)
+    }
+
     @Test func cloudActivityOpenActionIsNotTreatedAsPersistedRecording() {
         let payload = CloudActivityMapOpenPayload(
             requestToken: 4,
-            activityID: "activity-4",
             regionID: "region-9",
+            source: CloudOnlyActivitySource(
+                activity: ActivityCloudSummary(
+                    activityID: "activity-4",
+                    name: "Cloud walk",
+                    version: 1,
+                    sizeBytes: 1,
+                    createdAt: "2026-01-01T00:00:00Z",
+                    updatedAt: "2026-01-01T00:00:00Z"
+                ),
+                gpx: Data(),
+                fallbackRegionMetadata: nil
+            ),
             route: RecordedRoute(
                 name: "Cloud walk",
                 exportedAtEpochMilliseconds: 1_000,

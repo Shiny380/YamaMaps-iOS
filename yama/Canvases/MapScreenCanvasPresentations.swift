@@ -71,29 +71,23 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
             .sheet(isPresented: $coordinator.presentationState.isPresentingCanvasSaveDialog) {
                 CanvasSaveDialogView(
                     canvasName: $coordinator.presentationState.canvasSaveName,
+                    showsCloudOnlyOptions: coordinator.isSavingCloudOnlyPlan,
+                    cloudOnlyPlanSaveChoice: $coordinator.presentationState.cloudOnlyPlanSaveChoice,
+                    syncCopyToCloud: $coordinator.presentationState.syncCopyToCloud,
                     onDismiss: coordinator.dismissCanvasSaveDialog,
                     onConfirm: coordinator.confirmCanvasSave
                 )
-                .presentationDetents([.height(220)])
+                .presentationDetents([.height(coordinator.isSavingCloudOnlyPlan ? 340 : 220), .large])
                 .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: Binding(
                 get: {
                     coordinator.presentationState.infoEditor.isPresenting &&
-                        !isSavedCanvasInfoEditor(coordinator.presentationState.infoEditor.target)
+                        !coordinator.presentationState.isPresentingCanvasPicker
                 },
                 set: { if !$0 { coordinator.requestCanvasInfoDismiss() } }
             )) {
-                CanvasInfoEditorView(
-                    actionDockSide: actionDockSide,
-                    isEditable: coordinator.presentationState.infoEditor.isEditable,
-                    requiresNonBlankTitle: coordinator.presentationState.infoEditor.target?.requiresNonBlankTitle == true,
-                    stats: coordinator.currentCanvasInfoStats(),
-                    title: $coordinator.presentationState.infoEditor.title,
-                    notes: $coordinator.presentationState.infoEditor.notes,
-                    onCancel: coordinator.cancelCanvasInfoDismiss,
-                    onDismiss: coordinator.requestCanvasInfoDismiss
-                )
+                canvasInfoSheet(coordinator.currentCanvasInfoSheetCanvas(), coordinator: coordinator)
             }
             .sheet(isPresented: isShowingDrawingStatsSheet) {
                 DrawingStatsSheetView(
@@ -137,18 +131,44 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
         coordinator: MapScreenCanvasCoordinator
     ) -> AnyView {
         @Bindable var coordinator = coordinator
+        let cloudUnavailableMessage = coordinator.canvasInfoCloudUnavailableMessage()
+        let cloudNotice: CanvasInfoSheetCloudNotice?
+        if let source = coordinator.cloudOnlyPlanInfoSource(), let cloudUnavailableMessage {
+            cloudNotice = CanvasInfoSheetCloudNotice(
+                message: cloudUnavailableMessage,
+                actionTitle: "Restore plan",
+                action: {
+                    await onCloudPlanRestoreRequested(
+                        CloudOnlyPlanRow(
+                            summary: source.summary,
+                            inferredRegionID: coordinator.context.selectedTargetRegionID,
+                            regionDisplayLabel: coordinator.context.activeRegionName ?? "Cloud"
+                        )
+                    )
+                    coordinator.dismissCanvasInfoEditor()
+                }
+            )
+        } else if let cloudUnavailableMessage {
+            cloudNotice = CanvasInfoSheetCloudNotice(
+                message: cloudUnavailableMessage,
+                actionTitle: "Save plan",
+                action: { await coordinator.openCanvasSaveFromInfo() }
+            )
+        } else {
+            cloudNotice = nil
+        }
         return AnyView(
-            SavedCanvasInfoSheetView(
+            CanvasInfoSheetView(
                 canvas: {
                     coordinator.context.savedCanvases.first { $0.id == savedCanvas.id } ?? savedCanvas
                 },
                 title: $coordinator.presentationState.infoEditor.title,
                 notes: $coordinator.presentationState.infoEditor.notes,
-                requiresNonBlankTitle: true,
+                requiresNonBlankTitle: coordinator.presentationState.infoEditor.target?.requiresNonBlankTitle == true,
                 stats: coordinator.currentCanvasInfoStats(),
                 onCancel: coordinator.cancelCanvasInfoDismiss,
                 onDismiss: coordinator.requestCanvasInfoDismiss,
-                onApplyChanges: { try await coordinator.applyCurrentSavedCanvasInfo() },
+                onApplyChanges: { try await coordinator.applyCurrentCanvasInfo() },
                 onEnableSyncRequested: { await coordinator.enableCanvasSync($0) },
                 onDisableSyncRequested: { await coordinator.disableCanvasSync($0) },
                 onRetrySyncRequested: { await coordinator.retryCanvasSync($0) },
@@ -157,7 +177,11 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 onPublishRequested: { try await coordinator.publishCanvas($0, request: $1) },
                 onPatchPublishMetadata: { try await coordinator.patchCanvasPublishMetadata($0, request: $1) },
                 onRebuildPublishedSnapshot: coordinator.rebuildCanvasPublishedSnapshot,
-                onUnpublishRequested: coordinator.unpublishCanvas
+                onUnpublishRequested: coordinator.unpublishCanvas,
+                availability: CanvasInfoSheetAvailability(
+                    cloudNotice: cloudNotice,
+                    publishUnavailableMessage: coordinator.canvasInfoPublishUnavailableMessage()
+                )
             )
         )
     }

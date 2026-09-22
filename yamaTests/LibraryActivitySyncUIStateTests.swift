@@ -47,6 +47,13 @@ struct LibraryActivitySyncUIStateTests {
         #expect(LibraryActivitySyncUIState.cloudOnly.action == nil)
     }
 
+    @Test func cloudOnlyPresentationDoesNotOfferEnableSync() {
+        let ui = buildLibraryActivitySyncUIState(source: .cloudOnly)
+
+        #expect(ui == .cloudOnly)
+        #expect(ui.action == nil)
+    }
+
     @Test func actionLabelsMatchInfoSheetActions() {
         #expect(LibraryActivitySyncAction.enable.label == "Enable sync")
         #expect(LibraryActivitySyncAction.retry.label == "Retry sync")

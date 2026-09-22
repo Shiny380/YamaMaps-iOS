@@ -258,7 +258,8 @@ final class GeoJSONSyncCoordinator {
         canvasID: String?,
         name: String,
         notes: String = "",
-        drawings: [MapDrawing]
+        drawings: [MapDrawing],
+        syncNewCanvas: Bool = false
     ) async throws -> SavedCanvas {
         let existingCanvas = try canvasID.flatMap {
             try canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: $0)
@@ -285,13 +286,51 @@ final class GeoJSONSyncCoordinator {
                 info: CanvasInfo(title: name, notes: notes),
                 createdAtEpochMilliseconds: now,
                 updatedAtEpochMilliseconds: now,
-                drawings: drawings
+                drawings: drawings,
+                cloud: syncNewCanvas
+                    ? SavedCanvasCloudState(
+                        syncEnabled: true,
+                        cloudSyncDirty: true,
+                        syncStatus: .dirty
+                    )
+                    : SavedCanvasCloudState()
             )
         }
         try persistCanvas(savedCanvas)
         if savedCanvas.cloud.syncEnabled {
             scheduleSync(userID: userID, regionID: regionID, canvasID: savedCanvas.id)
         }
+        return savedCanvas
+    }
+
+    func saveCloudOnlyCanvasAndScheduleSync(
+        userID: String,
+        regionID: String,
+        source: CloudOnlyPlanSource,
+        name: String,
+        notes: String,
+        drawings: [MapDrawing]
+    ) throws -> SavedCanvas {
+        let now = nowProvider()
+        let savedCanvas = SavedCanvas(
+            id: uuidProvider(),
+            userID: userID,
+            regionID: regionID,
+            info: CanvasInfo(title: name, notes: notes),
+            createdAtEpochMilliseconds: now,
+            updatedAtEpochMilliseconds: now,
+            drawings: drawings,
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: source.summary.documentID,
+                cloudVersion: source.summary.version,
+                cloudSizeBytes: source.summary.sizeBytes,
+                cloudSyncDirty: true,
+                syncStatus: .dirty
+            )
+        )
+        try persistCanvas(savedCanvas)
+        scheduleSync(userID: userID, regionID: regionID, canvasID: savedCanvas.id)
         return savedCanvas
     }
 

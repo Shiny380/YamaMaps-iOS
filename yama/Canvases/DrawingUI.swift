@@ -708,6 +708,9 @@ struct CanvasPickerSheetView: View {
 
 struct CanvasSaveDialogView: View {
     @Binding var canvasName: String
+    let showsCloudOnlyOptions: Bool
+    @Binding var cloudOnlyPlanSaveChoice: CloudOnlyPlanSaveChoice
+    @Binding var syncCopyToCloud: Bool
     let onDismiss: () -> Void
     let onConfirm: () -> Void
     @FocusState private var isNameFocused: Bool
@@ -721,13 +724,39 @@ struct CanvasSaveDialogView: View {
                 } footer: {
                     Text(canvasSaveDialogSupportingText())
                 }
+                if showsCloudOnlyOptions {
+                    Section("Save destination") {
+                        Picker("Save destination", selection: $cloudOnlyPlanSaveChoice) {
+                            ForEach(CloudOnlyPlanSaveChoice.allCases) { choice in
+                                Text(choice.label).tag(choice)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .accessibilityLabel("Save destination")
+
+                        if cloudOnlyPlanSaveChoice == .createCopy {
+                            Toggle("Sync to cloud", isOn: $syncCopyToCloud)
+                        }
+                    }
+                }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(canvasSaveDialogTitle())
+            .onChange(of: cloudOnlyPlanSaveChoice) { _, _ in
+                isNameFocused = false
+            }
             .onAppear {
                 isNameFocused = true
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        isNameFocused = false
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", action: onDismiss)
                 }
@@ -787,86 +816,6 @@ struct CanvasInfoStatsSectionView: View {
                         textAlignment: .right
                     )
                     .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-            }
-        }
-    }
-}
-
-struct CanvasInfoEditorView: View {
-    let actionDockSide: MapActionDockSide
-    let isEditable: Bool
-    let requiresNonBlankTitle: Bool
-    let stats: [CanvasInfoStatItem]
-    @Binding var title: String
-    @Binding var notes: String
-    let onCancel: () -> Void
-    let onDismiss: () -> Void
-    @FocusState private var focusedField: CanvasInfoDetailsField?
-
-    private var isTitleMissing: Bool {
-        requiresNonBlankTitle && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var displayTitle: String {
-        title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "—" : title
-    }
-
-    private var displayNotes: String {
-        notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "—" : notes
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                if isEditable {
-                    CanvasInfoDetailsSectionView(
-                        title: $title,
-                        notes: $notes,
-                        requiresNonBlankTitle: requiresNonBlankTitle,
-                        focusedField: $focusedField
-                    )
-                } else {
-                    Section("Details") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Title")
-                                .foregroundStyle(.secondary)
-                            SelectableTextView(text: displayTitle)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Notes")
-                                .foregroundStyle(.secondary)
-                            SelectableTextView(text: displayNotes)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                }
-
-                CanvasInfoStatsSectionView(stats: stats)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("Canvas info")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") {
-                        focusedField = nil
-                    }
-                }
-                if isEditable {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel", action: onCancel)
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done", action: onDismiss)
-                            .disabled(isTitleMissing)
-                    }
-                } else {
-                    ToolbarItem(placement: sheetMainActionToolbarPlacement(for: actionDockSide)) {
-                        Button("Done", action: onDismiss)
-                    }
                 }
             }
         }

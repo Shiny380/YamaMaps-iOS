@@ -326,6 +326,20 @@ struct LibraryActivitySyncUIState: Equatable, Sendable {
     )
 }
 
+enum ActivitySyncPresentationSource: Equatable, Sendable {
+    case cloudOnly
+    case local(ActivitySyncState?)
+}
+
+func buildLibraryActivitySyncUIState(source: ActivitySyncPresentationSource) -> LibraryActivitySyncUIState {
+    switch source {
+    case .cloudOnly:
+        LibraryActivitySyncUIState.cloudOnly
+    case let .local(state):
+        buildLibraryActivitySyncUIState(state: state)
+    }
+}
+
 func buildLibraryActivitySyncUIState(state: ActivitySyncState?) -> LibraryActivitySyncUIState {
     guard let state else {
         return LibraryActivitySyncUIState(chip: LibrarySyncStatusChip(kind: .localOnly, label: "Local only"), action: .enable)

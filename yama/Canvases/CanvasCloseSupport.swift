@@ -64,6 +64,7 @@ func loadSavedCanvasIntoSession(
     let baseline = CanvasDraftBaseline.fromSavedCanvas(savedCanvas)
     drawingCanvasSession.canvasState.loadCanvas(savedDrawings: savedCanvas.drawings)
     drawingCanvasSession.currentCanvasSourceID = savedCanvas.id
+    drawingCanvasSession.currentCloudOnlyPlanSource = nil
     drawingCanvasSession.currentCanvasInfo = savedCanvas.info
     drawingCanvasSession.currentCanvasBaseline = baseline
     drawingCanvasSession.setDraft(

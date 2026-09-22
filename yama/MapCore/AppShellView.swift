@@ -174,6 +174,7 @@ private struct MapScreenRouteView: View {
     let controller: MapShellController
 
     var body: some View {
+        let _ = controller.activityContentRevision
         MapScreenView(
             input: controller.sceneInput,
             drawingCanvasSession: controller.drawingCanvasSession,
@@ -220,13 +221,8 @@ private struct MapScreenRouteView: View {
             onOpenCloudActivity: { row in
                 try await controller.openCloudActivityInMemory(row)
             },
-            onRestoreRemoteActivity: { row in
-                guard try await controller.restoreRemoteActivity(row) != nil else {
-                    return false
-                }
-                await controller.reconcileActivityCloud()
-                return true
-            },
+            onRestoreRemoteActivity: controller.restoreRemoteActivity,
+            onSaveCloudOnlyActivity: controller.saveCloudOnlyActivity,
             onSaveActiveCanvas: controller.saveActiveCanvas,
             onApplyDraftCanvasInfo: controller.applyDraftCanvasInfo,
             onUpdateSavedCanvasInfo: controller.updateSavedCanvasInfo,

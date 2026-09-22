@@ -45,17 +45,49 @@ struct ImportedGeoJSONOpenPayload: Equatable, Sendable, Codable {
     let canvasName: String
 }
 
+struct CloudOnlyPlanMapOpenPayload: Equatable, Sendable, Codable {
+    let requestToken: Int
+    let regionID: String
+    let summary: GeoJSONPrivateDocumentListItem
+    let title: String
+    let notes: String
+    let drawings: [MapDrawing]
+}
+
+struct PendingCloudOnlyPlanMapOpenRequest: Equatable, Sendable, Codable {
+    let requestToken: Int
+    let regionID: String
+    let summary: GeoJSONPrivateDocumentListItem
+    let title: String
+    let notes: String
+    let drawings: [MapDrawing]
+}
+
+struct CloudOnlyActivitySource: Equatable, Sendable, Codable {
+    let activity: ActivityCloudSummary
+    let gpx: Data
+    let fallbackRegionMetadata: RecordingRegionMetadata?
+
+    var cloudOnlyRow: CloudOnlyActivityRow {
+        CloudOnlyActivityRow(
+            activity: activity,
+            inferredRegionID: fallbackRegionMetadata?.regionID,
+            regionDisplayLabel: fallbackRegionMetadata?.regionName
+        )
+    }
+}
+
 struct CloudActivityMapOpenPayload: Equatable, Sendable, Codable {
     let requestToken: Int
-    let activityID: String
     let regionID: String
+    let source: CloudOnlyActivitySource
     let route: RecordedRoute
 }
 
 struct PendingCloudActivityMapOpenRequest: Equatable, Sendable, Codable {
     let requestToken: Int
-    let activityID: String
     let regionID: String
+    let source: CloudOnlyActivitySource
     let route: RecordedRoute
 }
 
@@ -75,7 +107,35 @@ enum ResolvedMapSceneOpenAction: Equatable, Sendable, Codable {
     case openImportedGeoJSON(ImportedGeoJSONOpenPayload)
     case openImportedGPX(RouteDisplayPayload)
     case openCommunityCanvas(CommunityCanvasOpenPayload)
+    case openCloudOnlyPlan(CloudOnlyPlanMapOpenPayload)
     case openCloudActivity(CloudActivityMapOpenPayload)
+}
+
+@MainActor
+func loadCloudOnlyPlanIntoSession(
+    payload: CloudOnlyPlanMapOpenPayload,
+    drawingCanvasSession: DrawingCanvasSessionState
+) {
+    let info = CanvasInfo(title: payload.title, notes: payload.notes)
+    let source = CloudOnlyPlanSource(summary: payload.summary)
+    let baseline = CanvasDraftBaseline.fromPublishedCanvas(info: info, drawings: payload.drawings)
+
+    drawingCanvasSession.loadedCanvasRegionID = payload.regionID
+    drawingCanvasSession.canvasState.loadCanvas(savedDrawings: payload.drawings)
+    drawingCanvasSession.currentCanvasSourceID = nil
+    drawingCanvasSession.currentCloudOnlyPlanSource = source
+    drawingCanvasSession.currentCanvasInfo = info.isEmpty ? nil : info
+    drawingCanvasSession.currentCanvasBaseline = baseline
+    drawingCanvasSession.setDraft(
+        CanvasDraft(
+            sourceCanvasID: nil,
+            cloudOnlyPlanSource: source,
+            info: info,
+            drawings: payload.drawings,
+            baseline: baseline
+        ),
+        forRegionID: payload.regionID
+    )
 }
 
 func resolvePendingLibraryMapOpenAction(

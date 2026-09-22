@@ -193,7 +193,7 @@ func requestSavedCanvasOpenWithCloseCheck(
     clearTrackedLine: @escaping () -> Void,
     loadCanvas: @escaping (SavedCanvas) -> Void,
     dismissPicker: @escaping () -> Void,
-    enterDrawSession: @escaping () -> Void
+    completeCanvasOpen: @escaping () -> Void
 ) {
     guard regionID != nil else {
         return
@@ -201,7 +201,7 @@ func requestSavedCanvasOpenWithCloseCheck(
 
     if savedCanvas.id == currentCanvasSourceID {
         dismissPicker()
-        enterDrawSession()
+        completeCanvasOpen()
         return
     }
 
@@ -209,6 +209,14 @@ func requestSavedCanvasOpenWithCloseCheck(
         clearTrackedLine()
         loadCanvas(savedCanvas)
         dismissPicker()
-        enterDrawSession()
+        completeCanvasOpen()
     }
+}
+
+func applyCanvasViewPresentation(
+    setDrawingCanvasVisible: (Bool) -> Void,
+    setActivityState: (MapActivityState) -> Void
+) {
+    setDrawingCanvasVisible(true)
+    setActivityState(.default)
 }

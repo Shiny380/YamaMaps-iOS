@@ -28,6 +28,8 @@ final class MapShellController: CommunityMapOpenHandling {
 
     let user: User
     private(set) var remoteActivitySummaries: [ActivityCloudSummary] = []
+    private(set) var activityContentRevision = 0
+    private var restoringRemoteActivityIDs: Set<String> = []
     private var remoteActivityCache = ActivityRemoteCache.empty
     private var inferredRemoteActivityRegionIDs: [String: String] = [:]
     private var remotePlanCache = GeoJSONRemoteCache.empty
@@ -183,6 +185,7 @@ final class MapShellController: CommunityMapOpenHandling {
     private(set) var pendingLibraryCanvasNavigation: PendingLibraryCanvasNavigation?
     private(set) var pendingExternalOpenRequest: PendingExternalMapOpenRequest?
     private(set) var pendingCommunityOpenRequest: PendingCommunityMapOpenRequest?
+    private(set) var pendingCloudOnlyPlanOpenRequest: PendingCloudOnlyPlanMapOpenRequest?
     private(set) var pendingCloudActivityOpenRequest: PendingCloudActivityMapOpenRequest?
     private(set) var pendingExternalFileOpenState = PendingExternalFileOpenState()
     private(set) var confirmedExternalFileOpenRequest: ExternalFileOpenRequest?
@@ -196,6 +199,8 @@ final class MapShellController: CommunityMapOpenHandling {
     private(set) var showsLibraryCanvasCloseDialog = false
     private(set) var showsLibraryCanvasSaveDialog = false
     private(set) var libraryCanvasSaveName = ""
+    private(set) var libraryCloudOnlyPlanSaveChoice: CloudOnlyPlanSaveChoice = .updateCloud
+    private(set) var librarySyncCopyToCloud = false
     private(set) var pendingDiscardedCanvasRegionID: String?
     private(set) var skipDraftRestoreForNextRegionLoad = false
     private(set) var onlineStyleBucket = StyleStateBucket()
@@ -763,6 +768,7 @@ final class MapShellController: CommunityMapOpenHandling {
         let recordings = RecordingGPXRepository().listAllSavedRecordings(forUserID: user.id)
         guard let result = try? await activitySyncCoordinator.reconcile(userID: user.id, recordings: recordings) else { return }
         updateRemoteActivityCache(with: result.remoteActivities)
+        invalidateActivityPickerContent()
         await libraryStore.refreshLoadedLocalContent()
     }
 
@@ -821,17 +827,24 @@ final class MapShellController: CommunityMapOpenHandling {
             summary: row.summary,
             fallbackRegionID: row.inferredRegionID
         )
-        let request = PendingCommunityMapOpenRequest(
+        guard let regionID = resolvePlanTargetRegionID(
+            storedRegionID: payload.regionID,
+            drawings: payload.drawings
+        ), openRegionByID(regionID) != .unresolved else {
+            throw LibraryCloudOpenError(message: LibraryMessages.unavailableRegion)
+        }
+        pendingCloudOnlyPlanOpenRequest = PendingCloudOnlyPlanMapOpenRequest(
             requestToken: nextLibraryRequestToken,
-            regionID: payload.regionID,
+            regionID: regionID,
+            summary: row.summary,
             title: payload.canvasName,
             notes: payload.canvasNotes,
             drawings: payload.drawings
         )
         nextLibraryRequestToken += 1
-        if let message = requestTransientCanvasMapOpen(request, returnTab: .library) {
-            throw LibraryCloudOpenError(message: message)
-        }
+        setMapReturnTab(.library)
+        showMapScreen()
+        resolveMapSceneOpenRequestsIfPossible()
     }
 
     func openCloudActivityInMemory(_ row: CloudOnlyActivityRow) async throws {
@@ -855,8 +868,12 @@ final class MapShellController: CommunityMapOpenHandling {
         }
         pendingCloudActivityOpenRequest = PendingCloudActivityMapOpenRequest(
             requestToken: nextLibraryRequestToken,
-            activityID: row.activity.activityID,
             regionID: regionID,
+            source: CloudOnlyActivitySource(
+                activity: row.activity,
+                gpx: gpx,
+                fallbackRegionMetadata: row.inferredRegionID.flatMap(activityRegionMetadata)
+            ),
             route: route
         )
         nextLibraryRequestToken += 1
@@ -873,27 +890,82 @@ final class MapShellController: CommunityMapOpenHandling {
         await refreshLibraryContent()
     }
 
+    func saveCloudOnlyActivity(
+        source: CloudOnlyActivitySource,
+        requestedName: String,
+        requestedNotes: String
+    ) async throws -> SavedRouteRecording {
+        guard let activitySyncCoordinator else {
+            throw ActivityHTTPError.networkFailure(underlying: URLError(.notConnectedToInternet))
+        }
+        let materializedRecording = try materializeCloudActivity(source)
+        let repository = RecordingGPXRepository()
+        let updated = try repository.updateSavedRecordingInfo(
+            userID: user.id,
+            recording: materializedRecording,
+            requestedName: requestedName,
+            requestedNotes: requestedNotes
+        )
+        _ = try? await activitySyncCoordinator.retrySync(userID: user.id, recording: updated)
+        await reconcileActivityCloud()
+        return updated
+    }
+
+    private func materializeCloudActivity(_ source: CloudOnlyActivitySource) throws -> SavedRouteRecording {
+        guard let activitySyncCoordinator else {
+            throw ActivityHTTPError.networkFailure(underlying: URLError(.notConnectedToInternet))
+        }
+        let imported = try RecordingGPXRepository().importRouteData(
+            userID: user.id,
+            sourceData: source.gpx,
+            fileDisplayName: source.activity.name,
+            availableRegionsRoot: rootNavRegion,
+            fallbackRegionMetadata: source.fallbackRegionMetadata
+        )
+        try activitySyncCoordinator.adoptRemoteActivity(
+            userID: user.id,
+            recording: imported.recording,
+            activity: source.activity
+        )
+        return imported.recording
+    }
+
     func restoreRemoteActivity(_ row: CloudOnlyActivityRow) async throws -> SavedRouteRecording? {
         guard hasActiveProEntitlement else {
             presentActivitySyncProFeaturePrompt()
             return nil
         }
-        let activity = row.activity
-        guard let activityCloudAPI, let activitySyncCoordinator else {
+        guard let activitySyncCoordinator, let activityCloudAPI else {
             throw ActivityHTTPError.networkFailure(underlying: URLError(.notConnectedToInternet))
         }
-        let gpx = try await activityCloudAPI.downloadGPX(activityID: activity.activityID)
-        let repository = RecordingGPXRepository()
-        let imported = try repository.importRouteData(
+        guard restoringRemoteActivityIDs.insert(row.activity.activityID).inserted else {
+            return nil
+        }
+        defer { restoringRemoteActivityIDs.remove(row.activity.activityID) }
+        let recordings = RecordingGPXRepository().listAllSavedRecordings(forUserID: user.id)
+        if let recording = try activitySyncCoordinator.linkedRecording(
             userID: user.id,
-            sourceData: gpx,
-            fileDisplayName: activity.name,
-            availableRegionsRoot: rootNavRegion,
-            fallbackRegionMetadata: row.inferredRegionID.flatMap(activityRegionMetadata)
+            activityID: row.activity.activityID,
+            recordings: recordings
+        ) {
+            invalidateActivityPickerContent()
+            return recording
+        }
+        let gpx = try await activityCloudAPI.downloadGPX(activityID: row.activity.activityID)
+        let recording = try materializeCloudActivity(
+            CloudOnlyActivitySource(
+                activity: row.activity,
+                gpx: gpx,
+                fallbackRegionMetadata: row.inferredRegionID.flatMap(activityRegionMetadata)
+            )
         )
-        try activitySyncCoordinator.adoptRemoteActivity(userID: user.id, recording: imported.recording, activity: activity)
-        await refreshLibraryContent()
-        return imported.recording
+        invalidateActivityPickerContent()
+        await reconcileActivityCloud()
+        return recording
+    }
+
+    private func invalidateActivityPickerContent() {
+        activityContentRevision += 1
     }
 
     private func removeRemoteActivities(withIDs activityIDs: Set<String>) {
@@ -1009,6 +1081,7 @@ final class MapShellController: CommunityMapOpenHandling {
         guard let activitySyncCoordinator else { return }
         if let deletedActivityID = try await activitySyncCoordinator.disableSync(userID: user.id, recording: recording) {
             removeRemoteActivities(withIDs: [deletedActivityID])
+            invalidateActivityPickerContent()
         }
     }
 
@@ -1022,6 +1095,7 @@ final class MapShellController: CommunityMapOpenHandling {
             let deletedActivityIDs = try await activitySyncCoordinator.processPendingDeletes(userID: user.id)
             removeRemoteActivities(withIDs: Set(deletedActivityIDs))
         }
+        invalidateActivityPickerContent()
         await refreshLibraryContent()
     }
 
@@ -1474,7 +1548,12 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     @discardableResult
-    func saveActiveCanvas(name: String, notes: String? = nil, overwriteCanvasID: String? = nil) async throws -> SavedCanvas? {
+    func saveActiveCanvas(
+        name: String,
+        notes: String? = nil,
+        overwriteCanvasID: String? = nil,
+        intent: CanvasSaveIntent = .standard
+    ) async throws -> SavedCanvas? {
         guard let regionID = activeCanvasRegionID else {
             return nil
         }
@@ -1482,24 +1561,46 @@ final class MapShellController: CommunityMapOpenHandling {
         let requestedNotes = notes ?? drawingCanvasSession.currentCanvasNotes
         let drawings = drawingCanvasSession.canvasState.snapshotDrawings()
         let savedCanvas: SavedCanvas
-        if let coordinator = geoJSONSyncCoordinator {
-            savedCanvas = try await coordinator.saveCanvasAndScheduleSync(
+        switch intent {
+        case .updateCloudOnly(let source):
+            guard let coordinator = geoJSONSyncCoordinator else {
+                throw GeoJSONHTTPError.networkFailure(underlying: URLError(.notConnectedToInternet))
+            }
+            savedCanvas = try coordinator.saveCloudOnlyCanvasAndScheduleSync(
                 userID: user.id,
                 regionID: regionID,
-                canvasID: overwriteCanvasID,
+                source: source,
                 name: name,
                 notes: requestedNotes,
                 drawings: drawings
             )
-        } else {
-            savedCanvas = try canvasRepository.saveCanvas(
-                userID: user.id,
-                regionID: regionID,
-                canvasID: overwriteCanvasID,
-                name: name,
-                notes: requestedNotes,
-                drawings: drawings
-            )
+        case .standard, .createCopy:
+            let syncNewCanvas: Bool
+            if case let .createCopy(syncToCloud) = intent {
+                syncNewCanvas = syncToCloud
+            } else {
+                syncNewCanvas = false
+            }
+            if let coordinator = geoJSONSyncCoordinator {
+                savedCanvas = try await coordinator.saveCanvasAndScheduleSync(
+                    userID: user.id,
+                    regionID: regionID,
+                    canvasID: overwriteCanvasID,
+                    name: name,
+                    notes: requestedNotes,
+                    drawings: drawings,
+                    syncNewCanvas: syncNewCanvas
+                )
+            } else {
+                savedCanvas = try canvasRepository.saveCanvas(
+                    userID: user.id,
+                    regionID: regionID,
+                    canvasID: overwriteCanvasID,
+                    name: name,
+                    notes: requestedNotes,
+                    drawings: drawings
+                )
+            }
         }
         applySavedCanvasAfterSave(savedCanvas, regionID: regionID)
         await refreshLibraryContent()
@@ -1552,6 +1653,7 @@ final class MapShellController: CommunityMapOpenHandling {
 
     private func applySavedCanvasAfterSave(_ savedCanvas: SavedCanvas, regionID: String) {
         drawingCanvasSession.currentCanvasSourceID = savedCanvas.id
+        drawingCanvasSession.currentCloudOnlyPlanSource = nil
         drawingCanvasSession.currentCanvasInfo = savedCanvas.info
         drawingCanvasSession.currentCanvasBaseline = CanvasDraftBaseline.fromSavedCanvas(savedCanvas)
         drawingCanvasSession.setDraft(
@@ -1908,6 +2010,18 @@ final class MapShellController: CommunityMapOpenHandling {
         libraryCanvasSaveName = value
     }
 
+    func updateLibraryCloudOnlyPlanSaveChoice(_ value: CloudOnlyPlanSaveChoice) {
+        libraryCloudOnlyPlanSaveChoice = value
+    }
+
+    func updateLibrarySyncCopyToCloud(_ value: Bool) {
+        librarySyncCopyToCloud = value
+    }
+
+    var isSavingCloudOnlyPlanFromLibrary: Bool {
+        drawingCanvasSession.currentCloudOnlyPlanSource != nil
+    }
+
     func consumeLibraryNotice() {
         libraryNotice = nil
     }
@@ -1944,7 +2058,8 @@ final class MapShellController: CommunityMapOpenHandling {
             savedCanvases: pendingNavigation.currentSavedCanvases
         )
 
-        guard saveDecision.shouldOverwriteCurrent else {
+        guard saveDecision.shouldOverwriteCurrent,
+              drawingCanvasSession.currentCloudOnlyPlanSource == nil else {
             showsLibraryCanvasCloseDialog = false
             showsLibraryCanvasSaveDialog = true
             return
@@ -1973,6 +2088,11 @@ final class MapShellController: CommunityMapOpenHandling {
         }
 
         do {
+            let intent = resolveCanvasSaveIntent(
+                cloudOnlyPlanSource: drawingCanvasSession.currentCloudOnlyPlanSource,
+                choice: libraryCloudOnlyPlanSaveChoice,
+                syncCopyToCloud: librarySyncCopyToCloud
+            )
             _ = try await saveActiveCanvas(
                 name: requestedName,
                 notes: drawingCanvasSession.currentCanvasNotes,
@@ -1980,7 +2100,8 @@ final class MapShellController: CommunityMapOpenHandling {
                     currentCanvasID: drawingCanvasSession.currentCanvasSourceID,
                     currentCanvasName: drawingCanvasSession.currentCanvasName,
                     requestedName: requestedName
-                )
+                ),
+                intent: intent
             )
             showsLibraryCanvasSaveDialog = false
             continuePendingLibraryCanvasNavigation(discardCurrentDraft: true)
@@ -2138,6 +2259,10 @@ final class MapShellController: CommunityMapOpenHandling {
             if pendingCommunityOpenRequest?.requestToken == payload.requestToken {
                 pendingCommunityOpenRequest = nil
             }
+        case let .openCloudOnlyPlan(payload):
+            if pendingCloudOnlyPlanOpenRequest?.requestToken == payload.requestToken {
+                pendingCloudOnlyPlanOpenRequest = nil
+            }
         case let .openCloudActivity(payload):
             if pendingCloudActivityOpenRequest?.requestToken == payload.requestToken {
                 pendingCloudActivityOpenRequest = nil
@@ -2230,6 +2355,8 @@ final class MapShellController: CommunityMapOpenHandling {
         showsLibraryCanvasCloseDialog = false
         showsLibraryCanvasSaveDialog = false
         libraryCanvasSaveName = ""
+        libraryCloudOnlyPlanSaveChoice = .updateCloud
+        librarySyncCopyToCloud = false
     }
 
     private func makeLibraryRecordingOpenRequest(
@@ -2439,13 +2566,28 @@ final class MapShellController: CommunityMapOpenHandling {
             return
         }
 
+        if let request = pendingCloudOnlyPlanOpenRequest,
+           selectedTarget?.canonicalRegionID == request.regionID {
+            resolvedOpenAction = .openCloudOnlyPlan(
+                CloudOnlyPlanMapOpenPayload(
+                    requestToken: request.requestToken,
+                    regionID: request.regionID,
+                    summary: request.summary,
+                    title: request.title,
+                    notes: request.notes,
+                    drawings: request.drawings
+                )
+            )
+            return
+        }
+
         if let request = pendingCloudActivityOpenRequest,
            selectedTarget?.canonicalRegionID == request.regionID {
             resolvedOpenAction = .openCloudActivity(
                 CloudActivityMapOpenPayload(
                     requestToken: request.requestToken,
-                    activityID: request.activityID,
                     regionID: request.regionID,
+                    source: request.source,
                     route: request.route
                 )
             )

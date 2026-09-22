@@ -51,14 +51,6 @@ func resolveCommunityCanvasResolvedMapOpenAction(
     return payload
 }
 
-func applyPublishedCanvasOpenPresentation(
-    setDrawingCanvasVisible: (Bool) -> Void,
-    setActivityState: (MapActivityState) -> Void
-) {
-    setDrawingCanvasVisible(true)
-    setActivityState(.default)
-}
-
 @MainActor
 func loadPublishedCanvasIntoSession(
     regionID: String,
@@ -73,6 +65,7 @@ func loadPublishedCanvasIntoSession(
     drawingCanvasSession.loadedCanvasRegionID = regionID
     drawingCanvasSession.canvasState.loadCanvas(savedDrawings: drawings)
     drawingCanvasSession.currentCanvasSourceID = nil
+    drawingCanvasSession.currentCloudOnlyPlanSource = nil
     drawingCanvasSession.currentCanvasInfo = info.isEmpty ? nil : info
     drawingCanvasSession.currentCanvasBaseline = baseline
     drawingCanvasSession.setDraft(

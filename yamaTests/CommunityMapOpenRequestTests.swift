@@ -18,17 +18,6 @@ struct CommunityMapOpenRequestTests {
         #expect(resolved.regionID == "region-2")
     }
 
-    @Test func applyPublishedCanvasOpenPresentationShowsCanvasInDefaultMode() {
-        var events: [String] = []
-
-        applyPublishedCanvasOpenPresentation(
-            setDrawingCanvasVisible: { isVisible in events.append("visible:\(isVisible)") },
-            setActivityState: { state in events.append("state:\(state.rawValue)") }
-        )
-
-        #expect(events == ["visible:true", "state:default"])
-    }
-
     @Test func loadPublishedCanvasIntoSessionClearsLocalSourceLinkage() {
         let drawing = MapDrawing(
             id: "poi-1",
