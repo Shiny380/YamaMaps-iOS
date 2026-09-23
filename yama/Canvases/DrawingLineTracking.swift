@@ -1,5 +1,12 @@
 import Foundation
 
+enum LineTrackingVisualStyle {
+    static let haloRed = 52.0 / 255.0
+    static let haloGreen = 199.0 / 255.0
+    static let haloBlue = 89.0 / 255.0
+    static let haloWidth = 10.0
+}
+
 struct LineTrackingResult: Equatable, Sendable {
     let closestPoint: GeoPoint
     let distanceToStartMeters: Double

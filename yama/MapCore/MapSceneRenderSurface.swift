@@ -17,11 +17,13 @@ struct MapSceneRenderSurfaceState: Equatable, Sendable {
     let showsUserLocation: Bool
     let followMode: MapFollowMode
     let displayedRoutePoints: [RecordedTrackPoint]
+    let isTrackingDisplayedRoute: Bool
     let activeRecordingPoints: [RecordedTrackPoint]
 
     init(
         input: MapSceneInput,
         displayedRoutePoints: [RecordedTrackPoint] = [],
+        isTrackingDisplayedRoute: Bool = false,
         activeRecordingPoints: [RecordedTrackPoint] = [],
         geometryCameraRequest: MapSceneGeometryCameraRequest? = nil
     ) {
@@ -37,6 +39,7 @@ struct MapSceneRenderSurfaceState: Equatable, Sendable {
         self.showsUserLocation = input.locationState.hasPermission
         self.followMode = input.locationState.followMode
         self.displayedRoutePoints = displayedRoutePoints
+        self.isTrackingDisplayedRoute = isTrackingDisplayedRoute
         self.activeRecordingPoints = activeRecordingPoints
     }
 }
@@ -225,6 +228,7 @@ private let unlockedMinimumZoomLevel = 0.0
 private let temporaryRegionFitMinimumZoomLevel = 1.0
 
 private final class DisplayedRoutePolyline: MLNPolyline {}
+private final class DisplayedRouteTrackingHalo: MLNPolyline {}
 private final class DisplayedRouteStartPoint: MLNPointAnnotation {}
 private final class ActiveRecordingStartPoint: MLNPointAnnotation {}
 private final class DisplayedRouteEndPoint: MLNPointAnnotation {}
@@ -325,10 +329,12 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         private var lastAppliedGeometryCameraRequestToken: Int?
         private var pendingGeometryCameraRequestToken: Int?
         private var lastAppliedDisplayedRoutePoints: [RecordedTrackPoint] = []
+        private var lastAppliedIsTrackingDisplayedRoute = false
         private var lastAppliedActiveRecordingPoints: [RecordedTrackPoint] = []
         private var lastAppliedActiveRecordingStartPoint: RecordedTrackPoint?
         private var desiredActiveRecordingPoints: [RecordedTrackPoint] = []
         private weak var displayedRouteAnnotation: DisplayedRoutePolyline?
+        private weak var displayedRouteTrackingHalo: DisplayedRouteTrackingHalo?
         private weak var displayedRouteStartAnnotation: DisplayedRouteStartPoint?
         private weak var activeRecordingStartAnnotation: ActiveRecordingStartPoint?
         private weak var displayedRouteEndAnnotation: DisplayedRouteEndPoint?
@@ -385,9 +391,14 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
 
             desiredActiveRecordingPoints = state.activeRecordingPoints
 
-            if force || lastAppliedDisplayedRoutePoints != state.displayedRoutePoints {
-                applyDisplayedRouteOverlays(state.displayedRoutePoints, to: mapView)
+            if force || lastAppliedDisplayedRoutePoints != state.displayedRoutePoints || lastAppliedIsTrackingDisplayedRoute != state.isTrackingDisplayedRoute {
+                applyDisplayedRouteOverlays(
+                    state.displayedRoutePoints,
+                    showsTrackingHalo: state.isTrackingDisplayedRoute,
+                    to: mapView
+                )
                 lastAppliedDisplayedRoutePoints = state.displayedRoutePoints
+                lastAppliedIsTrackingDisplayedRoute = state.isTrackingDisplayedRoute
             }
 
             if force || lastAppliedActiveRecordingPoints != state.activeRecordingPoints {
@@ -534,6 +545,13 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
 
         func mapView(_ mapView: MLNMapView, strokeColorForShapeAnnotation annotation: MLNShape) -> UIColor {
             switch annotation {
+            case is DisplayedRouteTrackingHalo:
+                return UIColor(
+                    red: CGFloat(LineTrackingVisualStyle.haloRed),
+                    green: CGFloat(LineTrackingVisualStyle.haloGreen),
+                    blue: CGFloat(LineTrackingVisualStyle.haloBlue),
+                    alpha: 1
+                )
             case is DisplayedRoutePolyline:
                 return .systemTeal
             default:
@@ -543,6 +561,8 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
 
         func mapView(_ mapView: MLNMapView, lineWidthForPolylineAnnotation annotation: MLNPolyline) -> CGFloat {
             switch annotation {
+            case is DisplayedRouteTrackingHalo:
+                return CGFloat(LineTrackingVisualStyle.haloWidth)
             case is DisplayedRoutePolyline:
                 return 3
             default:
@@ -552,8 +572,17 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
 
         private func applyDisplayedRouteOverlays(
             _ points: [RecordedTrackPoint],
+            showsTrackingHalo: Bool,
             to mapView: MLNMapView
         ) {
+            applyPolyline(
+                showsTrackingHalo ? points : [],
+                to: &displayedRouteTrackingHalo,
+                on: mapView,
+                makeAnnotation: { coordinates, count in
+                    DisplayedRouteTrackingHalo(coordinates: coordinates, count: count)
+                }
+            )
             applyPolyline(
                 points,
                 to: &displayedRouteAnnotation,

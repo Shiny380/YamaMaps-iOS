@@ -890,8 +890,12 @@ struct DrawingMapCanvasOverlay: View {
         }
         drawingOutlineOrStroke(
             drawing,
-            strokeColor: Color(hex: trackedLineHaloColor) ?? .white,
-            lineWidth: trackedLineHaloWidth
+            strokeColor: Color(
+                red: LineTrackingVisualStyle.haloRed,
+                green: LineTrackingVisualStyle.haloGreen,
+                blue: LineTrackingVisualStyle.haloBlue
+            ),
+            lineWidth: LineTrackingVisualStyle.haloWidth
         )
         drawingOutlineOrStroke(drawing, strokeColor: color(for: drawing.color), lineWidth: drawingLineWidth)
         endpointHandleCircles(for: drawing, highlightEndpoints: true)
@@ -1046,8 +1050,6 @@ struct DrawingOverlayStyleConstants {
     static let eraserPreviewColor = "#D1D1D6"
     static let selectionHaloColor = "#FFFFFF"
     static let closedDrawingFillOpacity = 0.2
-    static let trackedLineHaloColor = "#34C759"
-    static let trackedLineHaloWidth = 10.0
     static let activeStartPointColor = "#30D158"
     static let activeLatestPointColor = "#FFD60A"
 }
@@ -1098,8 +1100,6 @@ func drawingPath(points: [CGPoint], closed: Bool) -> Path? {
 }
 
 private let closedDrawingFillOpacity = DrawingOverlayStyleConstants.closedDrawingFillOpacity
-private let trackedLineHaloColor = DrawingOverlayStyleConstants.trackedLineHaloColor
-private let trackedLineHaloWidth = DrawingOverlayStyleConstants.trackedLineHaloWidth
 private let activeStartPointColor = DrawingOverlayStyleConstants.activeStartPointColor
 private let activeLatestPointColor = DrawingOverlayStyleConstants.activeLatestPointColor
 

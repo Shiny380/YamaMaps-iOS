@@ -882,12 +882,13 @@ final class MapShellController: CommunityMapOpenHandling {
         resolveMapSceneOpenRequestsIfPossible()
     }
 
-    func restoreCloudPlan(_ summary: GeoJSONPrivateDocumentListItem) async throws {
+    func restoreCloudPlan(_ summary: GeoJSONPrivateDocumentListItem) async throws -> SavedCanvas {
         guard let geoJSONSyncCoordinator else {
             throw GeoJSONHTTPError.networkFailure(underlying: URLError(.notConnectedToInternet))
         }
-        _ = try await geoJSONSyncCoordinator.restoreCloudOnlyPlan(userID: user.id, summary: summary)
+        let restored = try await geoJSONSyncCoordinator.restoreCloudOnlyPlan(userID: user.id, summary: summary)
         await refreshLibraryContent()
+        return restored
     }
 
     func saveCloudOnlyActivity(

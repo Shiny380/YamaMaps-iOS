@@ -63,7 +63,7 @@ struct MapScreenView: View {
     let onLoadSavedCanvas: (SavedCanvas) -> Void
     let onDeleteSavedCanvas: (SavedCanvas, Bool) async throws -> Void
     let onOpenCloudPlan: (CloudOnlyPlanRow) async throws -> Void
-    let onRestoreCloudPlan: (CloudOnlyPlanRow) async throws -> Void
+    let onRestoreCloudPlan: (CloudOnlyPlanRow) async throws -> SavedCanvas
     let onOpenCloudActivity: (CloudOnlyActivityRow) async throws -> Void
     let onRestoreRemoteActivity: (CloudOnlyActivityRow) async throws -> SavedRouteRecording?
     let onSaveCloudOnlyActivity: (CloudOnlyActivitySource, String, String) async throws -> SavedRouteRecording
@@ -181,7 +181,7 @@ struct MapScreenView: View {
         onLoadSavedCanvas: @escaping (SavedCanvas) -> Void,
         onDeleteSavedCanvas: @escaping (SavedCanvas, Bool) async throws -> Void,
         onOpenCloudPlan: @escaping (CloudOnlyPlanRow) async throws -> Void,
-        onRestoreCloudPlan: @escaping (CloudOnlyPlanRow) async throws -> Void,
+        onRestoreCloudPlan: @escaping (CloudOnlyPlanRow) async throws -> SavedCanvas,
         onOpenCloudActivity: @escaping (CloudOnlyActivityRow) async throws -> Void,
         onRestoreRemoteActivity: @escaping (CloudOnlyActivityRow) async throws -> SavedRouteRecording?,
         onSaveCloudOnlyActivity: @escaping (CloudOnlyActivitySource, String, String) async throws -> SavedRouteRecording,
@@ -668,6 +668,7 @@ struct MapScreenView: View {
                 drawingOverlayCameraVersion: drawingOverlayCameraVersion,
                 isDrawingOverlayReady: isDrawingOverlayReady,
                 displayedRoutePoints: input.uiState.isDisplayedRouteVisible ? (displayedSavedRecording?.points ?? []) : [],
+                isTrackingDisplayedRoute: canvasCoordinator.isTrackingDisplayedSavedRoute(),
                 activeRecordingPoints: input.uiState.activityState == .record ? recordingSnapshot.points : [],
                 geometryCameraRequest: geometryCameraRequest,
                 onStyleLoaded: handleStyleLoaded,
@@ -1538,12 +1539,14 @@ struct MapScreenView: View {
         }
     }
 
-    private func restoreCloudPlan(_ row: CloudOnlyPlanRow) async {
+    private func restoreCloudPlan(_ row: CloudOnlyPlanRow) async -> SavedCanvas? {
         do {
-            try await onRestoreCloudPlan(row)
+            let restoredCanvas = try await onRestoreCloudPlan(row)
             showToast("Plan restored")
+            return restoredCanvas
         } catch {
             showToast("Failed to restore plan")
+            return nil
         }
     }
 
@@ -2386,6 +2389,7 @@ private struct MapScreenSurfaceView: View {
     let drawingOverlayCameraVersion: Int
     let isDrawingOverlayReady: Bool
     let displayedRoutePoints: [RecordedTrackPoint]
+    let isTrackingDisplayedRoute: Bool
     let activeRecordingPoints: [RecordedTrackPoint]
     let geometryCameraRequest: MapSceneGeometryCameraRequest?
     let onStyleLoaded: (String?, String?) -> Void
@@ -2401,6 +2405,7 @@ private struct MapScreenSurfaceView: View {
                 state: MapSceneRenderSurfaceState(
                     input: input,
                     displayedRoutePoints: displayedRoutePoints,
+                    isTrackingDisplayedRoute: isTrackingDisplayedRoute,
                     activeRecordingPoints: activeRecordingPoints,
                     geometryCameraRequest: geometryCameraRequest
                 ),

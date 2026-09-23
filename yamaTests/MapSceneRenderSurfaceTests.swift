@@ -248,10 +248,12 @@ struct MapSceneRenderSurfaceTests {
         let state = MapSceneRenderSurfaceState(
             input: input,
             displayedRoutePoints: displayedRoutePoints,
+            isTrackingDisplayedRoute: true,
             activeRecordingPoints: activeRecordingPoints
         )
 
         #expect(state.displayedRoutePoints == displayedRoutePoints)
+        #expect(state.isTrackingDisplayedRoute)
         #expect(state.activeRecordingPoints == activeRecordingPoints)
     }
 
