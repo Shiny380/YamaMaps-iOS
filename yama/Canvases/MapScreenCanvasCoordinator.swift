@@ -197,7 +197,10 @@ final class MapScreenCanvasCoordinator {
             drawings: drawingCanvasState.drawings,
             trackedLineTarget: trackingState.trackedLineTarget,
             activeRecordingRegionID: context.recordingRegionID,
-            availableSavedRouteRecordingIDs: Set(context.savedRecordings.map(\.id))
+            availableSavedRouteRecordingIDs: Set(
+                context.savedRecordings.map(\.id)
+                    + (context.displayedSavedRecording.map { [$0.recording.id] } ?? [])
+            )
         )
     }
 
@@ -222,6 +225,16 @@ final class MapScreenCanvasCoordinator {
 
     func isLineTrackingActive() -> Bool {
         trackingState.trackedLineTarget != nil
+    }
+
+    func isTrackingDisplayedSavedRoute() -> Bool {
+        guard let displayedSavedRecording = context.displayedSavedRecording else {
+            return false
+        }
+        return isTrackingSavedRoute(
+            recordingID: displayedSavedRecording.recording.id,
+            trackedLineTarget: trackingState.trackedLineTarget
+        )
     }
 
     func currentCanvasSourceID() -> String? {
@@ -314,6 +327,18 @@ final class MapScreenCanvasCoordinator {
             return nil
         }
         return context.savedCanvases.first { $0.id == canvasID }
+    }
+
+    func replaceCurrentCloudOnlyPlan(with savedCanvas: SavedCanvas) {
+        dependencies.onLoadSavedCanvas(savedCanvas)
+        if let index = context.savedCanvases.firstIndex(where: { $0.id == savedCanvas.id }) {
+            context.savedCanvases[index] = savedCanvas
+        } else {
+            context.savedCanvases.append(savedCanvas)
+        }
+        presentationState.infoEditor.target = .savedCanvas(savedCanvas)
+        presentationState.infoEditor.isEditable = true
+        presentationState.infoEditor.isPresenting = true
     }
 
     func syncCanvasInfoEditorRestoration() {

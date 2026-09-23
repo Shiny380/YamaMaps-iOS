@@ -6,7 +6,7 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
     let actionDockSide: MapActionDockSide
     let planRows: [LibraryPlanRow]
     let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
-    let onCloudPlanRestoreRequested: (CloudOnlyPlanRow) async -> Void
+    let onCloudPlanRestoreRequested: (CloudOnlyPlanRow) async -> SavedCanvas?
 
     func body(content: Content) -> some View {
         @Bindable var coordinator = coordinator
@@ -27,7 +27,9 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                     onCanvasInfoRequested: coordinator.openSavedCanvasInfo,
                     onCanvasDeleteRequested: coordinator.deleteSavedCanvas,
                     onCloudPlanOpenRequested: onCloudPlanOpenRequested,
-                    onCloudPlanRestoreRequested: onCloudPlanRestoreRequested,
+                    onCloudPlanRestoreRequested: { row in
+                        _ = await onCloudPlanRestoreRequested(row)
+                    },
                     isShowingCanvasInfo: Binding(
                         get: {
                             coordinator.presentationState.infoEditor.isPresenting &&
@@ -138,14 +140,16 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 message: cloudUnavailableMessage,
                 actionTitle: "Restore plan",
                 action: {
-                    await onCloudPlanRestoreRequested(
+                    guard let restoredCanvas = await onCloudPlanRestoreRequested(
                         CloudOnlyPlanRow(
                             summary: source.summary,
                             inferredRegionID: coordinator.context.selectedTargetRegionID,
                             regionDisplayLabel: coordinator.context.activeRegionName ?? "Cloud"
                         )
-                    )
-                    coordinator.dismissCanvasInfoEditor()
+                    ) else {
+                        return
+                    }
+                    coordinator.replaceCurrentCloudOnlyPlan(with: restoredCanvas)
                 }
             )
         } else if let cloudUnavailableMessage {
@@ -207,7 +211,7 @@ extension View {
         actionDockSide: MapActionDockSide,
         planRows: [LibraryPlanRow],
         onCloudPlanOpenRequested: @escaping (CloudOnlyPlanRow) async -> Void,
-        onCloudPlanRestoreRequested: @escaping (CloudOnlyPlanRow) async -> Void
+        onCloudPlanRestoreRequested: @escaping (CloudOnlyPlanRow) async -> SavedCanvas?
     ) -> some View {
         modifier(
             MapScreenCanvasPresentationsModifier(

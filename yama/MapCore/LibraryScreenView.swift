@@ -912,7 +912,7 @@ struct LibraryScreenView: View {
 
     private func restoreCloudPlan(_ row: CloudOnlyPlanRow) async {
         do {
-            try await controller.restoreCloudPlan(row.summary)
+            _ = try await controller.restoreCloudPlan(row.summary)
             await reloadLibrary()
             showToast("Plan restored")
         } catch {

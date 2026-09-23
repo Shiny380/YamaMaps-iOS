@@ -91,6 +91,40 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(isTrackingSavedRoute(recordingID: recording.id, trackedLineTarget: coordinator.trackingState.trackedLineTarget))
     }
 
+    @Test func transientCloudActivityTrackingResolvesDisplayedRoute() {
+        let coordinator = makeCoordinator()
+        let recording = SavedRouteRecording(
+            id: "cloud-activity-1",
+            name: "Cloud route",
+            savedAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 1,
+            backingFileURL: URL(fileURLWithPath: "/tmp/cloud-activity.gpx"),
+            regionMetadata: RecordingRegionMetadata(regionID: "region-1", regionName: "Region", regionSlug: "region", source: "cloud")
+        )
+        let points = [
+            RecordedTrackPoint(latitude: 0, longitude: 0, timeEpochMilliseconds: 1),
+            RecordedTrackPoint(latitude: 0, longitude: 0.001, timeEpochMilliseconds: 2)
+        ]
+        let displayed = DisplayedSavedRecording(
+            recording: recording,
+            payload: RouteDisplayPayload(recordingID: recording.id, regionID: "region-1", name: recording.name, pointCount: points.count),
+            recordedDurationMilliseconds: nil,
+            stats: calculateRecordedRouteStats(points: points, recordedDurationMilliseconds: nil),
+            points: points,
+            isTransient: true
+        )
+        coordinator.updateContext(.init(
+            displayedSavedRecording: displayed,
+            recordingRegionID: "region-1"
+        ))
+
+        coordinator.startDisplayedSavedRouteTracking()
+
+        #expect(isTrackingSavedRoute(recordingID: recording.id, trackedLineTarget: coordinator.trackingState.trackedLineTarget))
+        #expect(coordinator.isTrackingDisplayedSavedRoute())
+        #expect(coordinator.resolvedTrackedLineDrawing() != nil)
+    }
+
     @Test func requestDrawingStatsDismissAppliesEditableDrawingInfoAndClosesSheet() {
         let coordinator = makeCoordinator()
         let drawing = MapDrawing(
@@ -198,6 +232,46 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(coordinator.canvasInfoCloudUnavailableMessage() == "Restore this plan locally to manage cloud sync.")
         #expect(coordinator.canvasInfoPublishUnavailableMessage() == "Save and sync this plan privately before publishing.")
         #expect(coordinator.currentCanvasInfoSheetCanvas().id == "cloud-cloud-plan")
+    }
+
+    @Test func restoringCurrentCloudOnlyPlanKeepsInfoSheetOpenWithLocalState() {
+        let savedCanvas = SavedCanvas(
+            id: "cloud-plan",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Restored", notes: "Notes"),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 2,
+            drawings: []
+        )
+        let session = DrawingCanvasSessionState()
+        session.loadedCanvasRegionID = savedCanvas.regionID
+        session.currentCloudOnlyPlanSource = CloudOnlyPlanSource(summary: GeoJSONPrivateDocumentListItem(
+            documentID: savedCanvas.id,
+            name: savedCanvas.name,
+            version: 1,
+            sizeBytes: 1,
+            publishedSlug: nil
+        ))
+        let coordinator = makeCoordinator(
+            drawingCanvasSession: session,
+            onLoadSavedCanvas: { canvas in
+                loadSavedCanvasIntoSession(
+                    regionID: canvas.regionID,
+                    savedCanvas: canvas,
+                    drawingCanvasSession: session
+                )
+            }
+        )
+        coordinator.openCanvasInfoFromMap()
+
+        coordinator.replaceCurrentCloudOnlyPlan(with: savedCanvas)
+
+        #expect(session.currentCanvasSourceID == savedCanvas.id)
+        #expect(session.currentCloudOnlyPlanSource == nil)
+        #expect(coordinator.presentationState.infoEditor.isPresenting)
+        #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(savedCanvas))
+        #expect(coordinator.canvasInfoCloudUnavailableMessage() == nil)
     }
 
     @Test func savePlanFromDraftInfoAppliesChangesBeforeOpeningSaveDialog() async {
@@ -439,7 +513,8 @@ struct MapScreenCanvasCoordinatorTests {
         drawingCanvasSession: DrawingCanvasSessionState? = nil,
         onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void = { _, _ in },
         onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas = { savedCanvas, _, _ in savedCanvas },
-        onManagedSavedCanvas: @escaping (SavedCanvas) -> Void = { _ in }
+        onManagedSavedCanvas: @escaping (SavedCanvas) -> Void = { _ in },
+        onLoadSavedCanvas: @escaping (SavedCanvas) -> Void = { _ in }
     ) -> MapScreenCanvasCoordinator {
         MapScreenCanvasCoordinator(
             dependencies: .init(
@@ -447,7 +522,7 @@ struct MapScreenCanvasCoordinatorTests {
                 recordingRepository: RecordingGPXRepository(),
                 onBeginDrawing: {},
                 onRequestCloseDrawing: { _ in },
-                onLoadSavedCanvas: { _ in },
+                onLoadSavedCanvas: onLoadSavedCanvas,
                 onDeleteSavedCanvas: { _, _ in },
                 onSaveActiveCanvas: { _, _, _, _ in nil },
                 onApplyDraftCanvasInfo: onApplyDraftCanvasInfo,
