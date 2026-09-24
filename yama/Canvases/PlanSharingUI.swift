@@ -99,11 +99,7 @@ struct GeoJSONDocumentSharingSection: View {
     @State private var response: GeoJSONDocumentMembersResponse?
     @State private var isLoading = false
     @State private var errorMessage: String?
-    @State private var searchQuery = ""
-    @State private var searchResults: [GeoJSONUserSearchResult] = []
-    @State private var isSearching = false
     @State private var activeUserID: String?
-    @State private var isShowingAddPeople = false
 
     var body: some View {
         Section("Sharing") {
@@ -137,12 +133,22 @@ struct GeoJSONDocumentSharingSection: View {
                 }
 
                 if context.canManage {
-                    Button("Add", systemImage: "person.badge.plus") {
-                        searchQuery = ""
-                        searchResults = []
-                        errorMessage = nil
-                        isShowingAddPeople = true
+                    NavigationLink {
+                        GeoJSONAddPeopleView(
+                            documentID: context.documentID,
+                            dataSource: dataSource,
+                            excludedUserIDs: excludedUserIDs,
+                            cachedAvatarData: cachedAvatarData,
+                            refreshAvatarData: refreshAvatarData,
+                            onAdded: {
+                                await loadMembers()
+                                await onChanged()
+                            }
+                        )
+                    } label: {
+                        Label("Add", systemImage: "person.badge.plus")
                     }
+                    .disabled(activeUserID != nil)
                 }
 
                 if context.isShared {
@@ -161,55 +167,14 @@ struct GeoJSONDocumentSharingSection: View {
         .task(id: context.documentID) {
             await loadMembers()
         }
-        .task(id: SearchTaskID(query: searchQuery, isPresented: isShowingAddPeople)) {
-            await debouncedSearch()
-        }
-        .sheet(isPresented: $isShowingAddPeople) {
-            NavigationStack {
-                List {
-                    Section {
-                        TextField("Search people", text: $searchQuery)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                    } footer: {
-                        Text("Search by username, display name or email.")
-                    }
 
-                    if isSearching {
-                        Section {
-                            HStack {
-                                Spacer()
-                                ProgressView()
-                                Spacer()
-                            }
-                        }
-                    } else if searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 {
-                        Section("Results") {
-                            ForEach(searchResults) { result in
-                                searchResultRow(result)
-                            }
-                        }
-                    }
-                }
-                .navigationTitle("Add people")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") {
-                            isShowingAddPeople = false
-                            searchQuery = ""
-                            searchResults = []
-                        }
-                    }
-                }
-            }
-            .presentationDetents([.medium, .large])
-        }
     }
 
-    private struct SearchTaskID: Hashable {
-        let query: String
-        let isPresented: Bool
+    private var excludedUserIDs: Set<String> {
+        Set(
+            [response?.owner.userID, context.currentUserID].compactMap { $0 }
+                + (response?.members.map(\.user.userID) ?? [])
+        )
     }
 
     private struct MemberGroup: Identifiable {
@@ -279,28 +244,6 @@ struct GeoJSONDocumentSharingSection: View {
         }
     }
 
-    @ViewBuilder
-    private func searchResultRow(_ result: GeoJSONUserSearchResult) -> some View {
-        HStack(spacing: 10) {
-            PublishedAuthorIdentityView(
-                author: result.memberUser.publishedAuthor,
-                secondaryText: "@\(result.username)",
-                avatarSize: 40,
-                cachedAvatarData: cachedAvatarData,
-                refreshAvatarData: refreshAvatarData
-            )
-            Spacer(minLength: 8)
-            Menu("Add") {
-                ForEach(GeoJSONDocumentPermission.allCases, id: \.rawValue) { permission in
-                    Button(permission.label) {
-                        Task { await addMember(result.userID, permission: permission) }
-                    }
-                }
-            }
-            .disabled(activeUserID != nil)
-        }
-    }
-
     private func identityRow(user: GeoJSONDocumentMemberUser, trailing: String) -> some View {
         HStack(spacing: 10) {
             PublishedAuthorIdentityView(
@@ -331,46 +274,6 @@ struct GeoJSONDocumentSharingSection: View {
             errorMessage = nil
         } catch {
             errorMessage = "Couldn't load sharing right now."
-        }
-    }
-
-    private func debouncedSearch() async {
-        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard context.canManage, isShowingAddPeople, query.count >= 3 else {
-            searchResults = []
-            isSearching = false
-            return
-        }
-
-        isSearching = true
-        do {
-            try await Task.sleep(for: .milliseconds(600))
-            try Task.checkCancellation()
-            let excluded = Set(
-                [response?.owner.userID, context.currentUserID].compactMap { $0 }
-                    + (response?.members.map(\.user.userID) ?? [])
-            )
-            searchResults = try await dataSource.searchUsers(query: query).filter { !excluded.contains($0.userID) }
-        } catch is CancellationError {
-            return
-        } catch {
-            searchResults = []
-        }
-        isSearching = false
-    }
-
-    private func addMember(_ userID: String, permission: GeoJSONDocumentPermission) async {
-        activeUserID = userID
-        defer { activeUserID = nil }
-        do {
-            try await dataSource.putDocumentMember(documentID: context.documentID, userID: userID, permission: permission)
-            searchQuery = ""
-            searchResults = []
-            isShowingAddPeople = false
-            await loadMembers()
-            await onChanged()
-        } catch {
-            errorMessage = "Couldn't add this person."
         }
     }
 
@@ -406,6 +309,128 @@ struct GeoJSONDocumentSharingSection: View {
             await onLeft()
         } catch {
             errorMessage = "Couldn't leave this plan."
+        }
+    }
+}
+
+@MainActor
+private struct GeoJSONAddPeopleView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let documentID: String
+    let dataSource: GeoJSONCloudAPI
+    let excludedUserIDs: Set<String>
+    let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
+    let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
+    let onAdded: () async -> Void
+
+    @State private var searchQuery = ""
+    @State private var searchResults: [GeoJSONUserSearchResult] = []
+    @State private var isSearching = false
+    @State private var activeUserID: String?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        List {
+            Section {
+                TextField("Search people", text: $searchQuery)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            } footer: {
+                Text("Search by username, display name or email.")
+            }
+
+            if let errorMessage {
+                Section {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+            }
+
+            if isSearching {
+                Section {
+                    HStack {
+                        Spacer()
+                        ProgressView()
+                        Spacer()
+                    }
+                }
+            } else if searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 {
+                Section("Results") {
+                    ForEach(searchResults) { result in
+                        searchResultRow(result)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Add people")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: searchQuery) {
+            await debouncedSearch()
+        }
+    }
+
+    @ViewBuilder
+    private func searchResultRow(_ result: GeoJSONUserSearchResult) -> some View {
+        HStack(spacing: 10) {
+            PublishedAuthorIdentityView(
+                author: result.memberUser.publishedAuthor,
+                secondaryText: "@\(result.username)",
+                avatarSize: 40,
+                cachedAvatarData: cachedAvatarData,
+                refreshAvatarData: refreshAvatarData
+            )
+            Spacer(minLength: 8)
+            Menu("Add") {
+                ForEach(GeoJSONDocumentPermission.allCases, id: \.rawValue) { permission in
+                    Button(permission.label) {
+                        Task { await addMember(result.userID, permission: permission) }
+                    }
+                }
+            }
+            .disabled(activeUserID != nil)
+        }
+    }
+
+    private func debouncedSearch() async {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard query.count >= 3 else {
+            searchResults = []
+            isSearching = false
+            errorMessage = nil
+            return
+        }
+
+        do {
+            try await Task.sleep(for: .milliseconds(600))
+            try Task.checkCancellation()
+            isSearching = true
+            defer { isSearching = false }
+            searchResults = try await dataSource.searchUsers(query: query)
+                .filter { !excludedUserIDs.contains($0.userID) }
+            errorMessage = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            searchResults = []
+            errorMessage = "Couldn't search users."
+        }
+    }
+
+    private func addMember(_ userID: String, permission: GeoJSONDocumentPermission) async {
+        activeUserID = userID
+        defer { activeUserID = nil }
+        do {
+            try await dataSource.putDocumentMember(
+                documentID: documentID,
+                userID: userID,
+                permission: permission
+            )
+            await onAdded()
+            dismiss()
+        } catch {
+            errorMessage = "Couldn't add this person."
         }
     }
 }
