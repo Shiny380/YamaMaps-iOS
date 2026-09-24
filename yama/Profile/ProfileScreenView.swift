@@ -10,6 +10,7 @@ struct ProfileScreenView: View {
     @Environment(\.openURL) private var openURL
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var isAvatarProcessing = false
+    @State private var isAvatarPreviewPresented = false
 
     var body: some View {
         Group {
@@ -111,6 +112,14 @@ struct ProfileScreenView: View {
         } message: {
             Text(model.noticeMessage ?? "")
         }
+        .fullScreenCover(isPresented: $isAvatarPreviewPresented) {
+            if let data = model.displayedAvatarData {
+                ProfileAvatarPreviewView(
+                    data: data,
+                    onDismiss: { isAvatarPreviewPresented = false }
+                )
+            }
+        }
     }
 
     private var navigationTitle: String {
@@ -152,6 +161,13 @@ struct ProfileScreenView: View {
                             fallbackText: model.avatarFallbackText,
                             size: 96
                         )
+                        .contentShape(Circle())
+                        .onTapGesture {
+                            if model.displayedAvatarData != nil {
+                                isAvatarPreviewPresented = true
+                            }
+                        }
+
 
                         VStack(alignment: .leading, spacing: 4) {
                             if let displayName = profile.displayName,
@@ -286,6 +302,8 @@ struct ProfileScreenView: View {
                                     ? "Add profile photo"
                                     : "Change profile photo"
                             )
+                            .buttonStyle(.plain)
+                            .contentShape(Circle())
                             .disabled(!editingEnabled)
                         }
 
@@ -293,6 +311,7 @@ struct ProfileScreenView: View {
                             Button("Remove photo", role: .destructive) {
                                 model.removeAvatar()
                             }
+                            .buttonStyle(.borderless)
                             .disabled(!editingEnabled)
                         }
                     }
@@ -525,6 +544,44 @@ private struct ProfileFieldErrorText: View {
         Text(message)
             .font(.caption)
             .foregroundStyle(.red)
+    }
+}
+
+private struct ProfileAvatarPreviewView: View {
+    let data: Data
+    let onDismiss: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onDismiss)
+
+            if let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(20)
+            }
+
+            VStack {
+                HStack {
+                    Spacer()
+                    Button(action: onDismiss) {
+                        Image(systemName: "xmark")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(.black.opacity(0.45), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close profile photo")
+                }
+                Spacer()
+            }
+            .padding()
+        }
     }
 }
 

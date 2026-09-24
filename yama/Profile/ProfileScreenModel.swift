@@ -274,9 +274,7 @@ final class ProfileScreenModel {
             showDiscardConfirmation = false
             loadErrorMessage = nil
             await loadAvatar(for: savedProfile, refreshRemote: false)
-            noticeMessage = currentEditor.mode == .create
-                ? "Profile created."
-                : "Profile updated."
+            noticeMessage = nil
         } catch {
             handleSaveFailure(error)
         }
@@ -308,7 +306,7 @@ final class ProfileScreenModel {
             editor = nil
             avatarData = nil
             avatarDataPath = nil
-            noticeMessage = "Profile deleted."
+            noticeMessage = nil
         } catch {
             noticeMessage = "Unable to delete profile. Check your connection and try again."
         }
