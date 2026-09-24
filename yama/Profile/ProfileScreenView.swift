@@ -11,6 +11,7 @@ struct ProfileScreenView: View {
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var isAvatarProcessing = false
     @State private var isAvatarPreviewPresented = false
+    @State private var avatarCropSource: ProfileAvatarCropSource?
 
     var body: some View {
         Group {
@@ -65,11 +66,12 @@ struct ProfileScreenView: View {
                 }
 
                 do {
-                    guard let data = try await item.loadTransferable(type: Data.self) else {
+                    guard let data = try await item.loadTransferable(type: Data.self),
+                          let image = UIImage(data: data) else {
                         model.showNotice("Unable to read the selected image.")
                         return
                     }
-                    model.selectAvatar(data: data)
+                    avatarCropSource = ProfileAvatarCropSource(image: image)
                 } catch {
                     model.showNotice("Unable to read the selected image.")
                 }
@@ -119,6 +121,26 @@ struct ProfileScreenView: View {
                     onDismiss: { isAvatarPreviewPresented = false }
                 )
             }
+        }
+        .fullScreenCover(item: $avatarCropSource) { source in
+            ProfileAvatarCropView(
+                image: source.image,
+                onCropped: { croppedImage in
+                    avatarCropSource = nil
+                    guard let data = croppedImage.jpegData(compressionQuality: 1) else {
+                        model.showNotice("Unable to process the cropped image.")
+                        return
+                    }
+                    model.selectAvatar(data: data)
+                },
+                onCancel: {
+                    avatarCropSource = nil
+                },
+                onFailure: {
+                    avatarCropSource = nil
+                    model.showNotice("Unable to crop the selected image.")
+                }
+            )
         }
     }
 
@@ -547,6 +569,11 @@ private struct ProfileFieldErrorText: View {
             .font(.caption)
             .foregroundStyle(.red)
     }
+}
+
+private struct ProfileAvatarCropSource: Identifiable {
+    let id = UUID()
+    let image: UIImage
 }
 
 private struct ProfileAvatarPreviewView: View {
