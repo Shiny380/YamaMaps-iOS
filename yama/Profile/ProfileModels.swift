@@ -39,7 +39,7 @@ struct ProfileFieldErrors: Equatable, Sendable {
     }
 }
 
-struct ProcessedProfileAvatar: Equatable, Sendable {
+nonisolated struct ProcessedProfileAvatar: Equatable, Sendable {
     let data: Data
     let mimeType: String
     let fileExtension: String

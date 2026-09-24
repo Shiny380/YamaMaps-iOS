@@ -3,10 +3,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-let profileAvatarMaxDimension: CGFloat = 1024
-let profileAvatarMaxBytes = 5 * 1024 * 1024
-
-enum ProfileAvatarProcessingError: Error, Equatable, LocalizedError {
+nonisolated enum ProfileAvatarProcessingError: Error, Equatable, LocalizedError {
     case invalidImage
     case encodingFailed
     case tooLarge
@@ -23,8 +20,8 @@ enum ProfileAvatarProcessingError: Error, Equatable, LocalizedError {
     }
 }
 
-struct ProfileAvatarProcessor: Sendable {
-    func process(_ sourceData: Data) throws -> ProcessedProfileAvatar {
+nonisolated struct ProfileAvatarProcessor: Sendable {
+    nonisolated func process(_ sourceData: Data) throws -> ProcessedProfileAvatar {
         guard let imageSource = CGImageSourceCreateWithData(sourceData as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil)
                 as? [CFString: Any],
@@ -65,7 +62,7 @@ struct ProfileAvatarProcessor: Sendable {
                 continue
             }
             encodedAnyImage = true
-            if data.count <= profileAvatarMaxBytes {
+            if data.count <= 5 * 1024 * 1024 {
                 return ProcessedProfileAvatar(
                     data: data,
                     mimeType: "image/jpeg",
@@ -80,7 +77,7 @@ struct ProfileAvatarProcessor: Sendable {
         throw ProfileAvatarProcessingError.tooLarge
     }
 
-    private func flattenOnWhiteBackground(
+    private nonisolated func flattenOnWhiteBackground(
         _ image: CGImage
     ) throws -> CGImage {
         let colorSpace = CGColorSpaceCreateDeviceRGB()
@@ -113,7 +110,7 @@ struct ProfileAvatarProcessor: Sendable {
         return flattenedImage
     }
 
-    private func jpegData(
+    private nonisolated func jpegData(
         for image: CGImage,
         quality: CGFloat
     ) -> Data? {
@@ -141,10 +138,10 @@ struct ProfileAvatarProcessor: Sendable {
     }
 }
 
-func profileAvatarTargetSize(
+nonisolated func profileAvatarTargetSize(
     width: CGFloat,
     height: CGFloat,
-    maxDimension: CGFloat = profileAvatarMaxDimension
+    maxDimension: CGFloat = 1024
 ) -> CGSize {
     precondition(width > 0 && height > 0)
     precondition(maxDimension > 0)
