@@ -609,6 +609,7 @@ private struct DrawingPaletteOverflowToggleButton: View {
 
 struct CanvasPickerSheetView: View {
     let rows: [LibraryPlanRow]
+    let currentUserID: String = ""
     let currentCanvasID: String?
     let regionName: String?
     let hasWipCanvas: Bool
@@ -626,10 +627,19 @@ struct CanvasPickerSheetView: View {
     let canvasInfoSheet: (SavedCanvas) -> AnyView
     @State private var selectedCanvasInfo: SavedCanvas?
     @State private var pendingDeleteConfirmation: SavedCanvasDeleteConfirmationState?
+    @State private var ownershipFilter: PlanOwnershipFilter = .all
+
+    private var filteredRows: [LibraryPlanRow] {
+        rows.filter { ownershipFilter.includes(isShared: planRowIsShared($0, currentUserID: currentUserID)) }
+    }
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    PlanOwnershipFilterView(selection: $ownershipFilter)
+                }
+
                 if hasWipCanvas {
                     Section("Current draft") {
                         Button(canvasPickerOpenWIPLabel(), action: onOpenWipCanvas)
@@ -637,11 +647,11 @@ struct CanvasPickerSheetView: View {
                 }
 
                 Section {
-                    if rows.isEmpty {
+                    if filteredRows.isEmpty {
                         Text(canvasPickerEmptyMessage())
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(rows, id: \.id) { row in
+                        ForEach(filteredRows, id: \.id) { row in
                             switch row {
                             case let .local(local):
                                 LibraryCanvasRowView(
@@ -658,6 +668,7 @@ struct CanvasPickerSheetView: View {
                             case let .cloud(cloud):
                                 LibraryCloudOnlyPlanRowView(
                                     row: cloud,
+                                    currentUserID: currentUserID,
                                     onOpenRequested: { await onCloudPlanOpenRequested(cloud) },
                                     onRestoreRequested: { await onCloudPlanRestoreRequested(cloud) }
                                 )
@@ -778,6 +789,7 @@ struct CanvasInfoDetailsSectionView: View {
     @Binding var title: String
     @Binding var notes: String
     let requiresNonBlankTitle: Bool
+    var isEditable = true
     @FocusState.Binding var focusedField: CanvasInfoDetailsField?
 
     private var isTitleMissing: Bool {
@@ -786,12 +798,17 @@ struct CanvasInfoDetailsSectionView: View {
 
     var body: some View {
         Section("Details") {
-            TextField(canvasInfoTitleFieldLabel(), text: $title)
-                .focused($focusedField, equals: .title)
-            TextField("Notes", text: $notes, axis: .vertical)
-                .focused($focusedField, equals: .notes)
-                .lineLimit(4, reservesSpace: true)
-            if isTitleMissing {
+            if isEditable {
+                TextField(canvasInfoTitleFieldLabel(), text: $title)
+                    .focused($focusedField, equals: .title)
+                TextField("Notes", text: $notes, axis: .vertical)
+                    .focused($focusedField, equals: .notes)
+                    .lineLimit(4, reservesSpace: true)
+            } else {
+                LabeledContent("Title", value: title.isEmpty ? "—" : title)
+                LabeledContent("Notes", value: notes.isEmpty ? "—" : notes)
+            }
+            if isTitleMissing && isEditable {
                 Text(canvasInfoRequiredTitleMessage())
                     .font(.footnote)
                     .foregroundStyle(.red)

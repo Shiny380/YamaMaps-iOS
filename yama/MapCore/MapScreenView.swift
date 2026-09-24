@@ -68,10 +68,13 @@ struct MapScreenView: View {
     let onRestoreRemoteActivity: (CloudOnlyActivityRow) async throws -> SavedRouteRecording?
     let onSaveCloudOnlyActivity: (CloudOnlyActivitySource, String, String) async throws -> SavedRouteRecording
     let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?, _ intent: CanvasSaveIntent) async throws -> SavedCanvas?
+    let onSaveSharedCanvasCopy: (SavedCanvas) async throws -> SavedCanvas
+    let onRefreshPlanSharing: () async -> Void
     let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
     let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
     let onManagedSavedCanvas: (SavedCanvas) -> Void
     let geoJSONSyncCoordinator: GeoJSONSyncCoordinator?
+    let geoJSONSharingDataSource: GeoJSONCloudAPI?
     let canvasPublishController: CanvasPublishController?
     let planRegionResolver: PlanRegionResolver
     let onImportGeoJSONCanvas: (ImportedCanvasPayload) throws -> SavedCanvas
@@ -188,10 +191,13 @@ struct MapScreenView: View {
         onRestoreRemoteActivity: @escaping (CloudOnlyActivityRow) async throws -> SavedRouteRecording?,
         onSaveCloudOnlyActivity: @escaping (CloudOnlyActivitySource, String, String) async throws -> SavedRouteRecording,
         onSaveActiveCanvas: @escaping (_ name: String, _ notes: String?, _ overwriteCanvasID: String?, _ intent: CanvasSaveIntent) async throws -> SavedCanvas?,
+        onSaveSharedCanvasCopy: @escaping (SavedCanvas) async throws -> SavedCanvas = { $0 },
+        onRefreshPlanSharing: @escaping () async -> Void = {},
         onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void,
         onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas,
         onManagedSavedCanvas: @escaping (SavedCanvas) -> Void,
         geoJSONSyncCoordinator: GeoJSONSyncCoordinator?,
+        geoJSONSharingDataSource: GeoJSONCloudAPI? = nil,
         canvasPublishController: CanvasPublishController?,
         planRegionResolver: PlanRegionResolver,
         onImportGeoJSONCanvas: @escaping (ImportedCanvasPayload) throws -> SavedCanvas,
@@ -250,10 +256,13 @@ struct MapScreenView: View {
         self.onRestoreRemoteActivity = onRestoreRemoteActivity
         self.onSaveCloudOnlyActivity = onSaveCloudOnlyActivity
         self.onSaveActiveCanvas = onSaveActiveCanvas
+        self.onSaveSharedCanvasCopy = onSaveSharedCanvasCopy
+        self.onRefreshPlanSharing = onRefreshPlanSharing
         self.onApplyDraftCanvasInfo = onApplyDraftCanvasInfo
         self.onUpdateSavedCanvasInfo = onUpdateSavedCanvasInfo
         self.onManagedSavedCanvas = onManagedSavedCanvas
         self.geoJSONSyncCoordinator = geoJSONSyncCoordinator
+        self.geoJSONSharingDataSource = geoJSONSharingDataSource
         self.canvasPublishController = canvasPublishController
         self.planRegionResolver = planRegionResolver
         self.onImportGeoJSONCanvas = onImportGeoJSONCanvas
@@ -280,6 +289,8 @@ struct MapScreenView: View {
                 onLoadSavedCanvas: onLoadSavedCanvas,
                 onDeleteSavedCanvas: onDeleteSavedCanvas,
                 onSaveActiveCanvas: onSaveActiveCanvas,
+                onSaveSharedCanvasCopy: onSaveSharedCanvasCopy,
+                onRefreshPlanSharing: onRefreshPlanSharing,
                 onApplyDraftCanvasInfo: onApplyDraftCanvasInfo,
                 onUpdateSavedCanvasInfo: onUpdateSavedCanvasInfo,
                 onManagedSavedCanvas: onManagedSavedCanvas,
@@ -916,6 +927,8 @@ struct MapScreenView: View {
             coordinator: canvasCoordinator,
             actionDockSide: input.uiState.actionDockSide,
             planRows: mapPlanRows,
+            currentUserID: currentUserID,
+            sharingDataSource: geoJSONSharingDataSource,
             onCloudPlanOpenRequested: openCloudPlan,
             onCloudPlanRestoreRequested: restoreCloudPlan,
             cachedAvatarData: cachedProfileAvatarData,

@@ -83,6 +83,10 @@ final class MapShellController: CommunityMapOpenHandling {
         GeoJSONCloudAPI(client: client)
     }
 
+    var geoJSONSharingDataSource: GeoJSONCloudAPI? {
+        geoJSONCloudAPI
+    }
+
     @ObservationIgnored
     private lazy var activityCloudAPI: ActivityCloudAPI? = authenticatedHTTPClient.map { client in
         ActivityCloudAPI(client: client)
@@ -916,6 +920,38 @@ final class MapShellController: CommunityMapOpenHandling {
         return restored
     }
 
+    func saveSharedCanvasCopy(_ canvas: SavedCanvas) async throws -> SavedCanvas {
+        let copy: SavedCanvas
+        if let geoJSONSyncCoordinator {
+            copy = try await geoJSONSyncCoordinator.saveCanvasAndScheduleSync(
+                userID: user.id,
+                regionID: canvas.regionID,
+                canvasID: nil,
+                name: canvas.name,
+                notes: canvas.notes,
+                drawings: canvas.drawings,
+                syncNewCanvas: false
+            )
+        } else {
+            copy = try canvasRepository.saveCanvas(
+                userID: user.id,
+                regionID: canvas.regionID,
+                canvasID: nil,
+                name: canvas.name,
+                notes: canvas.notes,
+                drawings: canvas.drawings
+            )
+        }
+        refreshSavedCanvasesForSelectedRegion()
+        await refreshLibraryContent()
+        return copy
+    }
+
+    func refreshPlanSharingState() async {
+        await refreshLibraryFromServerIfLoaded()
+        refreshSavedCanvasesForSelectedRegion()
+    }
+
     func saveCloudOnlyActivity(
         source: CloudOnlyActivitySource,
         requestedName: String,
@@ -1668,8 +1704,10 @@ final class MapShellController: CommunityMapOpenHandling {
             userID: user.id,
             summary: GeoJSONPrivateDocumentListItem(
                 documentID: documentID,
+                ownerUserID: savedCanvas.cloud.ownerUserID ?? "",
                 name: savedCanvas.name,
                 version: version,
+                permission: savedCanvas.cloud.permission ?? .manager,
                 sizeBytes: savedCanvas.cloud.cloudSizeBytes ?? 0,
                 publishedSlug: savedCanvas.publish.publishedSlug
             ),

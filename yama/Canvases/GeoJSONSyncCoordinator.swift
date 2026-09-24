@@ -72,8 +72,12 @@ protocol GeoJSONPrivateCloudDataSource {
     func listPrivateDocuments() async throws -> GeoJSONPrivateDocumentListResponse
     func downloadPrivateDocumentGeoJSON(documentID: String) async throws -> String
     func createPrivateDocument(geoJSON: String) async throws -> GeoJSONPrivateDocumentUpsertResponse
-    func updatePrivateDocument(documentID: String, geoJSON: String) async throws -> GeoJSONPrivateDocumentUpsertResponse
-    func deletePrivateDocument(documentID: String) async throws
+    func updatePrivateDocument(
+        documentID: String,
+        geoJSON: String,
+        expectedVersion: Int?
+    ) async throws -> GeoJSONPrivateDocumentUpsertResponse
+    func deletePrivateDocument(documentID: String, expectedVersion: Int?) async throws
 }
 
 extension CanvasRepository: SavedCanvasStoring {}
@@ -312,6 +316,9 @@ final class GeoJSONSyncCoordinator {
         drawings: [MapDrawing]
     ) throws -> SavedCanvas {
         let now = nowProvider()
+        guard source.summary.permission.canEditDocument else {
+            throw GeoJSONSharedPlanError.readOnly
+        }
         let savedCanvas = SavedCanvas(
             id: uuidProvider(),
             userID: userID,
@@ -325,6 +332,8 @@ final class GeoJSONSyncCoordinator {
                 cloudDocumentID: source.summary.documentID,
                 cloudVersion: source.summary.version,
                 cloudSizeBytes: source.summary.sizeBytes,
+                ownerUserID: source.summary.ownerUserID,
+                permission: source.summary.permission,
                 cloudSyncDirty: true,
                 syncStatus: .dirty
             )
@@ -370,9 +379,15 @@ final class GeoJSONSyncCoordinator {
         guard let documentID = canvas.cloud.cloudDocumentID?.trimmedNonEmpty else {
             return try persistAndReturn(normalizeLocalOnlyCanvas(canvas))
         }
+        guard !canvas.isSharedPlan else {
+            throw GeoJSONSharedPlanError.useLeavePlan
+        }
 
         do {
-            try await cloudDataSource.deletePrivateDocument(documentID: documentID)
+            try await cloudDataSource.deletePrivateDocument(
+                documentID: documentID,
+                expectedVersion: canvas.cloud.cloudVersion
+            )
             try remoteCacheStore.remove(userID: userID, documentID: documentID)
             let updated = normalizeLocalOnlyCanvas(
                 canvas.copying(publish: SavedCanvasPublishState())
@@ -386,6 +401,8 @@ final class GeoJSONSyncCoordinator {
                         cloudDocumentID: $0.cloudDocumentID,
                         cloudVersion: $0.cloudVersion,
                         cloudSizeBytes: $0.cloudSizeBytes,
+                ownerUserID: $0.ownerUserID,
+                permission: $0.permission,
                         cloudSyncDirty: $0.cloudSyncDirty,
                         syncStatus: .error,
                         syncErrorCode: error.toSavedCanvasCloudErrorCode(),
@@ -441,6 +458,8 @@ final class GeoJSONSyncCoordinator {
                     cloudDocumentID: $0.cloudDocumentID,
                     cloudVersion: $0.cloudVersion,
                     cloudSizeBytes: $0.cloudSizeBytes,
+                ownerUserID: $0.ownerUserID,
+                permission: $0.permission,
                     cloudSyncDirty: true,
                     syncStatus: .dirty,
                     syncErrorCode: nil,
@@ -523,13 +542,29 @@ final class GeoJSONSyncCoordinator {
             return try persistAndReturn(markClean(canvas, remote: remote))
         }
 
-        return try await performCloudUpsert(
-            canvas: canvas,
-            executeRequest: { [cloudDataSource] payload in
-                try await cloudDataSource.updatePrivateDocument(documentID: documentID, geoJSON: payload)
-            },
-            bumpBeforeReschedule: true
-        )
+        if !remote.permission.canEditDocument {
+            return try await overwriteLocalWithRemote(canvas: canvas, remote: remote)
+        }
+
+        do {
+            return try await performCloudUpsert(
+                canvas: canvas,
+                executeRequest: { [cloudDataSource] payload in
+                    try await cloudDataSource.updatePrivateDocument(
+                        documentID: documentID,
+                        geoJSON: payload,
+                        expectedVersion: remote.version
+                    )
+                },
+                bumpBeforeReschedule: true
+            )
+        } catch let error as GeoJSONHTTPError {
+            guard case .conflict = error,
+                  let refreshedRemote = try await findRemoteDocument(documentID: documentID) else {
+                throw error
+            }
+            return try persistAndReturn(markConflict(canvas, remote: refreshedRemote))
+        }
     }
 
     private func performCloudUpsert(
@@ -585,6 +620,8 @@ final class GeoJSONSyncCoordinator {
                 cloudDocumentID: response.documentID,
                 cloudVersion: response.version,
                 cloudSizeBytes: latestLocal.cloud.cloudSizeBytes,
+                ownerUserID: latestLocal.cloud.ownerUserID ?? latestLocal.userID,
+                permission: latestLocal.cloud.permission ?? .manager,
                 cloudSyncDirty: changedDuringUpload,
                 syncStatus: changedDuringUpload ? .dirty : .clean,
                 syncErrorCode: nil,
@@ -669,6 +706,8 @@ final class GeoJSONSyncCoordinator {
                 cloudDocumentID: remote.documentID,
                 cloudVersion: remote.version,
                 cloudSizeBytes: remote.sizeBytes,
+                ownerUserID: remote.ownerUserID,
+                permission: remote.permission,
                 cloudSyncDirty: false,
                 syncStatus: .clean,
                 syncErrorCode: nil,
@@ -710,6 +749,8 @@ final class GeoJSONSyncCoordinator {
                 cloudDocumentID: $0.cloudDocumentID,
                 cloudVersion: $0.cloudVersion,
                 cloudSizeBytes: $0.cloudSizeBytes,
+                ownerUserID: $0.ownerUserID,
+                permission: $0.permission,
                 cloudSyncDirty: true,
                 syncStatus: .error,
                 syncErrorCode: error.toSavedCanvasCloudErrorCode(),
@@ -732,6 +773,8 @@ final class GeoJSONSyncCoordinator {
                 cloudDocumentID: $0.cloudDocumentID,
                 cloudVersion: $0.cloudVersion,
                 cloudSizeBytes: $0.cloudSizeBytes,
+                ownerUserID: $0.ownerUserID,
+                permission: $0.permission,
                 cloudSyncDirty: $0.cloudSyncDirty,
                 syncStatus: .syncing,
                 syncErrorCode: nil,
@@ -757,6 +800,8 @@ final class GeoJSONSyncCoordinator {
                 cloudDocumentID: nil,
                 cloudVersion: nil,
                 cloudSizeBytes: nil,
+                ownerUserID: nil,
+                permission: nil,
                 cloudSyncDirty: false,
                 syncStatus: .localOnly,
                 syncErrorCode: nil,
@@ -784,6 +829,8 @@ final class GeoJSONSyncCoordinator {
                 cloudDocumentID: $0.cloudDocumentID,
                 cloudVersion: $0.cloudVersion,
                 cloudSizeBytes: remote?.sizeBytes ?? $0.cloudSizeBytes,
+                ownerUserID: remote?.ownerUserID ?? $0.ownerUserID,
+                permission: remote?.permission ?? $0.permission,
                 cloudSyncDirty: false,
                 syncStatus: .clean,
                 syncErrorCode: nil,
@@ -804,6 +851,8 @@ final class GeoJSONSyncCoordinator {
                 cloudDocumentID: $0.cloudDocumentID,
                 cloudVersion: $0.cloudVersion,
                 cloudSizeBytes: remote?.sizeBytes ?? $0.cloudSizeBytes,
+                ownerUserID: remote?.ownerUserID ?? $0.ownerUserID,
+                permission: remote?.permission ?? $0.permission,
                 cloudSyncDirty: true,
                 syncStatus: .dirty,
                 syncErrorCode: nil,
@@ -824,6 +873,8 @@ final class GeoJSONSyncCoordinator {
                 cloudDocumentID: $0.cloudDocumentID,
                 cloudVersion: $0.cloudVersion,
                 cloudSizeBytes: remote.sizeBytes,
+                ownerUserID: remote.ownerUserID,
+                permission: remote.permission,
                 cloudSyncDirty: false,
                 syncStatus: .outOfDate,
                 syncErrorCode: nil,
@@ -844,6 +895,8 @@ final class GeoJSONSyncCoordinator {
                 cloudDocumentID: $0.cloudDocumentID,
                 cloudVersion: $0.cloudVersion,
                 cloudSizeBytes: remote.sizeBytes,
+                ownerUserID: remote.ownerUserID,
+                permission: remote.permission,
                 cloudSyncDirty: true,
                 syncStatus: .conflict,
                 syncErrorCode: nil,
@@ -863,6 +916,8 @@ final class GeoJSONSyncCoordinator {
             cloudDocumentID: nil,
             cloudVersion: nil,
             cloudSizeBytes: nil,
+            ownerUserID: nil,
+            permission: nil,
             cloudSyncDirty: false,
             syncStatus: .localOnly,
             syncErrorCode: nil,
@@ -960,6 +1015,8 @@ private extension SavedCanvasCloudState {
             cloudDocumentID: cloudDocumentID,
             cloudVersion: cloudVersion,
             cloudSizeBytes: cloudSizeBytes,
+            ownerUserID: ownerUserID,
+            permission: permission,
             cloudSyncDirty: true,
             syncStatus: .dirty,
             syncErrorCode: nil,
@@ -1001,5 +1058,20 @@ private extension String {
     var trimmedNonEmpty: String? {
         let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+
+enum GeoJSONSharedPlanError: LocalizedError {
+    case readOnly
+    case useLeavePlan
+
+    var errorDescription: String? {
+        switch self {
+        case .readOnly:
+            "This shared plan is view-only. Save a copy to edit it."
+        case .useLeavePlan:
+            "Use Leave plan to remove a shared plan."
+        }
     }
 }

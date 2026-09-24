@@ -154,6 +154,7 @@ struct LibraryScreenView: View {
     @SceneStorage(librarySelectedTabStorageKey)
     private var selectedTabRawValue = resolveLibraryTab(savedKey: nil)
     @State private var toastMessage: String?
+    @State private var planOwnershipFilter: PlanOwnershipFilter = .all
     @State private var syncFeedbackID = 0
     @State private var isSyncFeedbackSuccess = false
     @State private var canvasInfoEditor = LibraryCanvasInfoEditorState()
@@ -244,6 +245,8 @@ struct LibraryScreenView: View {
     private var libraryContent: some View {
         LibraryScreenContentView(
             selectedTab: selectedTab,
+            planOwnershipFilter: $planOwnershipFilter,
+            currentUserID: controller.user.id,
             isLoading: controller.libraryStore.isLoadingInitial,
             emptyMessage: emptyMessage,
             content: controller.libraryStore.content,
@@ -730,12 +733,43 @@ struct LibraryScreenView: View {
     }
 
     private func libraryCanvasInfoSheet(_ savedCanvas: SavedCanvas) -> some View {
-        CanvasInfoSheetView(
+        let currentCanvas = canvasInfoEditor.savedCanvas ?? savedCanvas
+        let sharingContext: GeoJSONDocumentSharingContext? = {
+            guard let documentID = currentCanvas.cloud.cloudDocumentID else {
+                return nil
+            }
+            return GeoJSONDocumentSharingContext(
+                documentID: documentID,
+                ownerUserID: currentCanvas.cloud.ownerUserID ?? currentCanvas.userID,
+                permission: currentCanvas.effectiveCloudPermission,
+                currentUserID: controller.user.id
+            )
+        }()
+        return CanvasInfoSheetView(
             canvas: { canvasInfoEditor.savedCanvas ?? savedCanvas },
             title: $canvasInfoEditor.title,
             notes: $canvasInfoEditor.notes,
             requiresNonBlankTitle: canvasInfoEditor.target?.requiresNonBlankTitle == true,
             stats: buildCanvasInfoStats(drawings: savedCanvas.drawings),
+            isEditable: currentCanvas.canEditCloudDocument,
+            sharingContext: sharingContext,
+            sharingDataSource: controller.geoJSONSharingDataSource,
+            onSharingChanged: {
+                await controller.refreshPlanSharingState()
+                await reloadLibrary()
+            },
+            onLeftSharedPlan: {
+                try? await controller.deleteSavedCanvas(currentCanvas, deleteCloudCopy: false)
+                dismissCanvasInfoEditor()
+                await controller.refreshPlanSharingState()
+                await reloadLibrary()
+            },
+            onSaveSharedCopy: currentCanvas.isSharedPlan
+                ? {
+                    _ = try? await controller.saveSharedCanvasCopy(currentCanvas)
+                    await reloadLibrary()
+                }
+                : nil,
             onCancel: cancelCanvasInfoDismiss,
             onDismiss: requestCanvasInfoDismiss,
             onApplyChanges: { try await applyCanvasInfoChanges() },
@@ -757,7 +791,9 @@ struct LibraryScreenView: View {
             onPatchPublishMetadata: { canvas, request in try await patchPublishMetadata(canvas, request: request) },
             onRebuildPublishedSnapshot: rebuildPublishedSnapshot,
             onUnpublishRequested: unpublishDocument,
-            availability: CanvasInfoSheetAvailability()
+            availability: CanvasInfoSheetAvailability(),
+            cachedAvatarData: controller.cachedProfileAvatarData(path:),
+            refreshAvatarData: controller.refreshProfileAvatarData(path:)
         )
     }
 

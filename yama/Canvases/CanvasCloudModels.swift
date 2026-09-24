@@ -28,6 +28,9 @@ func resolveCanvasSaveIntent(
     guard let cloudOnlyPlanSource else {
         return .standard
     }
+    if !cloudOnlyPlanSource.summary.permission.canEditDocument {
+        return .createCopy(syncToCloud: syncCopyToCloud)
+    }
     return switch choice {
     case .updateCloud: .updateCloudOnly(cloudOnlyPlanSource)
     case .createCopy: .createCopy(syncToCloud: syncCopyToCloud)

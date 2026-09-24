@@ -587,7 +587,11 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
         return createResponse
     }
 
-    func updatePrivateDocument(documentID: String, geoJSON: String) async throws -> GeoJSONPrivateDocumentUpsertResponse {
+    func updatePrivateDocument(
+        documentID: String,
+        geoJSON: String,
+        expectedVersion: Int?
+    ) async throws -> GeoJSONPrivateDocumentUpsertResponse {
         updatedDocumentIDs.append(documentID)
         if let updateError {
             throw updateError
@@ -595,7 +599,7 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
         return updateResponse
     }
 
-    func deletePrivateDocument(documentID: String) async throws {
+    func deletePrivateDocument(documentID: String, expectedVersion: Int?) async throws {
         if let deleteError {
             throw deleteError
         }

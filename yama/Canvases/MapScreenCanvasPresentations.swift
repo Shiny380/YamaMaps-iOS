@@ -5,6 +5,8 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
     let coordinator: MapScreenCanvasCoordinator
     let actionDockSide: MapActionDockSide
     let planRows: [LibraryPlanRow]
+    let currentUserID: String
+    let sharingDataSource: GeoJSONCloudAPI?
     let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
     let onCloudPlanRestoreRequested: (CloudOnlyPlanRow) async -> SavedCanvas?
     let cachedAvatarData: @MainActor (String?) -> Data?
@@ -17,6 +19,7 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
             .sheet(isPresented: $coordinator.presentationState.isPresentingCanvasPicker) {
                 CanvasPickerSheetView(
                     rows: planRows,
+                    currentUserID: currentUserID,
                     currentCanvasID: coordinator.currentCanvasSourceID(),
                     regionName: coordinator.context.activeRegionName,
                     hasWipCanvas: coordinator.hasCurrentDraftCanvas(),
@@ -135,6 +138,25 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
         coordinator: MapScreenCanvasCoordinator
     ) -> AnyView {
         @Bindable var coordinator = coordinator
+        let displayedCanvas = {
+            coordinator.context.savedCanvases.first { $0.id == savedCanvas.id } ?? savedCanvas
+        }
+        let sharingContext: GeoJSONDocumentSharingContext? = {
+            let canvas = displayedCanvas()
+            if let documentID = canvas.cloud.cloudDocumentID {
+                return GeoJSONDocumentSharingContext(
+                    documentID: documentID,
+                    ownerUserID: canvas.cloud.ownerUserID ?? canvas.userID,
+                    permission: canvas.effectiveCloudPermission,
+                    currentUserID: currentUserID
+                )
+            }
+            return coordinator.sharingContext(currentUserID: currentUserID)
+        }()
+        let targetSavedCanvas: SavedCanvas? = {
+            let canvas = displayedCanvas()
+            return canvas.cloud.cloudDocumentID == nil ? nil : canvas
+        }()
         let cloudUnavailableMessage = coordinator.canvasInfoCloudUnavailableMessage()
         let cloudNotice: CanvasInfoSheetCloudNotice?
         if let source = coordinator.cloudOnlyPlanInfoSource(), let cloudUnavailableMessage {
@@ -165,13 +187,19 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
         }
         return AnyView(
             CanvasInfoSheetView(
-                canvas: {
-                    coordinator.context.savedCanvases.first { $0.id == savedCanvas.id } ?? savedCanvas
-                },
+                canvas: displayedCanvas,
                 title: $coordinator.presentationState.infoEditor.title,
                 notes: $coordinator.presentationState.infoEditor.notes,
                 requiresNonBlankTitle: coordinator.presentationState.infoEditor.target?.requiresNonBlankTitle == true,
                 stats: coordinator.currentCanvasInfoStats(),
+                isEditable: coordinator.presentationState.infoEditor.isEditable,
+                sharingContext: sharingContext,
+                sharingDataSource: sharingDataSource,
+                onSharingChanged: coordinator.refreshPlanSharing,
+                onLeftSharedPlan: { await coordinator.handleLeftSharedPlan(targetSavedCanvas) },
+                onSaveSharedCopy: sharingContext?.isShared == true
+                    ? { await coordinator.saveSharedPlanCopy(targetSavedCanvas) }
+                    : nil,
                 onCancel: coordinator.cancelCanvasInfoDismiss,
                 onDismiss: coordinator.requestCanvasInfoDismiss,
                 onApplyChanges: { try await coordinator.applyCurrentCanvasInfo() },
@@ -216,6 +244,8 @@ extension View {
         coordinator: MapScreenCanvasCoordinator,
         actionDockSide: MapActionDockSide,
         planRows: [LibraryPlanRow],
+        currentUserID: String,
+        sharingDataSource: GeoJSONCloudAPI?,
         onCloudPlanOpenRequested: @escaping (CloudOnlyPlanRow) async -> Void,
         onCloudPlanRestoreRequested: @escaping (CloudOnlyPlanRow) async -> SavedCanvas?,
         cachedAvatarData: @escaping @MainActor (String?) -> Data? = { _ in nil },
@@ -226,6 +256,8 @@ extension View {
                 coordinator: coordinator,
                 actionDockSide: actionDockSide,
                 planRows: planRows,
+                currentUserID: currentUserID,
+                sharingDataSource: sharingDataSource,
                 onCloudPlanOpenRequested: onCloudPlanOpenRequested,
                 onCloudPlanRestoreRequested: onCloudPlanRestoreRequested,
                 cachedAvatarData: cachedAvatarData,

@@ -87,8 +87,10 @@ struct GeoJSONCoordinate: Equatable, Sendable, Codable {
 
 struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
     let documentID: String
+    let ownerUserID: String
     let name: String
     let version: Int
+    let permission: GeoJSONDocumentPermission
     let sizeBytes: Int64
     let createdAt: String?
     let updatedAt: String?
@@ -98,8 +100,10 @@ struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
 
     init(
         documentID: String,
+        ownerUserID: String = "",
         name: String,
         version: Int,
+        permission: GeoJSONDocumentPermission = .manager,
         sizeBytes: Int64,
         createdAt: String? = nil,
         updatedAt: String? = nil,
@@ -108,8 +112,10 @@ struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
         centroid: GeoJSONCoordinate? = nil
     ) {
         self.documentID = documentID
+        self.ownerUserID = ownerUserID
         self.name = name
         self.version = version
+        self.permission = permission
         self.sizeBytes = sizeBytes
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -131,8 +137,10 @@ struct GeoJSONPrivateDocumentUpsertResponse: Equatable, Sendable {
 
 struct GeoJSONPrivateDocumentDetail: Equatable, Sendable {
     let documentID: String
+    let ownerUserID: String
     let name: String
     let version: Int
+    let permission: GeoJSONDocumentPermission
     let sizeBytes: Int64
     let bbox: GeoJSONBoundingBox?
     let centroid: GeoJSONCoordinate?
@@ -308,8 +316,10 @@ enum GeoJSONModelParser {
                 let object = try dictionary(item, label: "private document list item")
                 return GeoJSONPrivateDocumentListItem(
                     documentID: try requiredString("documentId", in: object),
+                    ownerUserID: try requiredString("ownerUserId", in: object),
                     name: try requiredString("name", in: object),
                     version: try requiredInt("version", in: object),
+                    permission: try requiredEnum("permission", in: object),
                     sizeBytes: try requiredInt64("sizeBytes", in: object),
                     createdAt: try requiredString("createdAt", in: object),
                     updatedAt: try requiredString("updatedAt", in: object),
@@ -336,8 +346,10 @@ enum GeoJSONModelParser {
         try parseObject(data, label: "private document detail") { object in
             GeoJSONPrivateDocumentDetail(
                 documentID: try requiredString("documentId", in: object),
+                ownerUserID: try requiredString("ownerUserId", in: object),
                 name: try requiredString("name", in: object),
                 version: try requiredInt("version", in: object),
+                permission: try requiredEnum("permission", in: object),
                 sizeBytes: try requiredInt64("sizeBytes", in: object),
                 bbox: GeoJSONBoundingBox(jsonValue: object["bbox"]),
                 centroid: GeoJSONCoordinate(jsonValue: object["centroid"]),

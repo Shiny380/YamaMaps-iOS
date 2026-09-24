@@ -33,6 +33,12 @@ struct CanvasInfoSheetView: View {
     @Binding var notes: String
     let requiresNonBlankTitle: Bool
     let stats: [CanvasInfoStatItem]
+    var isEditable = true
+    var sharingContext: GeoJSONDocumentSharingContext? = nil
+    var sharingDataSource: GeoJSONCloudAPI? = nil
+    var onSharingChanged: () async -> Void = {}
+    var onLeftSharedPlan: () async -> Void = {}
+    var onSaveSharedCopy: (() async -> Void)? = nil
     let onCancel: () -> Void
     let onDismiss: () -> Void
     let onApplyChanges: () async throws -> Void
@@ -75,8 +81,10 @@ struct CanvasInfoSheetView: View {
     }
 
     private var hasChanges: Bool {
-        currentCanvas.name.trimmingCharacters(in: .whitespacesAndNewlines) != title.trimmingCharacters(in: .whitespacesAndNewlines) ||
-            currentCanvas.notes.trimmingCharacters(in: .whitespacesAndNewlines) != notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        isEditable && (
+            currentCanvas.name.trimmingCharacters(in: .whitespacesAndNewlines) != title.trimmingCharacters(in: .whitespacesAndNewlines) ||
+                currentCanvas.notes.trimmingCharacters(in: .whitespacesAndNewlines) != notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
     }
 
     private var publishStatusMessage: String? {
@@ -97,7 +105,7 @@ struct CanvasInfoSheetView: View {
     }
 
     private var canManagePublish: Bool {
-        currentCanvas.syncEnabled
+        currentCanvas.syncEnabled && currentCanvas.canManageCloudPublication
     }
 
     private var disableSyncDialogCopy: DestructiveActionDialogCopy {
@@ -123,6 +131,7 @@ struct CanvasInfoSheetView: View {
                     title: $title,
                     notes: $notes,
                     requiresNonBlankTitle: requiresNonBlankTitle,
+                    isEditable: isEditable,
                     focusedField: $canvasInfoFocusedField
                 )
 
@@ -148,6 +157,18 @@ struct CanvasInfoSheetView: View {
                         onDisableSyncRequested: { isPresentingDisableSyncConfirmation = true },
                         onRetrySyncRequested: { runSyncAction(.retry) { await onRetrySyncRequested(currentCanvas) } },
                         onResolveSyncRequested: { onResolveSyncRequested(currentCanvas) }
+                    )
+                }
+
+                if let sharingContext, let sharingDataSource {
+                    GeoJSONDocumentSharingSection(
+                        context: sharingContext,
+                        dataSource: sharingDataSource,
+                        cachedAvatarData: cachedAvatarData,
+                        refreshAvatarData: refreshAvatarData,
+                        onChanged: onSharingChanged,
+                        onLeft: onLeftSharedPlan,
+                        onSaveCopy: onSaveSharedCopy
                     )
                 }
 
@@ -444,7 +465,7 @@ private struct SavedCanvasSyncSectionView: View {
                     isPending: activeAction == .enable,
                     action: onEnableSyncRequested
                 )
-            } else {
+            } else if !savedCanvas.isSharedPlan {
                 SavedCanvasSectionActionButton(
                     "Disable sync",
                     role: .destructive,

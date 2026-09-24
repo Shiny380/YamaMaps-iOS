@@ -38,8 +38,10 @@ struct GeoJSONCloudModelsTests {
           "documents": [
             {
               "documentId": "doc-1",
+              "ownerUserId": "user-1",
               "name": "Map One",
               "version": 3,
+              "permission": "manager",
               "sizeBytes": 123,
               "createdAt": "2026-06-15T00:00:00Z",
               "updatedAt": "2026-06-16T00:00:00Z",
@@ -54,8 +56,10 @@ struct GeoJSONCloudModelsTests {
         #expect(response.documents == [
             GeoJSONPrivateDocumentListItem(
                 documentID: "doc-1",
+                ownerUserID: "user-1",
                 name: "Map One",
                 version: 3,
+                permission: .manager,
                 sizeBytes: 123,
                 createdAt: "2026-06-15T00:00:00Z",
                 updatedAt: "2026-06-16T00:00:00Z",
@@ -70,8 +74,10 @@ struct GeoJSONCloudModelsTests {
         let response = try GeoJSONModelParser.parsePrivateDocumentDetail(Data("""
         {
           "documentId": "doc-1",
+          "ownerUserId": "user-2",
           "name": "Map One",
           "version": 3,
+          "permission": "viewer",
           "sizeBytes": 123,
           "bbox": [149.0, -35.0, 149.5, -34.5],
           "centroid": [149.2, -34.9],
@@ -86,6 +92,8 @@ struct GeoJSONCloudModelsTests {
         """.utf8))
 
         #expect(response.documentID == "doc-1")
+        #expect(response.ownerUserID == "user-2")
+        #expect(response.permission == .viewer)
         #expect(response.bbox == GeoJSONBoundingBox(minLongitude: 149.0, minLatitude: -35.0, maxLongitude: 149.5, maxLatitude: -34.5))
         #expect(response.centroid == GeoJSONCoordinate(longitude: 149.2, latitude: -34.9))
         #expect(response.geoJSON == "{\"type\":\"FeatureCollection\",\"features\":[]}")

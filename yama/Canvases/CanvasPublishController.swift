@@ -3,6 +3,7 @@ import Foundation
 enum CanvasPublishControllerError: Error, Equatable, LocalizedError {
     case canvasUnavailable
     case missingPrivateSyncLinkage
+    case insufficientPermission
 
     var errorDescription: String? {
         switch self {
@@ -10,13 +11,19 @@ enum CanvasPublishControllerError: Error, Equatable, LocalizedError {
             "This plan is no longer available locally."
         case .missingPrivateSyncLinkage:
             "Enable private sync before managing publish state."
+        case .insufficientPermission:
+            "You don't have permission to manage publishing for this plan."
         }
     }
 }
 
 protocol GeoJSONPublishCloudDataSource {
     func getPublishMetadata(documentID: String) async throws -> GeoJSONPublishMetadata
-    func publishOrRebuildDocument(documentID: String, requestBody: GeoJSONPublishUpsertRequest?) async throws -> GeoJSONPublishUpsertResponse
+    func publishOrRebuildDocument(
+        documentID: String,
+        requestBody: GeoJSONPublishUpsertRequest?,
+        expectedVersion: Int?
+    ) async throws -> GeoJSONPublishUpsertResponse
     func patchPublishMetadata(documentID: String, requestBody: GeoJSONPublishMetadataPatchRequest) async throws
     func unpublishDocument(documentID: String) async throws
 }
@@ -59,9 +66,11 @@ final class CanvasPublishController {
     ) async throws -> SavedCanvas {
         let latest = try requireLatestCanvas(savedCanvas)
         let documentID = try requirePublishDocumentID(latest)
+        try requirePublishPermission(latest)
         let response = try await publishDataSource.publishOrRebuildDocument(
             documentID: documentID,
-            requestBody: request
+            requestBody: request,
+            expectedVersion: latest.cloud.cloudVersion
         )
         let partiallyUpdated = try persistPublishState(
             latest,
@@ -73,9 +82,11 @@ final class CanvasPublishController {
     func rebuildPublishedSnapshot(savedCanvas: SavedCanvas) async throws -> SavedCanvas {
         let latest = try requireLatestCanvas(savedCanvas)
         let documentID = try requirePublishDocumentID(latest)
+        try requirePublishPermission(latest)
         let response = try await publishDataSource.publishOrRebuildDocument(
             documentID: documentID,
-            requestBody: nil
+            requestBody: nil,
+            expectedVersion: latest.cloud.cloudVersion
         )
         let partiallyUpdated = try persistPublishState(
             latest,
@@ -90,6 +101,7 @@ final class CanvasPublishController {
     ) async throws -> SavedCanvas {
         let latest = try requireLatestCanvas(savedCanvas)
         let documentID = try requirePublishDocumentID(latest)
+        try requirePublishPermission(latest)
         try await publishDataSource.patchPublishMetadata(documentID: documentID, requestBody: request)
         return try await refreshPublishState(savedCanvas: latest)
     }
@@ -97,6 +109,7 @@ final class CanvasPublishController {
     func unpublishDocument(savedCanvas: SavedCanvas) async throws -> SavedCanvas {
         let latest = try requireLatestCanvas(savedCanvas)
         let documentID = try requirePublishDocumentID(latest)
+        try requirePublishPermission(latest)
         try await publishDataSource.unpublishDocument(documentID: documentID)
         return try clearPublishState(latest)
     }
@@ -117,6 +130,12 @@ final class CanvasPublishController {
             throw CanvasPublishControllerError.missingPrivateSyncLinkage
         }
         return documentID
+    }
+
+    private func requirePublishPermission(_ savedCanvas: SavedCanvas) throws {
+        guard savedCanvas.canManageCloudPublication else {
+            throw CanvasPublishControllerError.insufficientPermission
+        }
     }
 
     private func persistPublishState(

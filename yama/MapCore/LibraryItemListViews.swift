@@ -17,6 +17,9 @@ struct LibraryCanvasRowView: View {
         ) {
             HStack(spacing: 6) {
                 LibrarySyncStatusChipView(chip: row.sync.chip)
+                if row.canvas.isSharedPlan {
+                    SharedPlanIndicatorView(permission: row.canvas.effectiveCloudPermission)
+                }
                 if row.showsPublishedBadge {
                     LibraryCanvasPublishedBadgeView()
                 }
@@ -36,6 +39,7 @@ struct LibraryCanvasRowView: View {
 
 struct LibraryCloudOnlyPlanRowView: View {
     let row: CloudOnlyPlanRow
+    let currentUserID: String = ""
     let onOpenRequested: () async -> Void
     let onRestoreRequested: () async -> Void
     @State private var isOpening = false
@@ -45,6 +49,7 @@ struct LibraryCloudOnlyPlanRowView: View {
         LibraryCloudOnlyRowView(
             title: libraryItemDisplayTitle(row.summary.name),
             timestamp: formatLibraryCloudDateTime(row.summary.updatedAt),
+            sharedPermission: row.summary.isShared(with: currentUserID) ? row.summary.permission : nil,
             onOpenRequested: onOpenRequested,
             onRestoreRequested: onRestoreRequested,
             isOpening: $isOpening,
@@ -64,6 +69,7 @@ struct LibraryCloudOnlyActivityRowView: View {
         LibraryCloudOnlyRowView(
             title: libraryItemDisplayTitle(row.activity.name),
             timestamp: formatLibraryCloudDateTime(row.activity.createdAt),
+            sharedPermission: nil,
             onOpenRequested: onOpenRequested,
             onRestoreRequested: onRestoreRequested,
             isOpening: $isOpening,
@@ -75,6 +81,7 @@ struct LibraryCloudOnlyActivityRowView: View {
 private struct LibraryCloudOnlyRowView: View {
     let title: String
     let timestamp: String?
+    let sharedPermission: GeoJSONDocumentPermission?
     let onOpenRequested: () async -> Void
     let onRestoreRequested: () async -> Void
     @Binding var isOpening: Bool
@@ -92,7 +99,12 @@ private struct LibraryCloudOnlyRowView: View {
                     await onOpenRequested()
                 }
             } label: {
-                LibraryCloudRowLabel(title: title, timestamp: timestamp, isOpening: isOpening)
+                LibraryCloudRowLabel(
+                    title: title,
+                    timestamp: timestamp,
+                    sharedPermission: sharedPermission,
+                    isOpening: isOpening
+                )
             }
             .buttonStyle(.plain)
             .disabled(isBusy)
@@ -159,6 +171,7 @@ struct LibraryRecordingRowView: View {
 private struct LibraryCloudRowLabel: View {
     let title: String
     let timestamp: String?
+    let sharedPermission: GeoJSONDocumentPermission?
     let isOpening: Bool
 
     var body: some View {
@@ -166,6 +179,9 @@ private struct LibraryCloudRowLabel: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).foregroundStyle(.primary)
                 LibrarySyncStatusChipView(chip: LibraryActivitySyncUIState.cloudOnly.chip)
+                if let sharedPermission {
+                    SharedPlanIndicatorView(permission: sharedPermission)
+                }
                 if let timestamp {
                     Text(timestamp)
                         .font(.footnote)
