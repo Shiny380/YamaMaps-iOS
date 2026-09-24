@@ -1,5 +1,7 @@
+import CoreGraphics
 import Foundation
-import UIKit
+import ImageIO
+import UniformTypeIdentifiers
 
 let profileAvatarMaxDimension: CGFloat = 1024
 let profileAvatarMaxBytes = 5 * 1024 * 1024
@@ -23,28 +25,46 @@ enum ProfileAvatarProcessingError: Error, Equatable, LocalizedError {
 
 struct ProfileAvatarProcessor: Sendable {
     func process(_ sourceData: Data) throws -> ProcessedProfileAvatar {
-        guard let sourceImage = UIImage(data: sourceData) else {
+        guard let imageSource = CGImageSourceCreateWithData(sourceData as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil)
+                as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
+              width > 0,
+              height > 0 else {
             throw ProfileAvatarProcessingError.invalidImage
         }
 
         let targetSize = profileAvatarTargetSize(
-            width: sourceImage.size.width,
-            height: sourceImage.size.height
+            width: CGFloat(width),
+            height: CGFloat(height)
         )
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
-        let normalizedImage = renderer.image { context in
-            UIColor.white.setFill()
-            context.fill(CGRect(origin: .zero, size: targetSize))
-            sourceImage.draw(in: CGRect(origin: .zero, size: targetSize))
+        let thumbnailOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(
+                max(targetSize.width, targetSize.height).rounded(.up)
+            ),
+        ]
+        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(
+            imageSource,
+            0,
+            thumbnailOptions as CFDictionary
+        ) else {
+            throw ProfileAvatarProcessingError.invalidImage
         }
 
+        let flattenedImage = try flattenOnWhiteBackground(thumbnail)
+        var encodedAnyImage = false
+
         for quality in [0.85, 0.75, 0.65, 0.55] {
-            guard let data = normalizedImage.jpegData(compressionQuality: quality) else {
+            guard let data = jpegData(
+                for: flattenedImage,
+                quality: CGFloat(quality)
+            ) else {
                 continue
             }
+            encodedAnyImage = true
             if data.count <= profileAvatarMaxBytes {
                 return ProcessedProfileAvatar(
                     data: data,
@@ -54,7 +74,70 @@ struct ProfileAvatarProcessor: Sendable {
             }
         }
 
+        if !encodedAnyImage {
+            throw ProfileAvatarProcessingError.encodingFailed
+        }
         throw ProfileAvatarProcessingError.tooLarge
+    }
+
+    private func flattenOnWhiteBackground(
+        _ image: CGImage
+    ) throws -> CGImage {
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let context = CGContext(
+            data: nil,
+            width: image.width,
+            height: image.height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            throw ProfileAvatarProcessingError.encodingFailed
+        }
+
+        let bounds = CGRect(
+            x: 0,
+            y: 0,
+            width: image.width,
+            height: image.height
+        )
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(bounds)
+        context.interpolationQuality = .high
+        context.draw(image, in: bounds)
+
+        guard let flattenedImage = context.makeImage() else {
+            throw ProfileAvatarProcessingError.encodingFailed
+        }
+        return flattenedImage
+    }
+
+    private func jpegData(
+        for image: CGImage,
+        quality: CGFloat
+    ) -> Data? {
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            output,
+            UTType.jpeg.identifier as CFString,
+            1,
+            nil
+        ) else {
+            return nil
+        }
+
+        CGImageDestinationAddImage(
+            destination,
+            image,
+            [
+                kCGImageDestinationLossyCompressionQuality: quality,
+            ] as CFDictionary
+        )
+        guard CGImageDestinationFinalize(destination) else {
+            return nil
+        }
+        return output as Data
     }
 }
 
