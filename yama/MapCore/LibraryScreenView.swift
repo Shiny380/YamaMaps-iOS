@@ -745,10 +745,6 @@ struct LibraryScreenView: View {
                 currentUserID: controller.user.id
             )
         }()
-        let onSharingChanged: () async -> Void = {
-            await controller.refreshPlanSharingState()
-            await reloadLibrary()
-        }
         let onLeftSharedPlan: () async -> Void = {
             try? await controller.deleteSavedCanvas(currentCanvas, deleteCloudCopy: false)
             dismissCanvasInfoEditor()
@@ -771,7 +767,6 @@ struct LibraryScreenView: View {
             isEditable: currentCanvas.canEditCloudDocument,
             sharingContext: sharingContext,
             sharingDataSource: controller.geoJSONSharingDataSource,
-            onSharingChanged: onSharingChanged,
             onLeftSharedPlan: onLeftSharedPlan,
             onSaveSharedCopy: onSaveSharedCopy,
             onCancel: cancelCanvasInfoDismiss,

@@ -201,7 +201,6 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 isEditable: coordinator.presentationState.infoEditor.isEditable,
                 sharingContext: sharingContext,
                 sharingDataSource: sharingDataSource,
-                onSharingChanged: coordinator.refreshPlanSharing,
                 onLeftSharedPlan: { await coordinator.handleLeftSharedPlan(targetSavedCanvas) },
                 onSaveSharedCopy: onSaveSharedCopy,
                 onCancel: coordinator.cancelCanvasInfoDismiss,

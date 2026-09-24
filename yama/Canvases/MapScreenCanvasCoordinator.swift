@@ -282,10 +282,6 @@ final class MapScreenCanvasCoordinator {
         )
     }
 
-    var isSavingCloudOnlyPlan: Bool {
-        dependencies.drawingCanvasSession.currentCloudOnlyPlanSource != nil
-    }
-
     func dismissCanvasSaveDialog() {
         presentationState.isPresentingCanvasSaveDialog = false
     }
@@ -464,10 +460,6 @@ final class MapScreenCanvasCoordinator {
         dismissCanvasInfoEditor()
         await dependencies.onRefreshPlanSharing()
         onShowToast("Left shared plan.")
-    }
-
-    func refreshPlanSharing() async {
-        await dependencies.onRefreshPlanSharing()
     }
 
     func canvasInfoCloudUnavailableMessage() -> String? {

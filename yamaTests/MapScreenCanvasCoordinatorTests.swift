@@ -59,6 +59,31 @@ struct MapScreenCanvasCoordinatorTests {
         ) == .createCopy(syncToCloud: true))
     }
 
+    @Test func saveModeDistinguishesStandardAndEditableCloudPlans() {
+        let editableSource = CloudOnlyPlanSource(summary: GeoJSONPrivateDocumentListItem(
+            documentID: "editable-cloud",
+            ownerUserID: "owner-1",
+            name: "Editable cloud",
+            version: 1,
+            permission: .editor,
+            sizeBytes: 1
+        ))
+
+        #expect(resolveCanvasSaveMode(
+            savedCanvas: nil,
+            cloudOnlyPlanSource: nil
+        ) == .standard)
+        #expect(resolveCanvasSaveMode(
+            savedCanvas: nil,
+            cloudOnlyPlanSource: editableSource
+        ) == .cloudPlan)
+        #expect(resolveCanvasSaveIntent(
+            cloudOnlyPlanSource: editableSource,
+            choice: .updateCloud,
+            syncCopyToCloud: false
+        ) == .updateCloudOnly(editableSource))
+    }
+
     @Test func viewerPlansResolveToCopyOnlySaveIntent() {
         let viewerSource = CloudOnlyPlanSource(summary: GeoJSONPrivateDocumentListItem(
             documentID: "shared-cloud",

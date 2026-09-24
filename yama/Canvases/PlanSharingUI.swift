@@ -1,80 +1,5 @@
 import SwiftUI
 
-enum PlanOwnershipFilter: String, CaseIterable, Identifiable, Sendable {
-    case all
-    case mine
-    case shared
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .all: "All"
-        case .mine: "Mine"
-        case .shared: "Shared"
-        }
-    }
-
-    func includes(isShared: Bool) -> Bool {
-        switch self {
-        case .all: true
-        case .mine: !isShared
-        case .shared: isShared
-        }
-    }
-}
-
-func planRowIsShared(_ row: LibraryPlanRow, currentUserID: String) -> Bool {
-    switch row {
-    case let .local(local):
-        local.canvas.isSharedPlan
-    case let .cloud(cloud):
-        cloud.summary.isShared(with: currentUserID)
-    }
-}
-
-func filterPlanLibraryGroups(
-    _ groups: [LibraryRegionGroup<LibraryPlanRow>],
-    filter: PlanOwnershipFilter,
-    currentUserID: String
-) -> [LibraryRegionGroup<LibraryPlanRow>] {
-    groups.compactMap { group in
-        let items = group.items.filter {
-            filter.includes(isShared: planRowIsShared($0, currentUserID: currentUserID))
-        }
-        guard !items.isEmpty else { return nil }
-        return LibraryRegionGroup(
-            regionID: group.regionID,
-            regionDisplayLabel: group.regionDisplayLabel,
-            items: items
-        )
-    }
-}
-
-struct PlanOwnershipFilterView: View {
-    @Binding var selection: PlanOwnershipFilter
-
-    var body: some View {
-        Picker("Plan ownership", selection: $selection) {
-            ForEach(PlanOwnershipFilter.allCases) { filter in
-                Text(filter.label).tag(filter)
-            }
-        }
-        .pickerStyle(.segmented)
-        .accessibilityLabel("Plan ownership")
-    }
-}
-
-struct SharedPlanIndicatorView: View {
-    let permission: GeoJSONDocumentPermission
-
-    var body: some View {
-        Label(permission.label, systemImage: "person.2.fill")
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
-    }
-}
-
 struct GeoJSONDocumentSharingContext: Equatable, Sendable {
     let documentID: String
     let ownerUserID: String
@@ -89,10 +14,9 @@ struct GeoJSONDocumentSharingContext: Equatable, Sendable {
 @MainActor
 struct GeoJSONDocumentSharingSection: View {
     let context: GeoJSONDocumentSharingContext
-    let dataSource: GeoJSONCloudAPI
+    let dataSource: any GeoJSONSharingDataSource
     let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
     let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
-    let onChanged: () async -> Void
     let onLeft: () async -> Void
     let onSaveCopy: (() async -> Void)?
 
@@ -142,7 +66,6 @@ struct GeoJSONDocumentSharingSection: View {
                             refreshAvatarData: refreshAvatarData,
                             onAdded: {
                                 await loadMembers()
-                                await onChanged()
                             }
                         )
                     } label: {
@@ -283,7 +206,6 @@ struct GeoJSONDocumentSharingSection: View {
         do {
             try await dataSource.putDocumentMember(documentID: context.documentID, userID: userID, permission: permission)
             await loadMembers()
-            await onChanged()
         } catch {
             errorMessage = "Couldn't update access."
         }
@@ -295,7 +217,6 @@ struct GeoJSONDocumentSharingSection: View {
         do {
             try await dataSource.deleteDocumentMember(documentID: context.documentID, userID: userID)
             await loadMembers()
-            await onChanged()
         } catch {
             errorMessage = "Couldn't remove this person."
         }
@@ -318,7 +239,7 @@ private struct GeoJSONAddPeopleView: View {
     @Environment(\.dismiss) private var dismiss
 
     let documentID: String
-    let dataSource: GeoJSONCloudAPI
+    let dataSource: any GeoJSONSharingDataSource
     let excludedUserIDs: Set<String>
     let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
     let refreshAvatarData: @MainActor @Sendable (String) async -> Data?

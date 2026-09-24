@@ -1,5 +1,17 @@
 import Foundation
 
+@MainActor
+protocol GeoJSONSharingDataSource {
+    func listDocumentMembers(documentID: String) async throws -> GeoJSONDocumentMembersResponse
+    func putDocumentMember(
+        documentID: String,
+        userID: String,
+        permission: GeoJSONDocumentPermission
+    ) async throws
+    func deleteDocumentMember(documentID: String, userID: String) async throws
+    func searchUsers(query: String) async throws -> [GeoJSONUserSearchResult]
+}
+
 struct GeoJSONCloudAPI {
     private let endpoints: ServerEndpointBuilder
     private let client: SharedAuthenticatedHTTPClient
@@ -157,3 +169,5 @@ struct GeoJSONCloudAPI {
         )
     }
 }
+
+extension GeoJSONCloudAPI: GeoJSONSharingDataSource {}
