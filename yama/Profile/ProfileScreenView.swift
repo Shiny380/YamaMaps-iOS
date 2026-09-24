@@ -576,7 +576,7 @@ private struct ProfileAvatarCropSource: Identifiable {
     let image: UIImage
 }
 
-private struct ProfileAvatarPreviewView: View {
+struct ProfileAvatarPreviewView: View {
     let data: Data
     let onDismiss: () -> Void
 

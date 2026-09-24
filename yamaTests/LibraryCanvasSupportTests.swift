@@ -202,6 +202,11 @@ struct LibraryCanvasSupportTests {
         #expect(filteredCloudOnlyActivities(forRegionID: "gamma", from: [row]) == [row])
     }
 
+    @Test func formatLibraryPublishedDateOmitsTime() throws {
+        let formatted = try #require(formatLibraryPublishedDate("2026-01-01T13:45:00Z"))
+        #expect(!formatted.contains(":"))
+    }
+
     @Test func formatLibraryCloudDateTimeRejectsInvalidTimestamp() {
         #expect(formatLibraryCloudDateTime("2026-01-01T00:00:00Z") != nil)
         #expect(formatLibraryCloudDateTime("invalid") == nil)

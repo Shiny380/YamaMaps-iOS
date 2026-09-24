@@ -607,6 +607,13 @@ func formatLibraryPublishedDateTime(_ value: String?) -> String? {
     return libraryDate(from: value).map(DateFormatter.libraryUpdatedAt.string(from:)) ?? value
 }
 
+func formatLibraryPublishedDate(_ value: String?) -> String? {
+    guard let value = value?.trimmedNonEmpty else {
+        return nil
+    }
+    return libraryDate(from: value).map(DateFormatter.libraryDateOnly.string(from:)) ?? value
+}
+
 func formatLibraryCloudDateTime(_ value: String?) -> String? {
     guard let value = value?.trimmedNonEmpty,
           let date = libraryDate(from: value) else {
@@ -730,6 +737,13 @@ private extension DateFormatter {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
+        return formatter
+    }()
+
+    static let libraryDateOnly: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
         return formatter
     }()
 }

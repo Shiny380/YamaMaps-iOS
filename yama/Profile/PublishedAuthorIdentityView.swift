@@ -40,6 +40,7 @@ struct PublishedAuthorIdentityView: View {
     let avatarSize: CGFloat
     let cachedAvatarData: @MainActor (String?) -> Data?
     let refreshAvatarData: @MainActor (String) async -> Data?
+    var onAvatarTap: ((Data) -> Void)? = nil
 
     @State private var avatarData: Data?
 
@@ -50,6 +51,16 @@ struct PublishedAuthorIdentityView: View {
                 fallbackText: publishedAuthorFallbackText(author),
                 size: avatarSize
             )
+            .overlay {
+                if let avatarData, let onAvatarTap {
+                    Circle()
+                        .fill(.clear)
+                        .contentShape(Circle())
+                        .onTapGesture {
+                            onAvatarTap(avatarData)
+                        }
+                }
+            }
 
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 0)

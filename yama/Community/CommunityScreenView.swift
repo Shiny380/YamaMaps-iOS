@@ -365,7 +365,7 @@ private struct CommunityPlanRowView: View {
 
                 PublishedAuthorIdentityView(
                     author: item.author,
-                    secondaryText: formatLibraryPublishedDateTime(item.updatedAt).map { "Updated \($0)" },
+                    secondaryText: formatLibraryPublishedDate(item.updatedAt),
                     avatarSize: 40,
                     cachedAvatarData: cachedAvatarData,
                     refreshAvatarData: refreshAvatarData
@@ -419,6 +419,7 @@ private struct CommunityInfoSheetView: View {
     let refreshAvatarData: @MainActor (String) async -> Data?
     let onRetry: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var previewAvatarData: Data?
 
     var body: some View {
         NavigationStack {
@@ -440,7 +441,8 @@ private struct CommunityInfoSheetView: View {
                                 secondaryText: publishedAuthorUsername(detail.author),
                                 avatarSize: 44,
                                 cachedAvatarData: cachedAvatarData,
-                                refreshAvatarData: refreshAvatarData
+                                refreshAvatarData: refreshAvatarData,
+                                onAvatarTap: { previewAvatarData = $0 }
                             )
                         }
 
@@ -490,6 +492,19 @@ private struct CommunityInfoSheetView: View {
                     ToolbarItem(placement: sheetAlternateActionToolbarPlacement(for: actionDockSide)) {
                         Button("Retry", action: onRetry)
                     }
+                }
+            }
+            .fullScreenCover(
+                isPresented: Binding(
+                    get: { previewAvatarData != nil },
+                    set: { if !$0 { previewAvatarData = nil } }
+                )
+            ) {
+                if let previewAvatarData {
+                    ProfileAvatarPreviewView(
+                        data: previewAvatarData,
+                        onDismiss: { self.previewAvatarData = nil }
+                    )
                 }
             }
         }
