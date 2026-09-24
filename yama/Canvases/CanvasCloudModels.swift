@@ -68,6 +68,8 @@ struct SavedCanvasCloudState: Equatable, Sendable, Codable {
     let cloudDocumentID: String?
     let cloudVersion: Int?
     let cloudSizeBytes: Int64?
+    let ownerUserID: String?
+    let permission: GeoJSONDocumentPermission?
     let cloudSyncDirty: Bool
     let syncStatus: SavedCanvasCloudSyncStatus
     let syncErrorCode: SavedCanvasCloudErrorCode?
@@ -83,6 +85,8 @@ struct SavedCanvasCloudState: Equatable, Sendable, Codable {
         cloudDocumentID: String? = nil,
         cloudVersion: Int? = nil,
         cloudSizeBytes: Int64? = nil,
+        ownerUserID: String? = nil,
+        permission: GeoJSONDocumentPermission? = nil,
         cloudSyncDirty: Bool = false,
         syncStatus: SavedCanvasCloudSyncStatus = .localOnly,
         syncErrorCode: SavedCanvasCloudErrorCode? = nil,
@@ -97,6 +101,8 @@ struct SavedCanvasCloudState: Equatable, Sendable, Codable {
         self.cloudDocumentID = cloudDocumentID
         self.cloudVersion = cloudVersion
         self.cloudSizeBytes = cloudSizeBytes
+        self.ownerUserID = ownerUserID
+        self.permission = permission
         self.cloudSyncDirty = cloudSyncDirty
         self.syncStatus = syncStatus
         self.syncErrorCode = syncErrorCode

@@ -88,8 +88,8 @@ struct CommunityScreenView: View {
                             ForEach(model.items) { item in
                                 CommunityPlanRowView(
                                     item: item,
-                                    cachedAvatarData: model.avatarData(path:),
-                                    refreshAvatarData: model.loadAvatarData(path:),
+                                    cachedAvatarData: { path in model.avatarData(path: path) },
+                                    refreshAvatarData: { path in await model.loadAvatarData(path: path) },
                                     canSaveToLocal: canSavePublishedDocumentToLocal(
                                         slug: item.slug,
                                         ownedPublishedSlugs: model.ownedPublishedSlugs
@@ -150,8 +150,8 @@ struct CommunityScreenView: View {
             CommunityInfoSheetView(
                 state: state,
                 actionDockSide: actionDockSide,
-                cachedAvatarData: model.avatarData(path:),
-                refreshAvatarData: model.loadAvatarData(path:),
+                cachedAvatarData: { path in model.avatarData(path: path) },
+                refreshAvatarData: { path in await model.loadAvatarData(path: path) },
                 onRetry: { model.openInfoSheet(slug: state.slug) }
             )
         }
