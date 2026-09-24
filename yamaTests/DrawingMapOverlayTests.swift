@@ -218,15 +218,17 @@ struct DrawingMapOverlayTests {
         #expect(buckets.trackedLineDrawingID == "tracked")
     }
 
-    @Test func overlayStyleConstantsMatchAndroidTrackingOverlayStyle() {
+    @Test func drawingAndTrackingStyleConstantsMatchAndroidParity() {
         #expect(DrawingOverlayStyleConstants.activeDrawingLineWidth == 3.0)
         #expect(DrawingOverlayStyleConstants.drawingLineWidth == 2.0)
         #expect(DrawingOverlayStyleConstants.activeEraserLineWidth == 9.0)
         #expect(DrawingOverlayStyleConstants.selectionHaloWidth == 7.0)
         #expect(DrawingOverlayStyleConstants.rotateConnectorWidth == 2.0)
         #expect(DrawingOverlayStyleConstants.closedDrawingFillOpacity == 0.2)
-        #expect(DrawingOverlayStyleConstants.trackedLineHaloColor == "#34C759")
-        #expect(DrawingOverlayStyleConstants.trackedLineHaloWidth == 10.0)
+        #expect(LineTrackingVisualStyle.haloRed == 52.0 / 255.0)
+        #expect(LineTrackingVisualStyle.haloGreen == 199.0 / 255.0)
+        #expect(LineTrackingVisualStyle.haloBlue == 89.0 / 255.0)
+        #expect(LineTrackingVisualStyle.haloWidth == 10.0)
         #expect(DrawingOverlayStyleConstants.activeStartPointColor == "#30D158")
         #expect(DrawingOverlayStyleConstants.activeLatestPointColor == "#FFD60A")
     }
