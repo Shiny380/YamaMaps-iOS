@@ -103,6 +103,7 @@ struct GeoJSONDocumentSharingSection: View {
     @State private var searchResults: [GeoJSONUserSearchResult] = []
     @State private var isSearching = false
     @State private var activeUserID: String?
+    @State private var isShowingAddPeople = false
 
     var body: some View {
         Section("Sharing") {
@@ -136,22 +137,11 @@ struct GeoJSONDocumentSharingSection: View {
                 }
 
                 if context.canManage {
-                    VStack(alignment: .leading, spacing: 8) {
-                        TextField("Search people", text: $searchQuery)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        if searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 {
-                            Text("Enter at least 3 characters.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else if isSearching {
-                            ProgressView()
-                                .controlSize(.small)
-                        } else {
-                            ForEach(searchResults) { result in
-                                searchResultRow(result)
-                            }
-                        }
+                    Button("Add", systemImage: "person.badge.plus") {
+                        searchQuery = ""
+                        searchResults = []
+                        errorMessage = nil
+                        isShowingAddPeople = true
                     }
                 }
 
@@ -171,9 +161,55 @@ struct GeoJSONDocumentSharingSection: View {
         .task(id: context.documentID) {
             await loadMembers()
         }
-        .task(id: searchQuery) {
+        .task(id: SearchTaskID(query: searchQuery, isPresented: isShowingAddPeople)) {
             await debouncedSearch()
         }
+        .sheet(isPresented: $isShowingAddPeople) {
+            NavigationStack {
+                List {
+                    Section {
+                        TextField("Search people", text: $searchQuery)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    } footer: {
+                        Text("Search by username, display name or email.")
+                    }
+
+                    if isSearching {
+                        Section {
+                            HStack {
+                                Spacer()
+                                ProgressView()
+                                Spacer()
+                            }
+                        }
+                    } else if searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 {
+                        Section("Results") {
+                            ForEach(searchResults) { result in
+                                searchResultRow(result)
+                            }
+                        }
+                    }
+                }
+                .navigationTitle("Add people")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") {
+                            isShowingAddPeople = false
+                            searchQuery = ""
+                            searchResults = []
+                        }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    private struct SearchTaskID: Hashable {
+        let query: String
+        let isPresented: Bool
     }
 
     private struct MemberGroup: Identifiable {
@@ -230,7 +266,9 @@ struct GeoJSONDocumentSharingSection: View {
                     if activeUserID == member.user.userID {
                         ProgressView().controlSize(.small)
                     } else {
-                        Image(systemName: "ellipsis.circle")
+                        Text(member.permission.label)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
             } else {
@@ -298,7 +336,7 @@ struct GeoJSONDocumentSharingSection: View {
 
     private func debouncedSearch() async {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard context.canManage, query.count >= 3 else {
+        guard context.canManage, isShowingAddPeople, query.count >= 3 else {
             searchResults = []
             isSearching = false
             return
@@ -328,6 +366,7 @@ struct GeoJSONDocumentSharingSection: View {
             try await dataSource.putDocumentMember(documentID: context.documentID, userID: userID, permission: permission)
             searchQuery = ""
             searchResults = []
+            isShowingAddPeople = false
             await loadMembers()
             await onChanged()
         } catch {
