@@ -745,6 +745,23 @@ struct LibraryScreenView: View {
                 currentUserID: controller.user.id
             )
         }()
+        let onSharingChanged: () async -> Void = {
+            await controller.refreshPlanSharingState()
+            await reloadLibrary()
+        }
+        let onLeftSharedPlan: () async -> Void = {
+            try? await controller.deleteSavedCanvas(currentCanvas, deleteCloudCopy: false)
+            dismissCanvasInfoEditor()
+            await controller.refreshPlanSharingState()
+            await reloadLibrary()
+        }
+        var onSaveSharedCopy: (() async -> Void)? = nil
+        if currentCanvas.isSharedPlan {
+            onSaveSharedCopy = {
+                _ = try? await controller.saveSharedCanvasCopy(currentCanvas)
+                await reloadLibrary()
+            }
+        }
         return CanvasInfoSheetView(
             canvas: { canvasInfoEditor.savedCanvas ?? savedCanvas },
             title: $canvasInfoEditor.title,
@@ -754,22 +771,9 @@ struct LibraryScreenView: View {
             isEditable: currentCanvas.canEditCloudDocument,
             sharingContext: sharingContext,
             sharingDataSource: controller.geoJSONSharingDataSource,
-            onSharingChanged: {
-                await controller.refreshPlanSharingState()
-                await reloadLibrary()
-            },
-            onLeftSharedPlan: {
-                try? await controller.deleteSavedCanvas(currentCanvas, deleteCloudCopy: false)
-                dismissCanvasInfoEditor()
-                await controller.refreshPlanSharingState()
-                await reloadLibrary()
-            },
-            onSaveSharedCopy: currentCanvas.isSharedPlan
-                ? {
-                    _ = try? await controller.saveSharedCanvasCopy(currentCanvas)
-                    await reloadLibrary()
-                }
-                : nil,
+            onSharingChanged: onSharingChanged,
+            onLeftSharedPlan: onLeftSharedPlan,
+            onSaveSharedCopy: onSaveSharedCopy,
             onCancel: cancelCanvasInfoDismiss,
             onDismiss: requestCanvasInfoDismiss,
             onApplyChanges: { try await applyCanvasInfoChanges() },

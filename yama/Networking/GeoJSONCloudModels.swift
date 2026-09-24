@@ -98,6 +98,26 @@ struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
     let bbox: GeoJSONBoundingBox?
     let centroid: GeoJSONCoordinate?
 
+    private enum CodingKeys: String, CodingKey {
+        case documentID, ownerUserID, name, version, permission, sizeBytes
+        case createdAt, updatedAt, publishedSlug, bbox, centroid
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        documentID = try container.decode(String.self, forKey: .documentID)
+        ownerUserID = try container.decodeIfPresent(String.self, forKey: .ownerUserID) ?? ""
+        name = try container.decode(String.self, forKey: .name)
+        version = try container.decode(Int.self, forKey: .version)
+        permission = try container.decodeIfPresent(GeoJSONDocumentPermission.self, forKey: .permission) ?? .manager
+        sizeBytes = try container.decode(Int64.self, forKey: .sizeBytes)
+        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+        publishedSlug = try container.decodeIfPresent(String.self, forKey: .publishedSlug)
+        bbox = try container.decodeIfPresent(GeoJSONBoundingBox.self, forKey: .bbox)
+        centroid = try container.decodeIfPresent(GeoJSONCoordinate.self, forKey: .centroid)
+    }
+
     init(
         documentID: String,
         ownerUserID: String = "",
@@ -107,7 +127,7 @@ struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
         sizeBytes: Int64,
         createdAt: String? = nil,
         updatedAt: String? = nil,
-        publishedSlug: String?,
+        publishedSlug: String? = nil,
         bbox: GeoJSONBoundingBox? = nil,
         centroid: GeoJSONCoordinate? = nil
     ) {

@@ -90,8 +90,8 @@ struct GeoJSONDocumentSharingContext: Equatable, Sendable {
 struct GeoJSONDocumentSharingSection: View {
     let context: GeoJSONDocumentSharingContext
     let dataSource: GeoJSONCloudAPI
-    let cachedAvatarData: @MainActor (String?) -> Data?
-    let refreshAvatarData: @MainActor (String) async -> Data?
+    let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
+    let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
     let onChanged: () async -> Void
     let onLeft: () async -> Void
     let onSaveCopy: (() async -> Void)?

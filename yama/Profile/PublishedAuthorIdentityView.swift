@@ -38,8 +38,8 @@ struct PublishedAuthorIdentityView: View {
     let author: GeoJSONPublishedAuthor?
     let secondaryText: String?
     let avatarSize: CGFloat
-    let cachedAvatarData: @MainActor (String?) -> Data?
-    let refreshAvatarData: @MainActor (String) async -> Data?
+    let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
+    let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
     var onAvatarTap: ((Data) -> Void)? = nil
 
     @State private var avatarData: Data?

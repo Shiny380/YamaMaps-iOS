@@ -609,7 +609,7 @@ private struct DrawingPaletteOverflowToggleButton: View {
 
 struct CanvasPickerSheetView: View {
     let rows: [LibraryPlanRow]
-    let currentUserID: String = ""
+    let currentUserID: String
     let currentCanvasID: String?
     let regionName: String?
     let hasWipCanvas: Bool

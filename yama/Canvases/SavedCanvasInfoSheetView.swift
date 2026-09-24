@@ -27,6 +27,7 @@ struct CanvasInfoSheetAvailability {
     }
 }
 
+@MainActor
 struct CanvasInfoSheetView: View {
     let canvas: () -> SavedCanvas
     @Binding var title: String
@@ -54,8 +55,8 @@ struct CanvasInfoSheetView: View {
     let availability: CanvasInfoSheetAvailability
     var showsPublishedAuthor = false
     var publishedAuthor: GeoJSONPublishedAuthor? = nil
-    var cachedAvatarData: @MainActor (String?) -> Data? = { _ in nil }
-    var refreshAvatarData: @MainActor (String) async -> Data? = { _ in nil }
+    var cachedAvatarData: @MainActor @Sendable (String?) -> Data? = { _ in nil }
+    var refreshAvatarData: @MainActor @Sendable (String) async -> Data? = { _ in nil }
 
     @State private var publishSectionState: SavedCanvasPublishSectionState = .ready
     @State private var activePublishAction: SavedCanvasPublishAction?

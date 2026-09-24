@@ -1042,6 +1042,8 @@ private extension Error {
             return .invalidRequest
         case .notFound:
             return .notFound
+        case .conflict:
+            return .unknown
         case .documentTooLarge:
             return .tooLarge
         case .serverFailure, .unexpectedResponse:

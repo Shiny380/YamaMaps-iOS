@@ -227,7 +227,7 @@ struct SubscriptionCoordinatorTests {
         queue: (any SubscriptionSyncQueueStoring)? = nil,
         entitlements: EntitlementsResponse = EntitlementsResponse(
             isPro: true,
-            expiresAt: Date(timeIntervalSince1970: 2_000),
+            expiresAt: Date(timeIntervalSince1970: 2_000_000_000),
             productID: "pro"
         )
     ) -> SubscriptionCoordinator {
@@ -294,7 +294,7 @@ private final class StubAppleSubscriptionSyncRepository: AppleSubscriptionSyncin
         provider: "apple",
         productID: "pro",
         isPro: true,
-        expiresAt: Date(timeIntervalSince1970: 2_000),
+        expiresAt: Date(timeIntervalSince1970: 2_000_000_000),
         lastVerifiedAt: nil
     )
 

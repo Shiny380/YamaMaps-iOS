@@ -39,7 +39,7 @@ struct LibraryCanvasRowView: View {
 
 struct LibraryCloudOnlyPlanRowView: View {
     let row: CloudOnlyPlanRow
-    let currentUserID: String = ""
+    let currentUserID: String
     let onOpenRequested: () async -> Void
     let onRestoreRequested: () async -> Void
     @State private var isOpening = false

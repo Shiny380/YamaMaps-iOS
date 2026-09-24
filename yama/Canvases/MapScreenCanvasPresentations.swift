@@ -1,6 +1,7 @@
 import Observation
 import SwiftUI
 
+@MainActor
 struct MapScreenCanvasPresentationsModifier: ViewModifier {
     let coordinator: MapScreenCanvasCoordinator
     let actionDockSide: MapActionDockSide
@@ -9,8 +10,8 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
     let sharingDataSource: GeoJSONCloudAPI?
     let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
     let onCloudPlanRestoreRequested: (CloudOnlyPlanRow) async -> SavedCanvas?
-    let cachedAvatarData: @MainActor (String?) -> Data?
-    let refreshAvatarData: @MainActor (String) async -> Data?
+    let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
+    let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
 
     func body(content: Content) -> some View {
         @Bindable var coordinator = coordinator
@@ -185,6 +186,10 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
         } else {
             cloudNotice = nil
         }
+        var onSaveSharedCopy: (() async -> Void)? = nil
+        if sharingContext?.isShared == true {
+            onSaveSharedCopy = { await coordinator.saveSharedPlanCopy(targetSavedCanvas) }
+        }
         return AnyView(
             CanvasInfoSheetView(
                 canvas: displayedCanvas,
@@ -197,9 +202,7 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 sharingDataSource: sharingDataSource,
                 onSharingChanged: coordinator.refreshPlanSharing,
                 onLeftSharedPlan: { await coordinator.handleLeftSharedPlan(targetSavedCanvas) },
-                onSaveSharedCopy: sharingContext?.isShared == true
-                    ? { await coordinator.saveSharedPlanCopy(targetSavedCanvas) }
-                    : nil,
+                onSaveSharedCopy: onSaveSharedCopy,
                 onCancel: coordinator.cancelCanvasInfoDismiss,
                 onDismiss: coordinator.requestCanvasInfoDismiss,
                 onApplyChanges: { try await coordinator.applyCurrentCanvasInfo() },
@@ -248,8 +251,8 @@ extension View {
         sharingDataSource: GeoJSONCloudAPI?,
         onCloudPlanOpenRequested: @escaping (CloudOnlyPlanRow) async -> Void,
         onCloudPlanRestoreRequested: @escaping (CloudOnlyPlanRow) async -> SavedCanvas?,
-        cachedAvatarData: @escaping @MainActor (String?) -> Data? = { _ in nil },
-        refreshAvatarData: @escaping @MainActor (String) async -> Data? = { _ in nil }
+        cachedAvatarData: @escaping @MainActor @Sendable (String?) -> Data? = { _ in nil },
+        refreshAvatarData: @escaping @MainActor @Sendable (String) async -> Data? = { _ in nil }
     ) -> some View {
         modifier(
             MapScreenCanvasPresentationsModifier(

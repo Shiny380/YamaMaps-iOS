@@ -336,12 +336,13 @@ func communityPlanRowMenuActions(canSaveToLocal: Bool) -> [CommunityPlanRowMenuA
     return [.info]
 }
 
+@MainActor
 private struct CommunityPlanRowView: View {
     @Environment(\.appActiveColor) private var activeColor
 
     let item: CommunityListItem
-    let cachedAvatarData: @MainActor (String?) -> Data?
-    let refreshAvatarData: @MainActor (String) async -> Data?
+    let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
+    let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
     let canSaveToLocal: Bool
     let isActionInProgress: Bool
     let onOpen: () -> Void
@@ -412,11 +413,12 @@ private struct CommunityPlanRowView: View {
     }
 }
 
+@MainActor
 private struct CommunityInfoSheetView: View {
     let state: CommunityInfoSheetState
     let actionDockSide: MapActionDockSide
-    let cachedAvatarData: @MainActor (String?) -> Data?
-    let refreshAvatarData: @MainActor (String) async -> Data?
+    let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
+    let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
     let onRetry: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var previewAvatarData: Data?

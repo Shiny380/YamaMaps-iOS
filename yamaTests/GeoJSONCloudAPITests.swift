@@ -25,8 +25,10 @@ struct GeoJSONCloudAPITests {
         let detailTransport = CloudAPITestTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data("""
         {
           "documentId": "doc-1",
+          "ownerUserId": "user-1",
           "name": "Map One",
           "version": 1,
+          "permission": "manager",
           "sizeBytes": 5,
           "createdAt": "2026-06-15T00:00:00Z",
           "updatedAt": "2026-06-16T00:00:00Z",

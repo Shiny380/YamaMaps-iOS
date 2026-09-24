@@ -88,8 +88,8 @@ struct MapScreenView: View {
     let onClearDisplayedRoute: () -> Void
     let onQueuePendingRouteDisplay: (PendingRouteDisplayRequest) -> Void
     let onConsumeResolvedOpenAction: () -> Void
-    let cachedProfileAvatarData: @MainActor (String?) -> Data?
-    let refreshProfileAvatarData: @MainActor (String) async -> Data?
+    let cachedProfileAvatarData: @MainActor @Sendable (String?) -> Data?
+    let refreshProfileAvatarData: @MainActor @Sendable (String) async -> Data?
     let onStyleLoaded: (String?, String?) -> Void
     let onSaveCamera: (SavedMapCamera, MapOpenKey) -> Void
 
@@ -211,8 +211,8 @@ struct MapScreenView: View {
         onClearDisplayedRoute: @escaping () -> Void,
         onQueuePendingRouteDisplay: @escaping (PendingRouteDisplayRequest) -> Void,
         onConsumeResolvedOpenAction: @escaping () -> Void,
-        cachedProfileAvatarData: @escaping @MainActor (String?) -> Data? = { _ in nil },
-        refreshProfileAvatarData: @escaping @MainActor (String) async -> Data? = { _ in nil },
+        cachedProfileAvatarData: @escaping @MainActor @Sendable (String?) -> Data? = { _ in nil },
+        refreshProfileAvatarData: @escaping @MainActor @Sendable (String) async -> Data? = { _ in nil },
         onStyleLoaded: @escaping (String?, String?) -> Void,
         onSaveCamera: @escaping (SavedMapCamera, MapOpenKey) -> Void
     ) {
