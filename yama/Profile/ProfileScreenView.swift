@@ -35,6 +35,16 @@ struct ProfileScreenView: View {
                     }
                     .disabled(!editingEnabled)
                 }
+            } else if model.profile != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        model.beginEdit()
+                    } label: {
+                        Image(systemName: "pencil")
+                    }
+                    .accessibilityLabel("Edit profile")
+                    .disabled(isOffline || model.isDeleting)
+                }
             }
         }
         .task {
@@ -135,43 +145,51 @@ struct ProfileScreenView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let profile = model.profile {
             ScrollView {
-                VStack(spacing: 18) {
-                    ProfileAvatarView(
-                        data: model.displayedAvatarData,
-                        fallbackText: model.avatarFallbackText,
-                        size: 112
-                    )
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(alignment: .top, spacing: 18) {
+                        ProfileAvatarView(
+                            data: model.displayedAvatarData,
+                            fallbackText: model.avatarFallbackText,
+                            size: 96
+                        )
 
-                    VStack(spacing: 4) {
-                        if let displayName = profile.displayName,
-                           !displayName.isEmpty {
-                            Text(displayName)
-                                .font(.title2.bold())
-                                .multilineTextAlignment(.center)
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let displayName = profile.displayName,
+                               !displayName.isEmpty {
+                                Text(displayName)
+                                    .font(.title2.bold())
+                            }
+
+                            Text("@\(profile.username)")
+                                .font(
+                                    profile.displayName?.isEmpty == false
+                                        ? .body
+                                        : .title2
+                                )
+                                .foregroundStyle(.secondary)
                         }
-
-                        Text("@\(profile.username)")
-                            .font(
-                                profile.displayName?.isEmpty == false
-                                    ? .body
-                                    : .title2
-                            )
-                            .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
                     if let bio = profile.bio, !bio.isEmpty {
-                        Text(bio)
-                            .font(.body)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity)
+                        ExpandableProfileBio(text: bio)
+                            .id(bio)
                     }
 
                     if let website = profile.websiteURL,
                        !website.isEmpty {
-                        Button(website) {
+                        Button {
                             if let url = profileExternalURL(website) {
                                 openURL(url)
                             }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "link")
+                                Text(website)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
 
@@ -179,17 +197,9 @@ struct ProfileScreenView: View {
                         ProfileOfflineNotice()
                     }
 
-                    Button {
-                        model.beginEdit()
-                    } label: {
-                        Text("Edit profile")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(isOffline || model.isDeleting)
-
                     if model.isDeleting {
                         ProgressView("Deleting profile…")
+                            .frame(maxWidth: .infinity, alignment: .center)
                     }
                 }
                 .padding(24)
@@ -237,11 +247,7 @@ struct ProfileScreenView: View {
     }
 
     private func editorContent(_ editor: ProfileEditorState) -> some View {
-        let pickerTitle = isAvatarProcessing
-            ? "Processing…"
-            : (model.displayedAvatarData == nil ? "Add photo" : "Change photo")
-
-        return Form {
+        Form {
             if isOffline {
                 Section {
                     ProfileOfflineNotice()
@@ -251,28 +257,43 @@ struct ProfileScreenView: View {
             Section("Photo") {
                 HStack {
                     Spacer()
-                    VStack(spacing: 12) {
-                        ProfileAvatarView(
-                            data: model.displayedAvatarData,
-                            fallbackText: model.avatarFallbackText,
-                            size: 104
-                        )
+                    VStack(spacing: 10) {
+                        ZStack(alignment: .bottomTrailing) {
+                            ProfileAvatarView(
+                                data: model.displayedAvatarData,
+                                fallbackText: model.avatarFallbackText,
+                                size: 104
+                            )
 
-                        HStack(spacing: 12) {
                             PhotosPicker(
                                 selection: $selectedPhotoItem,
                                 matching: .images
                             ) {
-                                Text(pickerTitle)
+                                Group {
+                                    if isAvatarProcessing {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                    } else {
+                                        Image(systemName: "pencil")
+                                            .font(.caption.bold())
+                                    }
+                                }
+                                .frame(width: 34, height: 34)
+                                .background(.regularMaterial, in: Circle())
+                            }
+                            .accessibilityLabel(
+                                model.displayedAvatarData == nil
+                                    ? "Add profile photo"
+                                    : "Change profile photo"
+                            )
+                            .disabled(!editingEnabled)
+                        }
+
+                        if model.displayedAvatarData != nil {
+                            Button("Remove photo", role: .destructive) {
+                                model.removeAvatar()
                             }
                             .disabled(!editingEnabled)
-
-                            if model.displayedAvatarData != nil {
-                                Button("Remove photo", role: .destructive) {
-                                    model.removeAvatar()
-                                }
-                                .disabled(!editingEnabled)
-                            }
                         }
                     }
                     Spacer()
@@ -381,6 +402,86 @@ struct ProfileScreenView: View {
                 }
             }
         }
+    }
+}
+
+private struct ExpandableProfileBio: View {
+    let text: String
+
+    @State private var isExpanded = false
+    @State private var fullHeight: CGFloat = 0
+    @State private var collapsedHeight: CGFloat = 0
+
+    private var isTruncated: Bool {
+        fullHeight > collapsedHeight + 0.5
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(text)
+                .font(.body)
+                .lineLimit(isExpanded ? nil : 3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    ZStack {
+                        Text(text)
+                            .font(.body)
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .hidden()
+                            .background {
+                                GeometryReader { geometry in
+                                    Color.clear.preference(
+                                        key: CollapsedBioHeightKey.self,
+                                        value: geometry.size.height
+                                    )
+                                }
+                            }
+
+                        Text(text)
+                            .font(.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .hidden()
+                            .background {
+                                GeometryReader { geometry in
+                                    Color.clear.preference(
+                                        key: FullBioHeightKey.self,
+                                        value: geometry.size.height
+                                    )
+                                }
+                            }
+                    }
+                }
+
+            if isTruncated {
+                Button(isExpanded ? "Show less" : "Show more") {
+                    isExpanded.toggle()
+                }
+                .font(.callout)
+            }
+        }
+        .onPreferenceChange(CollapsedBioHeightKey.self) {
+            collapsedHeight = $0
+        }
+        .onPreferenceChange(FullBioHeightKey.self) {
+            fullHeight = $0
+        }
+    }
+}
+
+private struct CollapsedBioHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+private struct FullBioHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }
 
