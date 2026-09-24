@@ -263,7 +263,9 @@ struct ProfileScreenView: View {
     }
 
     private func editorContent(_ editor: ProfileEditorState) -> some View {
-        Form {
+        let avatarProcessing = isAvatarProcessing
+
+        return Form {
             if isOffline {
                 Section {
                     ProfileOfflineNotice()
@@ -286,7 +288,7 @@ struct ProfileScreenView: View {
                                 matching: .images
                             ) {
                                 Group {
-                                    if isAvatarProcessing {
+                                    if avatarProcessing {
                                         ProgressView()
                                             .controlSize(.small)
                                     } else {
