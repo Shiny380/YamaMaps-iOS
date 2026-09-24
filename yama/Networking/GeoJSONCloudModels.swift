@@ -239,6 +239,13 @@ struct GeoJSONPublishedListQuery: Equatable, Sendable {
     }
 }
 
+struct GeoJSONPublishedAuthor: Equatable, Sendable {
+    let userID: String
+    let username: String?
+    let displayName: String?
+    let avatarPath: String?
+}
+
 struct GeoJSONPublishedDocumentListItem: Equatable, Sendable {
     let slug: String
     let title: String
@@ -248,6 +255,7 @@ struct GeoJSONPublishedDocumentListItem: Equatable, Sendable {
     let centroid: GeoJSONCoordinate?
     let createdAt: String
     let updatedAt: String
+    var author: GeoJSONPublishedAuthor? = nil
 }
 
 struct GeoJSONPublishedDocumentListResponse: Equatable, Sendable {
@@ -269,6 +277,7 @@ struct GeoJSONPublishedDocumentDetail: Equatable, Sendable {
     let createdAt: String?
     let updatedAt: String?
     let geoJSON: String
+    var author: GeoJSONPublishedAuthor? = nil
 }
 
 struct GeoJSONPublishedReportRequest: Equatable, Sendable {
@@ -387,7 +396,8 @@ enum GeoJSONModelParser {
                     bbox: GeoJSONBoundingBox(jsonValue: object["bbox"]),
                     centroid: GeoJSONCoordinate(jsonValue: object["centroid"]),
                     createdAt: try requiredString("createdAt", in: object),
-                    updatedAt: try requiredString("updatedAt", in: object)
+                    updatedAt: try requiredString("updatedAt", in: object),
+                    author: try optionalPublishedAuthor(in: object)
                 )
             }
             return GeoJSONPublishedDocumentListResponse(
@@ -412,7 +422,8 @@ enum GeoJSONModelParser {
                 reportCount: optionalInt("reportCount", in: object),
                 createdAt: optionalString("createdAt", in: object),
                 updatedAt: optionalString("updatedAt", in: object),
-                geoJSON: try publishedDetailGeoJSONString(in: object)
+                geoJSON: try publishedDetailGeoJSONString(in: object),
+                author: try optionalPublishedAuthor(in: object)
             )
         }
     }
@@ -518,6 +529,22 @@ enum GeoJSONModelParser {
             throw GeoJSONParsingError.missingField(key)
         }
         return array
+    }
+
+    private static func optionalPublishedAuthor(
+        in object: [String: Any]
+    ) throws -> GeoJSONPublishedAuthor? {
+        guard let rawAuthor = object["author"],
+              !(rawAuthor is NSNull) else {
+            return nil
+        }
+        let author = try dictionary(rawAuthor, label: "published document author")
+        return GeoJSONPublishedAuthor(
+            userID: try requiredString("userId", in: author),
+            username: optionalString("username", in: author),
+            displayName: optionalString("displayName", in: author),
+            avatarPath: optionalString("avatarPath", in: author)
+        )
     }
 
     private static func requiredString(_ key: String, in object: [String: Any]) throws -> String {

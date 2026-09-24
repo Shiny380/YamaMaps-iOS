@@ -614,7 +614,7 @@ private struct ProfileAvatarPreviewView: View {
     }
 }
 
-private struct ProfileAvatarView: View {
+struct ProfileAvatarView: View {
     let data: Data?
     let fallbackText: String
     let size: CGFloat

@@ -226,6 +226,43 @@ struct CommunityScreenModelTests {
         #expect(model.items.map(\.slug) == ["slug-1"])
     }
 
+    @Test func listLoadUsesCachedAuthorAvatar() async {
+        let avatarPath = "user-1/avatar.webp"
+        let avatarData = Data([1, 2, 3])
+        let avatars = FakeCommunityAvatarDataSource(
+            cached: [avatarPath: avatarData]
+        )
+        let api = FakeCommunityPublishedDataSource()
+        api.onListPublishedDocuments = { query in
+            GeoJSONPublishedDocumentListResponse(
+                documents: [
+                    sampleListItem(
+                        slug: "slug-1",
+                        author: GeoJSONPublishedAuthor(
+                            userID: "user-1",
+                            username: "dan",
+                            displayName: "Daniel",
+                            avatarPath: avatarPath
+                        )
+                    )
+                ],
+                limit: query.limit,
+                offset: query.offset
+            )
+        }
+        let model = CommunityScreenModel(
+            publishedDataSource: api,
+            canvasStore: FakeCommunityCanvasStore(),
+            avatarDataSource: avatars,
+            queueMapOpenRequest: { _ in nil as String? }
+        )
+
+        await model.updateContext(userID: "user-1", currentRegionFilter: nil)
+
+        #expect(model.avatarData(path: avatarPath) == avatarData)
+        #expect(avatars.refreshPaths.isEmpty)
+    }
+
     @Test func newerListReloadWinsOverOlderStaleResponse() async {
         let filterBBox = GeoJSONBoundingBox(minLongitude: 1, minLatitude: 2, maxLongitude: 3, maxLatitude: 4)
         let filter = CommunityRegionFilter(
@@ -307,6 +344,30 @@ private final class FakeCommunityPublishedDataSource: CommunityPublishedDataSour
     }
 }
 
+private final class FakeCommunityAvatarDataSource: CommunityAvatarDataSource {
+    var cached: [String: Data]
+    var refreshed: [String: Data]
+    var refreshPaths: [String] = []
+
+    init(
+        cached: [String: Data] = [:],
+        refreshed: [String: Data] = [:]
+    ) {
+        self.cached = cached
+        self.refreshed = refreshed
+    }
+
+    func cachedAvatarData(path: String?) -> Data? {
+        guard let path else { return nil }
+        return cached[path]
+    }
+
+    func refreshAvatarData(path: String) async throws -> Data {
+        refreshPaths.append(path)
+        return refreshed[path] ?? Data()
+    }
+}
+
 private final class FakeCommunityCanvasStore: CommunityCanvasLibraryStoring {
     var canvases: [SavedCanvas]
     var savedPayloads: [ImportedCanvasPayload] = []
@@ -343,7 +404,10 @@ private final class FakeCommunityCanvasStore: CommunityCanvasLibraryStoring {
     }
 }
 
-private func sampleListItem(slug: String) -> GeoJSONPublishedDocumentListItem {
+private func sampleListItem(
+    slug: String,
+    author: GeoJSONPublishedAuthor? = nil
+) -> GeoJSONPublishedDocumentListItem {
     GeoJSONPublishedDocumentListItem(
         slug: slug,
         title: "Title \(slug)",
@@ -352,7 +416,8 @@ private func sampleListItem(slug: String) -> GeoJSONPublishedDocumentListItem {
         bbox: nil,
         centroid: nil,
         createdAt: "2026-01-01T00:00:00Z",
-        updatedAt: "2026-01-02T00:00:00Z"
+        updatedAt: "2026-01-02T00:00:00Z",
+        author: author
     )
 }
 

@@ -31,6 +31,33 @@ struct CommunityModelsTests {
         #expect(resolvedOffline.label == "Offline One")
     }
 
+    @Test func publishedListItemMapsAuthorProfile() throws {
+        let item = toCommunityListItem(
+            GeoJSONPublishedDocumentListItem(
+                slug: "ridge",
+                title: "Ridge",
+                description: "Description",
+                sizeBytes: 256,
+                bbox: nil,
+                centroid: nil,
+                createdAt: "2026-01-01T00:00:00Z",
+                updatedAt: "2026-01-02T00:00:00Z",
+                author: GeoJSONPublishedAuthor(
+                    userID: "user-1",
+                    username: "dan",
+                    displayName: "Daniel",
+                    avatarPath: "user-1/avatar.webp"
+                )
+            )
+        )
+
+        #expect(item.author?.userID == "user-1")
+        #expect(communityAuthorLabel(item.author) == "@dan")
+        #expect(communityAuthorFallbackText(item.author) == "Daniel")
+        #expect(communityAuthorLabel(nil) == "Yama user")
+        #expect(communityAuthorFallbackText(nil) == "Yama user")
+    }
+
     @Test func parsePublishedCanvasPayloadUsesPublishedTitleAndDescription() throws {
         let payload = try parsePublishedCanvasPayload(detail: GeoJSONPublishedDocumentDetail(
             slug: "slug-1",

@@ -135,6 +135,19 @@ final class MapShellController: CommunityMapOpenHandling {
     }()
 
     @ObservationIgnored
+    private lazy var profileRepository: ProfileRepository? = {
+        guard let client = try? SupabaseClientProvider.shared.requireClient() else {
+            return nil
+        }
+        return ProfileRepository(
+            remote: SupabaseProfileRemoteDataSource(
+                client: client,
+                connectionMonitor: connectionMonitor
+            )
+        )
+    }()
+
+    @ObservationIgnored
     lazy var communityScreenModel: CommunityScreenModel? = {
         guard let publishedGeoJSONAPI else {
             return nil
@@ -142,6 +155,7 @@ final class MapShellController: CommunityMapOpenHandling {
         let model = CommunityScreenModel(
             publishedDataSource: publishedGeoJSONAPI,
             canvasStore: canvasRepository,
+            avatarDataSource: profileRepository,
             queueMapOpenRequest: { [communityMapOpenRouter] request in
                 communityMapOpenRouter.queueMapOpenRequest(request)
             }
@@ -161,16 +175,12 @@ final class MapShellController: CommunityMapOpenHandling {
 
     @ObservationIgnored
     lazy var profileScreenModel: ProfileScreenModel? = {
-        guard let client = try? SupabaseClientProvider.shared.requireClient() else {
+        guard let profileRepository else {
             return nil
         }
-        let remote = SupabaseProfileRemoteDataSource(
-            client: client,
-            connectionMonitor: connectionMonitor
-        )
         return ProfileScreenModel(
             user: user,
-            repository: ProfileRepository(remote: remote)
+            repository: profileRepository
         )
     }()
 

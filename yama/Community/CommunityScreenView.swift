@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 @MainActor
@@ -87,6 +88,7 @@ struct CommunityScreenView: View {
                             ForEach(model.items) { item in
                                 CommunityPlanRowView(
                                     item: item,
+                                    avatarData: model.avatarData(path: item.author?.avatarPath),
                                     canSaveToLocal: canSavePublishedDocumentToLocal(
                                         slug: item.slug,
                                         ownedPublishedSlugs: model.ownedPublishedSlugs
@@ -335,6 +337,7 @@ private struct CommunityPlanRowView: View {
     @Environment(\.appActiveColor) private var activeColor
 
     let item: CommunityListItem
+    let avatarData: Data?
     let canSaveToLocal: Bool
     let isActionInProgress: Bool
     let onOpen: () -> Void
@@ -345,6 +348,19 @@ private struct CommunityPlanRowView: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    ProfileAvatarView(
+                        data: avatarData,
+                        fallbackText: communityAuthorFallbackText(item.author),
+                        size: 28
+                    )
+                    Text(communityAuthorLabel(item.author))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+
                 Text(item.displayTitle)
                     .font(.headline)
                     .multilineTextAlignment(.leading)

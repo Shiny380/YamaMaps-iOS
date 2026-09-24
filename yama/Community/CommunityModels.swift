@@ -6,12 +6,20 @@ struct CommunityRegionFilter: Equatable, Sendable {
     let bbox: GeoJSONBoundingBox
 }
 
+struct CommunityAuthor: Equatable, Sendable {
+    let userID: String
+    let username: String?
+    let displayName: String?
+    let avatarPath: String?
+}
+
 struct CommunityListItem: Equatable, Sendable, Identifiable {
     let slug: String
     let title: String
     let description: String
     let updatedAt: String
     let bbox: GeoJSONBoundingBox?
+    var author: CommunityAuthor? = nil
 
     var id: String { slug }
     var displayTitle: String {
@@ -49,8 +57,31 @@ func toCommunityListItem(_ item: GeoJSONPublishedDocumentListItem) -> CommunityL
         title: item.title,
         description: item.description,
         updatedAt: item.updatedAt,
-        bbox: item.bbox
+        bbox: item.bbox,
+        author: item.author.map(toCommunityAuthor)
     )
+}
+
+private func toCommunityAuthor(_ author: GeoJSONPublishedAuthor) -> CommunityAuthor {
+    CommunityAuthor(
+        userID: author.userID,
+        username: author.username,
+        displayName: author.displayName,
+        avatarPath: author.avatarPath
+    )
+}
+
+func communityAuthorLabel(_ author: CommunityAuthor?) -> String {
+    guard let username = author?.username?.trimmedNonEmpty else {
+        return "Yama user"
+    }
+    return "@\(username)"
+}
+
+func communityAuthorFallbackText(_ author: CommunityAuthor?) -> String {
+    author?.displayName?.trimmedNonEmpty ??
+        author?.username?.trimmedNonEmpty ??
+        "Yama user"
 }
 
 func parsePublishedCanvasPayload(
