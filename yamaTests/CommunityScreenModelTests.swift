@@ -133,7 +133,15 @@ struct CommunityScreenModelTests {
 
     @Test func openPublishedDocumentOnMapEmitsPendingRequest() async {
         var queuedRequest: PendingCommunityMapOpenRequest?
-        let api = FakeCommunityPublishedDataSource(details: ["slug-1": samplePublishedDetail(slug: "slug-1")])
+        let author = GeoJSONPublishedAuthor(
+            userID: "user-1",
+            username: "dan",
+            displayName: "Daniel",
+            avatarPath: "user-1/avatar.webp"
+        )
+        let api = FakeCommunityPublishedDataSource(
+            details: ["slug-1": samplePublishedDetail(slug: "slug-1", author: author)]
+        )
         let model = CommunityScreenModel(
             publishedDataSource: api,
             canvasStore: FakeCommunityCanvasStore(),
@@ -151,6 +159,7 @@ struct CommunityScreenModelTests {
         #expect(queuedRequest?.requestToken == 1)
         #expect(queuedRequest?.regionID == "region-42")
         #expect(queuedRequest?.title == "Title slug-1")
+        #expect(queuedRequest?.author == author)
     }
 
     @Test func signedOutContextCancelsPendingCommunityMapOpen() async {
@@ -421,7 +430,10 @@ private func sampleListItem(
     )
 }
 
-private func samplePublishedDetail(slug: String) -> GeoJSONPublishedDocumentDetail {
+private func samplePublishedDetail(
+    slug: String,
+    author: GeoJSONPublishedAuthor? = nil
+) -> GeoJSONPublishedDocumentDetail {
     GeoJSONPublishedDocumentDetail(
         slug: slug,
         title: "Title \(slug)",
@@ -434,7 +446,8 @@ private func samplePublishedDetail(slug: String) -> GeoJSONPublishedDocumentDeta
         reportCount: nil,
         createdAt: "2026-01-01T00:00:00Z",
         updatedAt: "2026-01-02T00:00:00Z",
-        geoJSON: sampleCommunityGeoJSON()
+        geoJSON: sampleCommunityGeoJSON(),
+        author: author
     )
 }
 

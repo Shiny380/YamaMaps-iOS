@@ -239,7 +239,7 @@ struct GeoJSONPublishedListQuery: Equatable, Sendable {
     }
 }
 
-struct GeoJSONPublishedAuthor: Equatable, Sendable {
+struct GeoJSONPublishedAuthor: Equatable, Sendable, Codable {
     let userID: String
     let username: String?
     let displayName: String?

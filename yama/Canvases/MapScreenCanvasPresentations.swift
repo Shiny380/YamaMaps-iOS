@@ -7,6 +7,8 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
     let planRows: [LibraryPlanRow]
     let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
     let onCloudPlanRestoreRequested: (CloudOnlyPlanRow) async -> SavedCanvas?
+    let cachedAvatarData: @MainActor (String?) -> Data?
+    let refreshAvatarData: @MainActor (String) async -> Data?
 
     func body(content: Content) -> some View {
         @Bindable var coordinator = coordinator
@@ -185,7 +187,11 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 availability: CanvasInfoSheetAvailability(
                     cloudNotice: cloudNotice,
                     publishUnavailableMessage: coordinator.canvasInfoPublishUnavailableMessage()
-                )
+                ),
+                showsPublishedAuthor: coordinator.isCurrentCommunityPublishedPlan(),
+                publishedAuthor: coordinator.currentCommunityPublishedAuthor(),
+                cachedAvatarData: cachedAvatarData,
+                refreshAvatarData: refreshAvatarData
             )
         )
     }
@@ -211,7 +217,9 @@ extension View {
         actionDockSide: MapActionDockSide,
         planRows: [LibraryPlanRow],
         onCloudPlanOpenRequested: @escaping (CloudOnlyPlanRow) async -> Void,
-        onCloudPlanRestoreRequested: @escaping (CloudOnlyPlanRow) async -> SavedCanvas?
+        onCloudPlanRestoreRequested: @escaping (CloudOnlyPlanRow) async -> SavedCanvas?,
+        cachedAvatarData: @escaping @MainActor (String?) -> Data? = { _ in nil },
+        refreshAvatarData: @escaping @MainActor (String) async -> Data? = { _ in nil }
     ) -> some View {
         modifier(
             MapScreenCanvasPresentationsModifier(
@@ -219,7 +227,9 @@ extension View {
                 actionDockSide: actionDockSide,
                 planRows: planRows,
                 onCloudPlanOpenRequested: onCloudPlanOpenRequested,
-                onCloudPlanRestoreRequested: onCloudPlanRestoreRequested
+                onCloudPlanRestoreRequested: onCloudPlanRestoreRequested,
+                cachedAvatarData: cachedAvatarData,
+                refreshAvatarData: refreshAvatarData
             )
         )
     }

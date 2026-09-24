@@ -1680,6 +1680,7 @@ final class MapShellController: CommunityMapOpenHandling {
     private func applySavedCanvasAfterSave(_ savedCanvas: SavedCanvas, regionID: String) {
         drawingCanvasSession.currentCanvasSourceID = savedCanvas.id
         drawingCanvasSession.currentCloudOnlyPlanSource = nil
+        drawingCanvasSession.currentCommunityPublishedAuthor = nil
         drawingCanvasSession.currentCanvasInfo = savedCanvas.info
         drawingCanvasSession.currentCanvasBaseline = CanvasDraftBaseline.fromSavedCanvas(savedCanvas)
         drawingCanvasSession.setDraft(
@@ -1757,6 +1758,17 @@ final class MapShellController: CommunityMapOpenHandling {
         sceneUIState = sceneUIState.clearingPresentation()
     }
 
+    func cachedProfileAvatarData(path: String?) -> Data? {
+        profileRepository?.cachedAvatarData(path: path)
+    }
+
+    func refreshProfileAvatarData(path: String) async -> Data? {
+        guard let profileRepository else {
+            return nil
+        }
+        return try? await profileRepository.refreshAvatarData(path: path)
+    }
+
     func loadSavedCanvasIntoActiveSession(_ savedCanvas: SavedCanvas) {
         guard let regionID = activeCanvasRegionID else {
             return
@@ -1767,6 +1779,7 @@ final class MapShellController: CommunityMapOpenHandling {
             savedCanvas: savedCanvas,
             drawingCanvasSession: drawingCanvasSession
         )
+        drawingCanvasSession.currentCommunityPublishedAuthor = nil
         drawingCanvasSession.loadedCanvasRegionID = regionID
     }
 
@@ -2259,7 +2272,8 @@ final class MapShellController: CommunityMapOpenHandling {
             regionID: targetRegionID,
             title: request.title,
             notes: request.notes,
-            drawings: request.drawings
+            drawings: request.drawings,
+            author: request.author
         )
         setMapReturnTab(returnTab)
         showMapScreen()
@@ -2586,7 +2600,8 @@ final class MapShellController: CommunityMapOpenHandling {
                     regionID: communityAction.regionID,
                     title: communityAction.title,
                     notes: communityAction.notes,
-                    drawings: communityAction.drawings
+                    drawings: communityAction.drawings,
+                    author: communityAction.author
                 )
             )
             return

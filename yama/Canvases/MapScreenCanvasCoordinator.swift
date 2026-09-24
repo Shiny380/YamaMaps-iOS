@@ -408,6 +408,19 @@ final class MapScreenCanvasCoordinator {
         return "Save and sync this plan privately before publishing."
     }
 
+    func isCurrentCommunityPublishedPlan() -> Bool {
+        currentSavedCanvas() == nil &&
+            dependencies.drawingCanvasSession.currentCloudOnlyPlanSource == nil &&
+            dependencies.drawingCanvasSession.currentCanvasBaseline.kind == .published
+    }
+
+    func currentCommunityPublishedAuthor() -> GeoJSONPublishedAuthor? {
+        guard isCurrentCommunityPublishedPlan() else {
+            return nil
+        }
+        return dependencies.drawingCanvasSession.currentCommunityPublishedAuthor
+    }
+
     func currentCanvasInfoStats() -> [CanvasInfoStatItem] {
         switch presentationState.infoEditor.target {
         case .draft:

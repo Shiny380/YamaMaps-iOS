@@ -241,6 +241,8 @@ private struct MapScreenRouteView: View {
             onClearDisplayedRoute: controller.clearDisplayedRoute,
             onQueuePendingRouteDisplay: controller.queuePendingRouteDisplay,
             onConsumeResolvedOpenAction: controller.consumeResolvedOpenAction,
+            cachedProfileAvatarData: controller.cachedProfileAvatarData(path:),
+            refreshProfileAvatarData: controller.refreshProfileAvatarData(path:),
             onStyleLoaded: controller.handleActiveStyleLoaded,
             onSaveCamera: controller.updateCamera
         )

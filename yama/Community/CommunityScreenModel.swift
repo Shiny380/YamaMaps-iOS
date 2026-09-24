@@ -205,7 +205,27 @@ final class CommunityScreenModel {
               !path.isEmpty else {
             return nil
         }
-        return authorAvatarDataByPath[path]
+        return authorAvatarDataByPath[path] ?? avatarDataSource?.cachedAvatarData(path: path)
+    }
+
+    func loadAvatarData(path: String) async -> Data? {
+        let normalizedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedPath.isEmpty else {
+            return nil
+        }
+        if let cached = avatarData(path: normalizedPath) {
+            return cached
+        }
+        guard let avatarDataSource else {
+            return nil
+        }
+        do {
+            let data = try await avatarDataSource.refreshAvatarData(path: normalizedPath)
+            authorAvatarDataByPath[normalizedPath] = data
+            return data
+        } catch {
+            return nil
+        }
     }
 
     private var currentUserID: String? {
@@ -483,7 +503,8 @@ final class CommunityScreenModel {
                 regionID: payload.regionID,
                 title: payload.canvasName,
                 notes: payload.canvasNotes,
-                drawings: payload.drawings
+                drawings: payload.drawings,
+                author: detail.author
             )
             guard !Task.isCancelled, openTaskGeneration == generation else {
                 return

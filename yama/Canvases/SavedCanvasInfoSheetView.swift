@@ -46,6 +46,10 @@ struct CanvasInfoSheetView: View {
     let onRebuildPublishedSnapshot: (SavedCanvas) async throws -> SavedCanvas
     let onUnpublishRequested: (SavedCanvas) async throws -> SavedCanvas
     let availability: CanvasInfoSheetAvailability
+    var showsPublishedAuthor = false
+    var publishedAuthor: GeoJSONPublishedAuthor? = nil
+    var cachedAvatarData: @MainActor (String?) -> Data? = { _ in nil }
+    var refreshAvatarData: @MainActor (String) async -> Data? = { _ in nil }
 
     @State private var publishSectionState: SavedCanvasPublishSectionState = .ready
     @State private var activePublishAction: SavedCanvasPublishAction?
@@ -103,6 +107,18 @@ struct CanvasInfoSheetView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if showsPublishedAuthor {
+                    Section {
+                        PublishedAuthorIdentityView(
+                            author: publishedAuthor,
+                            secondaryText: publishedAuthorUsername(publishedAuthor),
+                            avatarSize: 44,
+                            cachedAvatarData: cachedAvatarData,
+                            refreshAvatarData: refreshAvatarData
+                        )
+                    }
+                }
+
                 CanvasInfoDetailsSectionView(
                     title: $title,
                     notes: $notes,

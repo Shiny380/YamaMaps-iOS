@@ -52,10 +52,12 @@ struct CommunityModelsTests {
         )
 
         #expect(item.author?.userID == "user-1")
-        #expect(communityAuthorLabel(item.author) == "@dan")
-        #expect(communityAuthorFallbackText(item.author) == "Daniel")
-        #expect(communityAuthorLabel(nil) == "Yama user")
-        #expect(communityAuthorFallbackText(nil) == "Yama user")
+        #expect(publishedAuthorDisplayName(item.author) == "Daniel")
+        #expect(publishedAuthorUsername(item.author) == "@dan")
+        #expect(publishedAuthorFallbackText(item.author) == "Daniel")
+        #expect(publishedAuthorDisplayName(nil) == "Yama user")
+        #expect(publishedAuthorUsername(nil) == nil)
+        #expect(publishedAuthorFallbackText(nil) == "Yama user")
     }
 
     @Test func parsePublishedCanvasPayloadUsesPublishedTitleAndDescription() throws {

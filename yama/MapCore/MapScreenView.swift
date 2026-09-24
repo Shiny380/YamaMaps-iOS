@@ -85,6 +85,8 @@ struct MapScreenView: View {
     let onClearDisplayedRoute: () -> Void
     let onQueuePendingRouteDisplay: (PendingRouteDisplayRequest) -> Void
     let onConsumeResolvedOpenAction: () -> Void
+    let cachedProfileAvatarData: @MainActor (String?) -> Data?
+    let refreshProfileAvatarData: @MainActor (String) async -> Data?
     let onStyleLoaded: (String?, String?) -> Void
     let onSaveCamera: (SavedMapCamera, MapOpenKey) -> Void
 
@@ -203,6 +205,8 @@ struct MapScreenView: View {
         onClearDisplayedRoute: @escaping () -> Void,
         onQueuePendingRouteDisplay: @escaping (PendingRouteDisplayRequest) -> Void,
         onConsumeResolvedOpenAction: @escaping () -> Void,
+        cachedProfileAvatarData: @escaping @MainActor (String?) -> Data? = { _ in nil },
+        refreshProfileAvatarData: @escaping @MainActor (String) async -> Data? = { _ in nil },
         onStyleLoaded: @escaping (String?, String?) -> Void,
         onSaveCamera: @escaping (SavedMapCamera, MapOpenKey) -> Void
     ) {
@@ -263,6 +267,8 @@ struct MapScreenView: View {
         self.onClearDisplayedRoute = onClearDisplayedRoute
         self.onQueuePendingRouteDisplay = onQueuePendingRouteDisplay
         self.onConsumeResolvedOpenAction = onConsumeResolvedOpenAction
+        self.cachedProfileAvatarData = cachedProfileAvatarData
+        self.refreshProfileAvatarData = refreshProfileAvatarData
         self.onStyleLoaded = onStyleLoaded
         self.onSaveCamera = onSaveCamera
         _canvasCoordinator = State(initialValue: MapScreenCanvasCoordinator(
@@ -911,7 +917,9 @@ struct MapScreenView: View {
             actionDockSide: input.uiState.actionDockSide,
             planRows: mapPlanRows,
             onCloudPlanOpenRequested: openCloudPlan,
-            onCloudPlanRestoreRequested: restoreCloudPlan
+            onCloudPlanRestoreRequested: restoreCloudPlan,
+            cachedAvatarData: cachedProfileAvatarData,
+            refreshAvatarData: refreshProfileAvatarData
         )
         .mapScreenCanvasEffects(
             coordinator: canvasCoordinator,
@@ -1229,6 +1237,7 @@ struct MapScreenView: View {
                     title: communityCanvas.title,
                     notes: communityCanvas.notes,
                     drawings: communityCanvas.drawings,
+                    author: communityCanvas.author,
                     drawingCanvasSession: drawingCanvasSession
                 )
                 requestGeometryCamera(target: resolveDrawingsGeometryCameraTarget(drawings: communityCanvas.drawings))
