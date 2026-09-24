@@ -30,11 +30,11 @@ final class ProfileScreenModel {
     init(
         user: User,
         repository: any ProfileDataRepository,
-        avatarProcessor: ProfileAvatarProcessor = ProfileAvatarProcessor()
+        avatarProcessor: ProfileAvatarProcessor? = nil
     ) {
         self.user = user
         self.repository = repository
-        self.avatarProcessor = avatarProcessor
+        self.avatarProcessor = avatarProcessor ?? ProfileAvatarProcessor()
     }
 
     var displayedAvatarData: Data? {

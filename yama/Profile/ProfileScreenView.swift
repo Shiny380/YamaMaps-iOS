@@ -237,7 +237,11 @@ struct ProfileScreenView: View {
     }
 
     private func editorContent(_ editor: ProfileEditorState) -> some View {
-        Form {
+        let pickerTitle = isAvatarProcessing
+            ? "Processing…"
+            : (model.displayedAvatarData == nil ? "Add photo" : "Change photo")
+
+        return Form {
             if isOffline {
                 Section {
                     ProfileOfflineNotice()
@@ -259,13 +263,7 @@ struct ProfileScreenView: View {
                                 selection: $selectedPhotoItem,
                                 matching: .images
                             ) {
-                                Text(
-                                    isAvatarProcessing
-                                        ? "Processing…"
-                                        : (model.displayedAvatarData == nil
-                                            ? "Add photo"
-                                            : "Change photo")
-                                )
+                                Text(pickerTitle)
                             }
                             .disabled(!editingEnabled)
 
