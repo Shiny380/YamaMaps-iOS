@@ -247,6 +247,7 @@ private struct GeoJSONAddPeopleView: View {
 
     @State private var searchQuery = ""
     @State private var searchResults: [GeoJSONUserSearchResult] = []
+    @State private var completedSearchQuery = ""
     @State private var isSearching = false
     @State private var activeUserID: String?
     @State private var errorMessage: String?
@@ -295,13 +296,17 @@ private struct GeoJSONAddPeopleView: View {
     @ViewBuilder
     private func searchResultRow(_ result: GeoJSONUserSearchResult) -> some View {
         HStack(spacing: 10) {
-            PublishedAuthorIdentityView(
-                author: result.memberUser.publishedAuthor,
-                secondaryText: "@\(result.username)",
-                avatarSize: 40,
-                cachedAvatarData: cachedAvatarData,
-                refreshAvatarData: refreshAvatarData
-            )
+            if result.hasProfile {
+                PublishedAuthorIdentityView(
+                    author: result.memberUser.publishedAuthor,
+                    secondaryText: result.username.map { "@\($0)" },
+                    avatarSize: 40,
+                    cachedAvatarData: cachedAvatarData,
+                    refreshAvatarData: refreshAvatarData
+                )
+            } else {
+                ProfilelessSearchIdentityView(email: completedSearchQuery)
+            }
             Spacer(minLength: 8)
             Menu("Add") {
                 ForEach(GeoJSONDocumentPermission.allCases, id: \.rawValue) { permission in
@@ -318,6 +323,7 @@ private struct GeoJSONAddPeopleView: View {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard query.count >= 3 else {
             searchResults = []
+            completedSearchQuery = ""
             isSearching = false
             errorMessage = nil
             return
@@ -330,11 +336,13 @@ private struct GeoJSONAddPeopleView: View {
             defer { isSearching = false }
             searchResults = try await dataSource.searchUsers(query: query)
                 .filter { !excludedUserIDs.contains($0.userID) }
+            completedSearchQuery = query.lowercased()
             errorMessage = nil
         } catch is CancellationError {
             return
         } catch {
             searchResults = []
+            completedSearchQuery = ""
             errorMessage = "Couldn't search users."
         }
     }
@@ -352,6 +360,30 @@ private struct GeoJSONAddPeopleView: View {
             dismiss()
         } catch {
             errorMessage = "Couldn't add this person."
+        }
+    }
+}
+
+@MainActor
+private struct ProfilelessSearchIdentityView: View {
+    let email: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(Color.secondary.opacity(0.12))
+                Image(systemName: "person.fill")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(width: 40, height: 40)
+
+            Text(email)
+                .font(.caption)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
     }
 }

@@ -59,6 +59,28 @@ struct GeoJSONSharingModelsTests {
         #expect(results[0].avatarPath == "user-2/avatar.webp")
     }
 
+    @Test func parsesEmailSearchResultWithoutProfile() throws {
+        let data = Data("""
+        [
+          {
+            "id": "user-without-profile",
+            "username": null,
+            "display_name": null,
+            "avatar_path": null
+          }
+        ]
+        """.utf8)
+
+        let results = try GeoJSONSharingModelParser.parseUserSearchResponse(data)
+
+        #expect(results.count == 1)
+        #expect(results[0].userID == "user-without-profile")
+        #expect(results[0].username == nil)
+        #expect(results[0].displayName == nil)
+        #expect(results[0].avatarPath == nil)
+        #expect(!results[0].hasProfile)
+    }
+
     @Test func ownershipFilterDistinguishesOwnedAndSharedRemotePlans() {
         let owned = GeoJSONPrivateDocumentListItem(
             documentID: "owned",

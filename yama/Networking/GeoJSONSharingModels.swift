@@ -51,9 +51,11 @@ struct GeoJSONDocumentMembersResponse: Equatable, Sendable {
 
 struct GeoJSONUserSearchResult: Equatable, Sendable, Identifiable {
     let userID: String
-    let username: String
+    let username: String?
     let displayName: String?
     let avatarPath: String?
+
+    var hasProfile: Bool { username != nil }
 
     var id: String { userID }
 
@@ -107,13 +109,12 @@ enum GeoJSONSharingModelParser {
             throw GeoJSONSharingParsingError.invalidResponse("user search")
         }
         return try rows.map { row in
-            guard let id = row["id"] as? String,
-                  let username = row["username"] as? String else {
+            guard let id = row["id"] as? String else {
                 throw GeoJSONSharingParsingError.invalidResponse("user search result")
             }
             return GeoJSONUserSearchResult(
                 userID: id,
-                username: username,
+                username: optionalString("username", in: row),
                 displayName: optionalString("display_name", in: row),
                 avatarPath: optionalString("avatar_path", in: row)
             )
