@@ -59,6 +59,49 @@ struct MapScreenCanvasCoordinatorTests {
         ) == .createCopy(syncToCloud: true))
     }
 
+    @Test func viewerPlansResolveToCopyOnlySaveIntent() {
+        let viewerSource = CloudOnlyPlanSource(summary: GeoJSONPrivateDocumentListItem(
+            documentID: "shared-cloud",
+            ownerUserID: "owner-1",
+            name: "Shared cloud",
+            version: 1,
+            permission: .viewer,
+            sizeBytes: 1
+        ))
+        let viewerCanvas = SavedCanvas(
+            id: "shared-local",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Shared local", notes: ""),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 1,
+            drawings: [],
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "shared-doc",
+                cloudVersion: 1,
+                ownerUserID: "owner-1",
+                permission: .viewer,
+                syncStatus: .clean
+            )
+        )
+
+        #expect(resolveCanvasSaveMode(
+            savedCanvas: nil,
+            cloudOnlyPlanSource: viewerSource
+        ) == .copyOnly)
+        #expect(resolveCanvasSaveMode(
+            savedCanvas: viewerCanvas,
+            cloudOnlyPlanSource: nil
+        ) == .copyOnly)
+        #expect(resolveCanvasSaveIntent(
+            savedCanvas: viewerCanvas,
+            cloudOnlyPlanSource: nil,
+            choice: .updateCloud,
+            syncCopyToCloud: true
+        ) == .createCopy(syncToCloud: true))
+    }
+
     @Test func startSavedRouteLineTrackingStartsTargetWithoutContextRefresh() {
         let coordinator = makeCoordinator()
         let recording = SavedRouteRecording(

@@ -270,9 +270,16 @@ final class MapScreenCanvasCoordinator {
 
     func openCanvasSaveDialog() {
         presentationState.canvasSaveName = dependencies.drawingCanvasSession.currentCanvasName ?? ""
-        presentationState.cloudOnlyPlanSaveChoice = .updateCloud
+        presentationState.cloudOnlyPlanSaveChoice = canvasSaveMode.requiresCopy ? .createCopy : .updateCloud
         presentationState.syncCopyToCloud = false
         presentationState.isPresentingCanvasSaveDialog = true
+    }
+
+    var canvasSaveMode: CanvasSaveMode {
+        resolveCanvasSaveMode(
+            savedCanvas: currentSavedCanvas(),
+            cloudOnlyPlanSource: dependencies.drawingCanvasSession.currentCloudOnlyPlanSource
+        )
     }
 
     var isSavingCloudOnlyPlan: Bool {
@@ -291,6 +298,7 @@ final class MapScreenCanvasCoordinator {
         Task {
             do {
                 let intent = resolveCanvasSaveIntent(
+                    savedCanvas: currentSavedCanvas(),
                     cloudOnlyPlanSource: dependencies.drawingCanvasSession.currentCloudOnlyPlanSource,
                     choice: presentationState.cloudOnlyPlanSaveChoice,
                     syncCopyToCloud: presentationState.syncCopyToCloud

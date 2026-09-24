@@ -720,6 +720,7 @@ struct CanvasPickerSheetView: View {
 struct CanvasSaveDialogView: View {
     @Binding var canvasName: String
     let showsCloudOnlyOptions: Bool
+    var copyOnly = false
     @Binding var cloudOnlyPlanSaveChoice: CloudOnlyPlanSaveChoice
     @Binding var syncCopyToCloud: Bool
     let onDismiss: () -> Void
@@ -737,16 +738,21 @@ struct CanvasSaveDialogView: View {
                 }
                 if showsCloudOnlyOptions {
                     Section("Save destination") {
-                        Picker("Save destination", selection: $cloudOnlyPlanSaveChoice) {
-                            ForEach(CloudOnlyPlanSaveChoice.allCases) { choice in
-                                Text(choice.label).tag(choice)
+                        if copyOnly {
+                            Text("Saving creates a separate copy of this shared plan.")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Picker("Save destination", selection: $cloudOnlyPlanSaveChoice) {
+                                ForEach(CloudOnlyPlanSaveChoice.allCases) { choice in
+                                    Text(choice.label).tag(choice)
+                                }
                             }
+                            .labelsHidden()
+                            .pickerStyle(.segmented)
+                            .accessibilityLabel("Save destination")
                         }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .accessibilityLabel("Save destination")
 
-                        if cloudOnlyPlanSaveChoice == .createCopy {
+                        if copyOnly || cloudOnlyPlanSaveChoice == .createCopy {
                             Toggle("Sync to cloud", isOn: $syncCopyToCloud)
                         }
                     }

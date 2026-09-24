@@ -864,13 +864,14 @@ struct MapScreenView: View {
         .sheet(isPresented: $isPresentingCanvasCloseSaveDialog) {
             CanvasSaveDialogView(
                 canvasName: $canvasCloseSaveName,
-                showsCloudOnlyOptions: drawingCanvasSession.currentCloudOnlyPlanSource != nil,
+                showsCloudOnlyOptions: currentCanvasSaveMode().showsCloudOptions,
+                copyOnly: currentCanvasSaveMode().requiresCopy,
                 cloudOnlyPlanSaveChoice: $canvasCloseCloudOnlyPlanSaveChoice,
                 syncCopyToCloud: $canvasCloseSyncCopyToCloud,
                 onDismiss: dismissCanvasCloseSaveDialog,
                 onConfirm: confirmCanvasCloseSaveDialog
             )
-            .presentationDetents([.height(drawingCanvasSession.currentCloudOnlyPlanSource == nil ? 220 : 340), .large])
+            .presentationDetents([.height(currentCanvasSaveMode().showsCloudOptions ? 340 : 220), .large])
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: isShowingRecordingImportPicker) {
@@ -2267,6 +2268,20 @@ struct MapScreenView: View {
         }
     }
 
+    private func currentSavedCanvasForSave() -> SavedCanvas? {
+        guard let sourceID = drawingCanvasSession.currentCanvasSourceID else {
+            return nil
+        }
+        return savedCanvases.first { $0.id == sourceID }
+    }
+
+    private func currentCanvasSaveMode() -> CanvasSaveMode {
+        resolveCanvasSaveMode(
+            savedCanvas: currentSavedCanvasForSave(),
+            cloudOnlyPlanSource: drawingCanvasSession.currentCloudOnlyPlanSource
+        )
+    }
+
     private func handleConfirmUnsavedCanvasSave() {
         let saveDecision = resolveCanvasCloseSaveDecision(
             currentCanvasID: drawingCanvasSession.currentCanvasSourceID,
@@ -2274,8 +2289,10 @@ struct MapScreenView: View {
             savedCanvases: savedCanvases
         )
 
+        let saveMode = currentCanvasSaveMode()
         if saveDecision.shouldOverwriteCurrent,
-           drawingCanvasSession.currentCloudOnlyPlanSource == nil {
+           drawingCanvasSession.currentCloudOnlyPlanSource == nil,
+           !saveMode.requiresCopy {
             Task {
                 do {
                     _ = try await onSaveActiveCanvas(
@@ -2297,7 +2314,7 @@ struct MapScreenView: View {
             currentCanvasName: drawingCanvasSession.currentCanvasName,
             savedCanvases: savedCanvases
         )
-        canvasCloseCloudOnlyPlanSaveChoice = .updateCloud
+        canvasCloseCloudOnlyPlanSaveChoice = saveMode.requiresCopy ? .createCopy : .updateCloud
         canvasCloseSyncCopyToCloud = false
         onHidePendingCanvasCloseDialog()
         isPresentingCanvasCloseSaveDialog = true
@@ -2320,6 +2337,7 @@ struct MapScreenView: View {
         Task {
             do {
                 let intent = resolveCanvasSaveIntent(
+                    savedCanvas: currentSavedCanvasForSave(),
                     cloudOnlyPlanSource: drawingCanvasSession.currentCloudOnlyPlanSource,
                     choice: canvasCloseCloudOnlyPlanSaveChoice,
                     syncCopyToCloud: canvasCloseSyncCopyToCloud

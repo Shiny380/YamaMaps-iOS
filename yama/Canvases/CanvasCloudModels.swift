@@ -20,16 +20,41 @@ enum CanvasSaveIntent: Equatable, Sendable {
     case createCopy(syncToCloud: Bool)
 }
 
+enum CanvasSaveMode: Equatable, Sendable {
+    case standard
+    case cloudPlan
+    case copyOnly
+
+    var showsCloudOptions: Bool { self != .standard }
+    var requiresCopy: Bool { self == .copyOnly }
+}
+
+func resolveCanvasSaveMode(
+    savedCanvas: SavedCanvas?,
+    cloudOnlyPlanSource: CloudOnlyPlanSource?
+) -> CanvasSaveMode {
+    if savedCanvas?.canEditCloudDocument == false ||
+        cloudOnlyPlanSource?.summary.permission.canEditDocument == false {
+        return .copyOnly
+    }
+    return cloudOnlyPlanSource == nil ? .standard : .cloudPlan
+}
+
 func resolveCanvasSaveIntent(
+    savedCanvas: SavedCanvas? = nil,
     cloudOnlyPlanSource: CloudOnlyPlanSource?,
     choice: CloudOnlyPlanSaveChoice,
     syncCopyToCloud: Bool
 ) -> CanvasSaveIntent {
+    let mode = resolveCanvasSaveMode(
+        savedCanvas: savedCanvas,
+        cloudOnlyPlanSource: cloudOnlyPlanSource
+    )
+    if mode.requiresCopy {
+        return .createCopy(syncToCloud: syncCopyToCloud)
+    }
     guard let cloudOnlyPlanSource else {
         return .standard
-    }
-    if !cloudOnlyPlanSource.summary.permission.canEditDocument {
-        return .createCopy(syncToCloud: syncCopyToCloud)
     }
     return switch choice {
     case .updateCloud: .updateCloudOnly(cloudOnlyPlanSource)

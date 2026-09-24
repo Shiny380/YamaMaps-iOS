@@ -440,6 +440,114 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(all.count == 2)
     }
 
+    @Test func savingViewerLinkedCanvasCreatesIndependentSyncedCopy() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "shared-viewer",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "shared-doc",
+                cloudVersion: 2,
+                cloudSizeBytes: 100,
+                ownerUserID: "owner-1",
+                permission: .viewer,
+                cloudSyncDirty: false,
+                syncStatus: .clean
+            )
+        ))
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            createResponse: GeoJSONPrivateDocumentUpsertResponse(
+                documentID: "copy-doc",
+                version: 0,
+                created: true
+            )
+        )
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: api,
+            scheduleTask: { _ in },
+            nowProvider: { 6_000 },
+            uuidProvider: { "viewer-copy" }
+        )
+
+        let copy = try await coordinator.saveCanvasAndScheduleSync(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: "shared-viewer",
+            name: "Viewer copy",
+            drawings: [],
+            syncNewCanvas: true
+        )
+
+        #expect(copy.id == "viewer-copy")
+        #expect(copy.cloud.cloudDocumentID == nil)
+        #expect(copy.cloud.syncEnabled)
+        #expect(copy.cloud.syncStatus == .dirty)
+        let original = try #require(
+            try store.loadCanvas(
+                userID: "user-1",
+                regionID: "region-1",
+                canvasID: "shared-viewer"
+            )
+        )
+        #expect(original.cloud.cloudDocumentID == "shared-doc")
+        #expect(original.cloud.permission == .viewer)
+        #expect(api.updatedDocumentIDs.isEmpty)
+    }
+
+    @Test func serverVersionConflictTransitionsDirectlyToConflictState() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "shared-edit",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "shared-edit",
+                cloudVersion: 4,
+                cloudSizeBytes: 100,
+                ownerUserID: "owner-1",
+                permission: .editor,
+                cloudSyncDirty: true,
+                syncStatus: .dirty
+            )
+        ))
+        let remote = GeoJSONPrivateDocumentListItem(
+            documentID: "shared-edit",
+            ownerUserID: "owner-1",
+            name: "Shared edit",
+            version: 4,
+            permission: .editor,
+            sizeBytes: 100
+        )
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            listResponse: GeoJSONPrivateDocumentListResponse(documents: [remote]),
+            updateError: GeoJSONHTTPError.conflict(statusCode: 409, responseBody: Data())
+        )
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: api,
+            nowProvider: { 7_000 }
+        )
+
+        let result = try await coordinator.retrySync(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: "shared-edit"
+        )
+
+        #expect(result?.cloud.syncStatus == .conflict)
+        #expect(result?.cloud.syncErrorCode == nil)
+        #expect(result?.cloud.cloudSyncDirty == true)
+        let saved = try #require(
+            try store.loadCanvas(
+                userID: "user-1",
+                regionID: "region-1",
+                canvasID: "shared-edit"
+            )
+        )
+        #expect(saved.cloud.syncStatus == .conflict)
+        #expect(saved.cloud.syncErrorCode == nil)
+    }
+
     @Test func failedUploadPersistsErrorState() async throws {
         let store = InMemorySavedCanvasStore()
         try store.saveCanvas(sampleCanvas(

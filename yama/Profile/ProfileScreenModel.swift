@@ -204,16 +204,24 @@ final class ProfileScreenModel {
         }
     }
 
-    func selectAvatar(data: Data) {
-        updateEditableEditor { editor in
-            do {
-                editor.avatarChange = .replace(
-                    try avatarProcessor.process(data)
-                )
+    func selectAvatar(data: Data) async {
+        guard !isOffline,
+              !isDeleting,
+              editor?.isSaving != true else {
+            return
+        }
+
+        let processor = avatarProcessor
+        do {
+            let avatar = try await Task.detached(priority: .userInitiated) {
+                try processor.process(data)
+            }.value
+            updateEditableEditor { editor in
+                editor.avatarChange = .replace(avatar)
                 editor.saveErrorMessage = nil
-            } catch {
-                noticeMessage = error.localizedDescription
             }
+        } catch {
+            noticeMessage = error.localizedDescription
         }
     }
 

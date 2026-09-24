@@ -79,13 +79,14 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
             .sheet(isPresented: $coordinator.presentationState.isPresentingCanvasSaveDialog) {
                 CanvasSaveDialogView(
                     canvasName: $coordinator.presentationState.canvasSaveName,
-                    showsCloudOnlyOptions: coordinator.isSavingCloudOnlyPlan,
+                    showsCloudOnlyOptions: coordinator.canvasSaveMode.showsCloudOptions,
+                    copyOnly: coordinator.canvasSaveMode.requiresCopy,
                     cloudOnlyPlanSaveChoice: $coordinator.presentationState.cloudOnlyPlanSaveChoice,
                     syncCopyToCloud: $coordinator.presentationState.syncCopyToCloud,
                     onDismiss: coordinator.dismissCanvasSaveDialog,
                     onConfirm: coordinator.confirmCanvasSave
                 )
-                .presentationDetents([.height(coordinator.isSavingCloudOnlyPlan ? 340 : 220), .large])
+                .presentationDetents([.height(coordinator.canvasSaveMode.showsCloudOptions ? 340 : 220), .large])
                 .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: Binding(

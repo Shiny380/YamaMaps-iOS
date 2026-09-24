@@ -131,7 +131,11 @@ struct ProfileScreenView: View {
                         model.showNotice("Unable to process the cropped image.")
                         return
                     }
-                    model.selectAvatar(data: data)
+                    Task {
+                        isAvatarProcessing = true
+                        defer { isAvatarProcessing = false }
+                        await model.selectAvatar(data: data)
+                    }
                 },
                 onCancel: {
                     avatarCropSource = nil

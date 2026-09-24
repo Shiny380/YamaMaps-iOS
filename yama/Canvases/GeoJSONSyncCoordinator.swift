@@ -271,17 +271,36 @@ final class GeoJSONSyncCoordinator {
         let now = nowProvider()
         let savedCanvas: SavedCanvas
         if let existingCanvas {
-            savedCanvas = SavedCanvas(
-                id: existingCanvas.id,
-                userID: existingCanvas.userID,
-                regionID: existingCanvas.regionID,
-                info: CanvasInfo(title: name, notes: notes),
-                createdAtEpochMilliseconds: existingCanvas.createdAtEpochMilliseconds,
-                updatedAtEpochMilliseconds: now,
-                drawings: drawings,
-                cloud: existingCanvas.cloud.markLocalSave(),
-                publish: existingCanvas.publish
-            )
+            if existingCanvas.canEditCloudDocument {
+                savedCanvas = SavedCanvas(
+                    id: existingCanvas.id,
+                    userID: existingCanvas.userID,
+                    regionID: existingCanvas.regionID,
+                    info: CanvasInfo(title: name, notes: notes),
+                    createdAtEpochMilliseconds: existingCanvas.createdAtEpochMilliseconds,
+                    updatedAtEpochMilliseconds: now,
+                    drawings: drawings,
+                    cloud: existingCanvas.cloud.markLocalSave(),
+                    publish: existingCanvas.publish
+                )
+            } else {
+                savedCanvas = SavedCanvas(
+                    id: uuidProvider(),
+                    userID: userID,
+                    regionID: regionID,
+                    info: CanvasInfo(title: name, notes: notes),
+                    createdAtEpochMilliseconds: now,
+                    updatedAtEpochMilliseconds: now,
+                    drawings: drawings,
+                    cloud: syncNewCanvas
+                        ? SavedCanvasCloudState(
+                            syncEnabled: true,
+                            cloudSyncDirty: true,
+                            syncStatus: .dirty
+                        )
+                        : SavedCanvasCloudState()
+                )
+            }
         } else {
             savedCanvas = SavedCanvas(
                 id: uuidProvider(),
@@ -556,7 +575,8 @@ final class GeoJSONSyncCoordinator {
                         expectedVersion: remote.version
                     )
                 },
-                bumpBeforeReschedule: true
+                bumpBeforeReschedule: true,
+                propagateConflict: true
             )
         } catch let error as GeoJSONHTTPError {
             guard case .conflict = error,
@@ -570,7 +590,8 @@ final class GeoJSONSyncCoordinator {
     private func performCloudUpsert(
         canvas: SavedCanvas,
         executeRequest: @escaping @Sendable (_ payload: String) async throws -> GeoJSONPrivateDocumentUpsertResponse,
-        bumpBeforeReschedule: Bool
+        bumpBeforeReschedule: Bool,
+        propagateConflict: Bool = false
     ) async throws -> SavedCanvas {
         let syncingCanvas = markSyncing(canvas)
         try persistCanvas(syncingCanvas)
@@ -603,6 +624,11 @@ final class GeoJSONSyncCoordinator {
             maybeScheduleFollowUpSync(canvas: merged, changedDuringUpload: changedDuringUpload)
             bumpChangeToken()
             return merged
+        } catch let error as GeoJSONHTTPError {
+            if case .conflict = error, propagateConflict {
+                throw error
+            }
+            return try handleSyncFailure(canvas: syncingCanvas, error: error)
         } catch {
             return try handleSyncFailure(canvas: syncingCanvas, error: error)
         }

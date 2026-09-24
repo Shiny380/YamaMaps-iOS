@@ -1643,11 +1643,17 @@ final class MapShellController: CommunityMapOpenHandling {
             } else {
                 syncNewCanvas = false
             }
+            let canvasIDForSave: String?
+            if case .createCopy = intent {
+                canvasIDForSave = nil
+            } else {
+                canvasIDForSave = overwriteCanvasID
+            }
             if let coordinator = geoJSONSyncCoordinator {
                 savedCanvas = try await coordinator.saveCanvasAndScheduleSync(
                     userID: user.id,
                     regionID: regionID,
-                    canvasID: overwriteCanvasID,
+                    canvasID: canvasIDForSave,
                     name: name,
                     notes: requestedNotes,
                     drawings: drawings,
@@ -1657,7 +1663,7 @@ final class MapShellController: CommunityMapOpenHandling {
                 savedCanvas = try canvasRepository.saveCanvas(
                     userID: user.id,
                     regionID: regionID,
-                    canvasID: overwriteCanvasID,
+                    canvasID: canvasIDForSave,
                     name: name,
                     notes: requestedNotes,
                     drawings: drawings

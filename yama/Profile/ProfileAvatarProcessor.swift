@@ -21,7 +21,7 @@ enum ProfileAvatarProcessingError: Error, Equatable, LocalizedError {
     }
 }
 
-struct ProfileAvatarProcessor {
+struct ProfileAvatarProcessor: Sendable {
     func process(_ sourceData: Data) throws -> ProcessedProfileAvatar {
         guard let sourceImage = UIImage(data: sourceData) else {
             throw ProfileAvatarProcessingError.invalidImage
