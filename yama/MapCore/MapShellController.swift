@@ -159,6 +159,21 @@ final class MapShellController: CommunityMapOpenHandling {
         return model
     }()
 
+    @ObservationIgnored
+    lazy var profileScreenModel: ProfileScreenModel? = {
+        guard let client = try? SupabaseClientProvider.shared.requireClient() else {
+            return nil
+        }
+        let remote = SupabaseProfileRemoteDataSource(
+            client: client,
+            connectionMonitor: connectionMonitor
+        )
+        return ProfileScreenModel(
+            user: user,
+            repository: ProfileRepository(remote: remote)
+        )
+    }()
+
     private(set) var regionProviders: [MapRegionProvider] = []
     private(set) var baseMapStyles: [MapStyle] = []
     private(set) var offlineRegions: [OfflineRegionListItem] = []

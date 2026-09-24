@@ -31,7 +31,7 @@ extension MainMenuTab {
             MainMenuTabPresentation(
                 title: "Profile",
                 systemImage: "person.crop.circle",
-                placeholderMessage: "Profile features coming soon."
+                placeholderMessage: nil
             )
         case .settings:
             MainMenuTabPresentation(

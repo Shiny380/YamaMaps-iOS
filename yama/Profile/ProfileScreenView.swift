@@ -1,0 +1,469 @@
+import PhotosUI
+import SwiftUI
+import UIKit
+
+@MainActor
+struct ProfileScreenView: View {
+    @Bindable var model: ProfileScreenModel
+    let isOffline: Bool
+
+    @Environment(\.openURL) private var openURL
+    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var isAvatarProcessing = false
+
+    var body: some View {
+        Group {
+            if let editor = model.editor {
+                editorContent(editor)
+            } else {
+                profileContent
+            }
+        }
+        .navigationTitle(navigationTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if model.editor != nil {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") {
+                        model.requestCancelEdit()
+                    }
+                    .disabled(model.editor?.isSaving == true)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Save") {
+                        Task { await model.save() }
+                    }
+                    .disabled(!editingEnabled)
+                }
+            }
+        }
+        .task {
+            model.applyOfflineState(isOffline)
+            await model.loadIfNeeded()
+        }
+        .onChange(of: isOffline) { _, offline in
+            model.applyOfflineState(offline)
+        }
+        .onChange(of: selectedPhotoItem) { _, item in
+            guard let item else { return }
+            Task {
+                isAvatarProcessing = true
+                defer {
+                    isAvatarProcessing = false
+                    selectedPhotoItem = nil
+                }
+
+                do {
+                    guard let data = try await item.loadTransferable(type: Data.self) else {
+                        model.showNotice("Unable to read the selected image.")
+                        return
+                    }
+                    model.selectAvatar(data: data)
+                } catch {
+                    model.showNotice("Unable to read the selected image.")
+                }
+            }
+        }
+        .confirmationDialog(
+            "Delete your profile?",
+            isPresented: $model.showDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete profile", role: .destructive) {
+                Task { await model.confirmDeleteProfile() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                "Your Yama account, saved maps and activities will not be deleted. " +
+                    "Your Yama profile will be removed."
+            )
+        }
+        .confirmationDialog(
+            "Discard changes?",
+            isPresented: $model.showDiscardConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Discard", role: .destructive) {
+                model.confirmDiscardEdit()
+            }
+            Button("Keep editing", role: .cancel) {}
+        } message: {
+            Text("Your unsaved profile changes will be lost.")
+        }
+        .alert(
+            "Profile",
+            isPresented: noticeBinding
+        ) {
+            Button("OK") {
+                model.clearNotice()
+            }
+        } message: {
+            Text(model.noticeMessage ?? "")
+        }
+    }
+
+    private var navigationTitle: String {
+        switch model.editor?.mode {
+        case .create:
+            "Create profile"
+        case .edit:
+            "Edit profile"
+        case nil:
+            "Profile"
+        }
+    }
+
+    private var editingEnabled: Bool {
+        !isOffline &&
+            model.editor?.isSaving != true &&
+            !isAvatarProcessing &&
+            !model.isDeleting
+    }
+
+    private var noticeBinding: Binding<Bool> {
+        Binding(
+            get: { model.noticeMessage != nil },
+            set: { if !$0 { model.clearNotice() } }
+        )
+    }
+
+    @ViewBuilder
+    private var profileContent: some View {
+        if model.isLoading && !model.isProfileKnown {
+            ProgressView("Loading profile…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let profile = model.profile {
+            ScrollView {
+                VStack(spacing: 18) {
+                    ProfileAvatarView(
+                        data: model.displayedAvatarData,
+                        fallbackText: model.avatarFallbackText,
+                        size: 112
+                    )
+
+                    VStack(spacing: 4) {
+                        if let displayName = profile.displayName,
+                           !displayName.isEmpty {
+                            Text(displayName)
+                                .font(.title2.bold())
+                                .multilineTextAlignment(.center)
+                        }
+
+                        Text("@\(profile.username)")
+                            .font(
+                                profile.displayName?.isEmpty == false
+                                    ? .body
+                                    : .title2
+                            )
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if let bio = profile.bio, !bio.isEmpty {
+                        Text(bio)
+                            .font(.body)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                    }
+
+                    if let website = profile.websiteURL,
+                       !website.isEmpty {
+                        Button(website) {
+                            if let url = profileExternalURL(website) {
+                                openURL(url)
+                            }
+                        }
+                    }
+
+                    if isOffline {
+                        ProfileOfflineNotice()
+                    }
+
+                    Button {
+                        model.beginEdit()
+                    } label: {
+                        Text("Edit profile")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(isOffline || model.isDeleting)
+
+                    if model.isDeleting {
+                        ProgressView("Deleting profile…")
+                    }
+                }
+                .padding(24)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+            }
+            .refreshable {
+                await model.refresh()
+            }
+        } else if model.isProfileKnown {
+            ContentUnavailableView {
+                Label("No profile yet", systemImage: "person.crop.circle.badge.plus")
+            } description: {
+                Text(
+                    "Create a profile so other Yama users can find you and share plans with you. Profiles are optional."
+                )
+            } actions: {
+                VStack(spacing: 12) {
+                    if isOffline {
+                        ProfileOfflineNotice()
+                    }
+                    Button("Create profile") {
+                        model.beginCreate()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(isOffline)
+                }
+            }
+        } else {
+            ContentUnavailableView {
+                Label("Profile unavailable", systemImage: "wifi.slash")
+            } description: {
+                Text(model.loadErrorMessage ?? "Unable to load profile.")
+            } actions: {
+                if isOffline {
+                    ProfileOfflineNotice()
+                } else {
+                    Button("Retry") {
+                        Task { await model.refresh() }
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+    }
+
+    private func editorContent(_ editor: ProfileEditorState) -> some View {
+        Form {
+            if isOffline {
+                Section {
+                    ProfileOfflineNotice()
+                }
+            }
+
+            Section("Photo") {
+                HStack {
+                    Spacer()
+                    VStack(spacing: 12) {
+                        ProfileAvatarView(
+                            data: model.displayedAvatarData,
+                            fallbackText: model.avatarFallbackText,
+                            size: 104
+                        )
+
+                        HStack(spacing: 12) {
+                            PhotosPicker(
+                                selection: $selectedPhotoItem,
+                                matching: .images
+                            ) {
+                                Text(
+                                    isAvatarProcessing
+                                        ? "Processing…"
+                                        : (model.displayedAvatarData == nil
+                                            ? "Add photo"
+                                            : "Change photo")
+                                )
+                            }
+                            .disabled(!editingEnabled)
+
+                            if model.displayedAvatarData != nil {
+                                Button("Remove photo", role: .destructive) {
+                                    model.removeAvatar()
+                                }
+                                .disabled(!editingEnabled)
+                            }
+                        }
+                    }
+                    Spacer()
+                }
+            }
+
+            Section {
+                TextField(
+                    "Username",
+                    text: Binding(
+                        get: { model.editor?.draft.username ?? "" },
+                        set: model.updateUsername
+                    )
+                )
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .disabled(!editingEnabled)
+
+                if let error = model.editor?.fieldErrors.username {
+                    ProfileFieldErrorText(error)
+                } else {
+                    Text("3–30 lowercase letters, numbers or underscores.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                TextField(
+                    "Display name (optional)",
+                    text: Binding(
+                        get: { model.editor?.draft.displayName ?? "" },
+                        set: model.updateDisplayName
+                    )
+                )
+                .disabled(!editingEnabled)
+
+                ProfileFieldFooter(
+                    error: model.editor?.fieldErrors.displayName,
+                    count: profileCharacterCount(model.editor?.draft.displayName ?? ""),
+                    maximum: profileDisplayNameMaxLength
+                )
+            }
+
+            Section("Bio") {
+                TextEditor(
+                    text: Binding(
+                        get: { model.editor?.draft.bio ?? "" },
+                        set: model.updateBio
+                    )
+                )
+                .frame(minHeight: 100)
+                .disabled(!editingEnabled)
+
+                ProfileFieldFooter(
+                    error: model.editor?.fieldErrors.bio,
+                    count: profileCharacterCount(model.editor?.draft.bio ?? ""),
+                    maximum: profileBioMaxLength
+                )
+            }
+
+            Section("Website") {
+                TextField(
+                    "Website (optional)",
+                    text: Binding(
+                        get: { model.editor?.draft.websiteURL ?? "" },
+                        set: model.updateWebsiteURL
+                    )
+                )
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+                .disabled(!editingEnabled)
+
+                ProfileFieldFooter(
+                    error: model.editor?.fieldErrors.websiteURL,
+                    count: profileCharacterCount(model.editor?.draft.websiteURL ?? ""),
+                    maximum: profileWebsiteMaxLength
+                )
+            }
+
+            if let saveError = model.editor?.saveErrorMessage {
+                Section {
+                    ProfileFieldErrorText(saveError)
+                }
+            }
+
+            if model.editor?.isSaving == true {
+                Section {
+                    HStack {
+                        Spacer()
+                        ProgressView("Saving profile…")
+                        Spacer()
+                    }
+                }
+            }
+
+            if editor.mode == .edit {
+                Section {
+                    Button("Delete profile", role: .destructive) {
+                        model.requestDeleteProfile()
+                    }
+                    .disabled(!editingEnabled)
+
+                    if model.isDeleting {
+                        ProgressView("Deleting profile…")
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct ProfileOfflineNotice: View {
+    var body: some View {
+        Text("Profile editing requires a connection.")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+    }
+}
+
+private struct ProfileFieldFooter: View {
+    let error: String?
+    let count: Int
+    let maximum: Int
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            if let error {
+                ProfileFieldErrorText(error)
+            }
+            Spacer()
+            Text("\(count) / \(maximum)")
+                .font(.caption)
+                .foregroundStyle(count > maximum ? Color.red : Color.secondary)
+        }
+    }
+}
+
+private struct ProfileFieldErrorText: View {
+    let message: String
+
+    init(_ message: String) {
+        self.message = message
+    }
+
+    var body: some View {
+        Text(message)
+            .font(.caption)
+            .foregroundStyle(.red)
+    }
+}
+
+private struct ProfileAvatarView: View {
+    let data: Data?
+    let fallbackText: String
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let data, let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ZStack {
+                    Color.secondary.opacity(0.16)
+                    Text(profileInitials(fallbackText))
+                        .font(.title2.bold())
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .accessibilityLabel("Profile photo")
+    }
+}
+
+func profileInitials(_ value: String) -> String {
+    let components = value
+        .split(whereSeparator: { $0.isWhitespace })
+        .prefix(2)
+
+    let initials = components.compactMap { component in
+        component.first.map { String($0).uppercased() }
+    }
+    .joined()
+
+    return initials.isEmpty ? "Y" : initials
+}

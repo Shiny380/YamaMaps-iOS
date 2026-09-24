@@ -311,11 +311,18 @@ private struct MainMenuShellView: View {
                 value: MainMenuTab.profile
             ) {
                 MainMenuNavigationContainer {
-                    PlaceholderFeatureScreen(
-                        title: MainMenuTab.profile.presentation.title,
-                        systemImage: MainMenuTab.profile.presentation.systemImage,
-                        message: MainMenuTab.profile.presentation.placeholderMessage ?? ""
-                    )
+                    if let model = controller.profileScreenModel {
+                        ProfileScreenView(
+                            model: model,
+                            isOffline: controller.hasServerConnectionIssue
+                        )
+                    } else {
+                        PlaceholderFeatureScreen(
+                            title: "Profile",
+                            systemImage: "person.crop.circle",
+                            message: "Profile is unavailable."
+                        )
+                    }
                 }
             }
 
