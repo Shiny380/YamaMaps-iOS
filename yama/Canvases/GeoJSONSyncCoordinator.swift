@@ -454,6 +454,7 @@ final class GeoJSONSyncCoordinator {
         }
 
         let detail: GeoJSONPrivateDocumentDetail
+        var confirmedDirectRemote: GeoJSONPrivateDocumentListItem?
         do {
             detail = try await cloudDataSource.getPrivateDocumentDetail(
                 documentID: link.documentID,
@@ -471,18 +472,29 @@ final class GeoJSONSyncCoordinator {
             }
             throw error
         } catch let error as GeoJSONHTTPError where error.isDefinitiveShareLinkAccessFailure {
-            if let existing,
-               existing.cloud.shareToken?.trimmedNonEmpty == link.token {
-                let directLookup = try? await cloudDataSource.listPrivateDocuments()
-                if directLookup?.documents.contains(where: { $0.documentID == link.documentID }) == false {
+            let directLookup = try? await cloudDataSource.listPrivateDocuments()
+            confirmedDirectRemote = directLookup?.documents.first {
+                $0.documentID == link.documentID
+            }
+            if confirmedDirectRemote != nil {
+                detail = try await cloudDataSource.getPrivateDocumentDetail(
+                    documentID: link.documentID,
+                    shareToken: nil
+                )
+            } else {
+                if let existing,
+                   existing.cloud.shareToken?.trimmedNonEmpty == link.token,
+                   directLookup != nil {
                     try removeRevokedShareLinkCanvas(existing)
                 }
+                throw error
             }
-            throw error
         }
 
-        let listedDirectResponse = try? await cloudDataSource.listPrivateDocuments()
-        let listedDirectRemote = listedDirectResponse?.documents.first {
+        let listedDirectResponse = confirmedDirectRemote == nil
+            ? try? await cloudDataSource.listPrivateDocuments()
+            : nil
+        let listedDirectRemote = confirmedDirectRemote ?? listedDirectResponse?.documents.first {
             $0.documentID == link.documentID
         }
         let directPermission: GeoJSONDocumentPermission?
