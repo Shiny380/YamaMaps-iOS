@@ -407,7 +407,8 @@ final class MapScreenCanvasCoordinator {
 
     func sharingContext(currentUserID: String) -> GeoJSONDocumentSharingContext? {
         if let savedCanvas = currentSavedCanvas(),
-           let documentID = savedCanvas.cloud.cloudDocumentID {
+           let documentID = savedCanvas.cloud.cloudDocumentID,
+           !savedCanvas.isLinkOnlyCloudAccess {
             return GeoJSONDocumentSharingContext(
                 documentID: documentID,
                 ownerUserID: savedCanvas.cloud.ownerUserID ?? savedCanvas.userID,
