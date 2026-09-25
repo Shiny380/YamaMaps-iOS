@@ -126,6 +126,8 @@ private struct StoredCanvasCloudState: Codable {
     let cloudSizeBytes: Int64?
     let ownerUserID: String?
     let permission: GeoJSONDocumentPermission?
+    let shareToken: String?
+    let directPermission: GeoJSONDocumentPermission?
     let cloudSyncDirty: Bool?
     let syncStatus: SavedCanvasCloudSyncStatus?
     let syncErrorCode: SavedCanvasCloudErrorCode?
@@ -143,6 +145,8 @@ private struct StoredCanvasCloudState: Codable {
         case cloudSizeBytes
         case ownerUserID = "ownerUserId"
         case permission
+        case shareToken
+        case directPermission
         case cloudSyncDirty
         case syncStatus
         case syncErrorCode
@@ -162,6 +166,8 @@ private struct StoredCanvasCloudState: Codable {
             cloudSizeBytes: cloudSizeBytes,
             ownerUserID: ownerUserID,
             permission: permission,
+            shareToken: shareToken,
+            directPermission: directPermission,
             cloudSyncDirty: cloudSyncDirty ?? false,
             syncStatus: syncStatus ?? .localOnly,
             syncErrorCode: syncErrorCode,
@@ -244,6 +250,8 @@ func encodeSavedCanvases(_ canvases: [SavedCanvas], encoder: JSONEncoder = canva
                 cloudSizeBytes: canvas.cloud.cloudSizeBytes,
                 ownerUserID: canvas.cloud.ownerUserID,
                 permission: canvas.cloud.permission,
+                shareToken: canvas.cloud.shareToken,
+                directPermission: canvas.cloud.directPermission,
                 cloudSyncDirty: canvas.cloud.cloudSyncDirty,
                 syncStatus: canvas.cloud.syncStatus,
                 syncErrorCode: canvas.cloud.syncErrorCode,
