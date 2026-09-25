@@ -364,10 +364,9 @@ private struct CommunityPlanRowView: View {
                         .multilineTextAlignment(.leading)
                 }
 
-                PublishedAuthorIdentityView(
+                CommunityPlanAuthorIdentityView(
                     author: item.author,
                     secondaryText: formatLibraryPublishedDate(item.updatedAt),
-                    avatarSize: 40,
                     cachedAvatarData: cachedAvatarData,
                     refreshAvatarData: refreshAvatarData
                 )
@@ -410,6 +409,63 @@ private struct CommunityPlanRowView: View {
             onOpen()
         }
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+@MainActor
+private struct CommunityPlanAuthorIdentityView: View {
+    let author: GeoJSONPublishedAuthor?
+    let secondaryText: String?
+    let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
+    let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
+
+    private var hasProfile: Bool {
+        let displayName = author?.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let username = author?.username?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return displayName?.isEmpty == false || username?.isEmpty == false
+    }
+
+    var body: some View {
+        if hasProfile {
+            PublishedAuthorIdentityView(
+                author: author,
+                secondaryText: secondaryText,
+                avatarSize: 40,
+                cachedAvatarData: cachedAvatarData,
+                refreshAvatarData: refreshAvatarData
+            )
+        } else {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(Color.secondary.opacity(0.12))
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(width: 40, height: 40)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    Spacer(minLength: 0)
+                    Text("Anon User")
+                        .font(.caption)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 2)
+                    if let secondaryText,
+                       !secondaryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(secondaryText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(height: 40)
+            }
+        }
     }
 }
 
