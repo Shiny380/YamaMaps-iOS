@@ -116,6 +116,12 @@ final class MapShellController: CommunityMapOpenHandling {
                 Task { [weak self] in
                     await self?.refreshLibraryContent()
                 }
+            },
+            onShareLinkAccessLost: { [weak self] canvasID, documentID in
+                self?.handleShareLinkAccessLost(
+                    canvasID: canvasID,
+                    documentID: documentID
+                )
             }
         )
     }()
@@ -235,6 +241,7 @@ final class MapShellController: CommunityMapOpenHandling {
     private(set) var onlineStyleBucket = StyleStateBucket()
     private(set) var offlineStyleBucket = StyleStateBucket()
     private(set) var externalFileOpenNotice: String?
+    private(set) var shareLinkOpenNotice: String?
     private(set) var libraryNotice: String?
     private(set) var proFeaturePrompt: ProFeaturePrompt?
 
@@ -2199,6 +2206,77 @@ final class MapShellController: CommunityMapOpenHandling {
 
     var showsExternalFileOpenConfirmDialog: Bool {
         pendingExternalFileOpenState.showConfirmDialog && activeExternalFileOpenRequest != nil
+    }
+
+    func handlePendingGeoJSONShareLink(
+        _ link: PendingGeoJSONShareLink
+    ) async -> Bool {
+        shareLinkOpenNotice = nil
+        await loadServerDataIfNeeded()
+
+        guard let geoJSONSyncCoordinator else {
+            shareLinkOpenNotice = "Unable to open the shared plan right now."
+            return false
+        }
+
+        do {
+            let opened = try await geoJSONSyncCoordinator.openShareLink(
+                userID: user.id,
+                link: link
+            )
+            refreshSavedCanvasesForSelectedRegion()
+            await refreshLibraryContent()
+            requestLibraryCanvasOpen(opened)
+            return true
+        } catch let error as GeoJSONHTTPError {
+            switch error {
+            case .notFound, .invalidRequest:
+                refreshSavedCanvasesForSelectedRegion()
+                await refreshLibraryContent()
+                shareLinkOpenNotice = "This share link has expired or been revoked."
+                return true
+            case .networkFailure:
+                shareLinkOpenNotice = "Unable to open the shared plan while offline."
+                return false
+            default:
+                shareLinkOpenNotice = "Couldn't open shared plan."
+                return false
+            }
+        } catch is GeoJSONShareLinkUnavailableError {
+            refreshSavedCanvasesForSelectedRegion()
+            await refreshLibraryContent()
+            shareLinkOpenNotice = "This share link has expired or been revoked."
+            return true
+        } catch {
+            shareLinkOpenNotice = error.localizedDescription
+            return false
+        }
+    }
+
+    func dismissShareLinkOpenNotice() {
+        shareLinkOpenNotice = nil
+    }
+
+    private func handleShareLinkAccessLost(
+        canvasID: String,
+        documentID _: String
+    ) {
+        let wasActive = drawingCanvasSession.currentCanvasSourceID == canvasID
+        for (regionID, draft) in drawingCanvasSession.wipCanvasesByRegion
+            where draft.sourceCanvasID == canvasID {
+            drawingCanvasSession.removeDraft(forRegionID: regionID)
+        }
+
+        if wasActive {
+            drawingCanvasSession.clearActiveCanvas(resetHistory: true)
+            sceneUIState = sceneUIState
+                .clearingPresentation()
+                .settingDrawingCanvasVisible(false)
+                .changingActivity(to: .default)
+        }
+
+        refreshSavedCanvasesForSelectedRegion()
+        shareLinkOpenNotice = "This share link has expired or been revoked."
     }
 
     func handleIncomingExternalFileOpen(
