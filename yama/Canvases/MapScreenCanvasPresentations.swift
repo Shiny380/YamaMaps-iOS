@@ -145,7 +145,8 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
         }
         let sharingContext: GeoJSONDocumentSharingContext? = {
             let canvas = displayedCanvas()
-            if let documentID = canvas.cloud.cloudDocumentID {
+            if let documentID = canvas.cloud.cloudDocumentID,
+               !canvas.isLinkOnlyCloudAccess {
                 return GeoJSONDocumentSharingContext(
                     documentID: documentID,
                     ownerUserID: canvas.cloud.ownerUserID ?? canvas.userID,
@@ -188,7 +189,7 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
             cloudNotice = nil
         }
         var onSaveSharedCopy: (() async -> Void)? = nil
-        if sharingContext?.isShared == true {
+        if displayedCanvas().isSharedPlan {
             onSaveSharedCopy = { await coordinator.saveSharedPlanCopy(targetSavedCanvas) }
         }
         return AnyView(
@@ -217,7 +218,9 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 onUnpublishRequested: coordinator.unpublishCanvas,
                 availability: CanvasInfoSheetAvailability(
                     cloudNotice: cloudNotice,
-                    publishUnavailableMessage: coordinator.canvasInfoPublishUnavailableMessage()
+                    publishUnavailableMessage: displayedCanvas().isLinkOnlyCloudAccess
+                        ? "Publishing isn't available for plans shared via link."
+                        : coordinator.canvasInfoPublishUnavailableMessage()
                 ),
                 showsPublishedAuthor: coordinator.isCurrentCommunityPublishedPlan(),
                 publishedAuthor: coordinator.currentCommunityPublishedAuthor(),
