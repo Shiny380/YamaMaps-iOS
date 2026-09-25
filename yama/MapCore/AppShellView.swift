@@ -8,6 +8,8 @@ struct AppShellView: View {
     private let sessionHealth: AuthSessionHealth
     private let pendingExternalOpenURL: URL?
     private let onConsumePendingExternalOpenURL: () -> Void
+    private let pendingGeoJSONShareLink: PendingGeoJSONShareLink?
+    private let onConsumePendingGeoJSONShareLink: (PendingGeoJSONShareLink) -> Void
     private let onSubmitFeedback: (String?, String?, String) async throws -> Void
     private let onSignOut: () async -> Void
 
@@ -18,6 +20,8 @@ struct AppShellView: View {
         communityMapOpenRouter: CommunityMapOpenRouter,
         pendingExternalOpenURL: URL? = nil,
         onConsumePendingExternalOpenURL: @escaping () -> Void = {},
+        pendingGeoJSONShareLink: PendingGeoJSONShareLink? = nil,
+        onConsumePendingGeoJSONShareLink: @escaping (PendingGeoJSONShareLink) -> Void = { _ in },
         onSubmitFeedback: @escaping (String?, String?, String) async throws -> Void,
         onSignOut: @escaping () async -> Void
     ) {
@@ -32,6 +36,8 @@ struct AppShellView: View {
         self.sessionHealth = sessionHealth
         self.pendingExternalOpenURL = pendingExternalOpenURL
         self.onConsumePendingExternalOpenURL = onConsumePendingExternalOpenURL
+        self.pendingGeoJSONShareLink = pendingGeoJSONShareLink
+        self.onConsumePendingGeoJSONShareLink = onConsumePendingGeoJSONShareLink
         self.onSubmitFeedback = onSubmitFeedback
         self.onSignOut = onSignOut
     }
@@ -41,6 +47,8 @@ struct AppShellView: View {
             controller: controller,
             pendingExternalOpenURL: pendingExternalOpenURL,
             onConsumePendingExternalOpenURL: onConsumePendingExternalOpenURL,
+            pendingGeoJSONShareLink: pendingGeoJSONShareLink,
+            onConsumePendingGeoJSONShareLink: onConsumePendingGeoJSONShareLink,
             onSubmitFeedback: onSubmitFeedback,
             onSignOut: onSignOut
         )
@@ -84,6 +92,8 @@ private struct AppShellRouteHostView: View {
     let controller: MapShellController
     let pendingExternalOpenURL: URL?
     let onConsumePendingExternalOpenURL: () -> Void
+    let pendingGeoJSONShareLink: PendingGeoJSONShareLink?
+    let onConsumePendingGeoJSONShareLink: (PendingGeoJSONShareLink) -> Void
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onSignOut: () async -> Void
 
@@ -117,6 +127,14 @@ private struct AppShellRouteHostView: View {
             }
             controller.handleIncomingExternalFileOpen(url: pendingExternalOpenURL)
             onConsumePendingExternalOpenURL()
+        }
+        .task(id: pendingGeoJSONShareLink.map { "\($0.documentID)|\($0.token)" }) {
+            guard let pendingGeoJSONShareLink else {
+                return
+            }
+            if await controller.handlePendingGeoJSONShareLink(pendingGeoJSONShareLink) {
+                onConsumePendingGeoJSONShareLink(pendingGeoJSONShareLink)
+            }
         }
         .sheet(
             item: Binding(
@@ -165,6 +183,19 @@ private struct AppShellRouteHostView: View {
             }
         } message: {
             Text(controller.externalFileOpenNotice ?? "")
+        }
+        .alert(
+            "Shared Plan",
+            isPresented: Binding(
+                get: { controller.shareLinkOpenNotice != nil },
+                set: { if !$0 { controller.dismissShareLinkOpenNotice() } }
+            )
+        ) {
+            Button("OK", role: .cancel) {
+                controller.dismissShareLinkOpenNotice()
+            }
+        } message: {
+            Text(controller.shareLinkOpenNotice ?? "")
         }
     }
 }
