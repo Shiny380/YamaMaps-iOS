@@ -160,7 +160,23 @@ struct CanvasInfoSheetView: View {
                     )
                 }
 
-                if let sharingContext, let sharingDataSource {
+                if currentCanvas.isLinkOnlyCloudAccess {
+                    Section("Sharing") {
+                        LabeledContent("Access") {
+                            Text("Shared via link")
+                                .foregroundStyle(.secondary)
+                        }
+                        LabeledContent("Permission") {
+                            Text(currentCanvas.effectiveCloudPermission.label)
+                                .foregroundStyle(.secondary)
+                        }
+                        if let onSaveSharedCopy {
+                            Button("Save a copy", systemImage: "doc.on.doc") {
+                                Task { await onSaveSharedCopy() }
+                            }
+                        }
+                    }
+                } else if let sharingContext, let sharingDataSource {
                     GeoJSONDocumentSharingSection(
                         context: sharingContext,
                         dataSource: sharingDataSource,
