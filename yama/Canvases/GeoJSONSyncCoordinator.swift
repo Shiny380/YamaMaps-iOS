@@ -454,7 +454,7 @@ final class GeoJSONSyncCoordinator {
         }
 
         let detail: GeoJSONPrivateDocumentDetail
-        var confirmedDirectRemote: GeoJSONPrivateDocumentListItem?
+        var confirmedDirectRemote: GeoJSONPrivateDocumentListItem? = nil
         do {
             detail = try await cloudDataSource.getPrivateDocumentDetail(
                 documentID: link.documentID,
