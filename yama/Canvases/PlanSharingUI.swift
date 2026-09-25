@@ -355,6 +355,195 @@ struct GeoJSONDocumentSharingSection: View {
     }
 }
 
+private enum GeoJSONShareLinkExpiryOption: String, CaseIterable, Identifiable {
+    case noExpiry
+    case oneDay
+    case sevenDays
+    case thirtyDays
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .noExpiry: "No expiry"
+        case .oneDay: "1 day"
+        case .sevenDays: "7 days"
+        case .thirtyDays: "30 days"
+        }
+    }
+
+    var days: Int? {
+        switch self {
+        case .noExpiry: nil
+        case .oneDay: 1
+        case .sevenDays: 7
+        case .thirtyDays: 30
+        }
+    }
+}
+
+@MainActor
+private struct GeoJSONCreateShareLinkView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let documentID: String
+    let dataSource: any GeoJSONSharingDataSource
+    let onCreated: () async -> Void
+
+    @State private var permission: GeoJSONDocumentPermission = .viewer
+    @State private var expiry: GeoJSONShareLinkExpiryOption = .noExpiry
+    @State private var createdURL: URL?
+    @State private var isCreating = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Group {
+            if let createdURL {
+                List {
+                    Section {
+                        Text("This link is only available now. Copy or share it before closing.")
+                            .foregroundStyle(.secondary)
+                        Text(createdURL.absoluteString)
+                            .font(.footnote.monospaced())
+                            .textSelection(.enabled)
+                    }
+
+                    Section {
+                        ShareLink(item: createdURL) {
+                            Label("Share link", systemImage: "square.and.arrow.up")
+                        }
+
+                        Button {
+                            UIPasteboard.general.string = createdURL.absoluteString
+                        } label: {
+                            Label("Copy link", systemImage: "doc.on.doc")
+                        }
+                    }
+                }
+                .navigationTitle("Share link created")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") {
+                            dismiss()
+                        }
+                    }
+                }
+            } else {
+                Form {
+                    Section("Permission") {
+                        shareLinkSelectionRow(
+                            title: GeoJSONDocumentPermission.viewer.label,
+                            selected: permission == .viewer
+                        ) {
+                            permission = .viewer
+                        }
+                        shareLinkSelectionRow(
+                            title: GeoJSONDocumentPermission.editor.label,
+                            selected: permission == .editor
+                        ) {
+                            permission = .editor
+                        }
+                    }
+
+                    Section("Expiry") {
+                        ForEach(GeoJSONShareLinkExpiryOption.allCases) { option in
+                            shareLinkSelectionRow(
+                                title: option.label,
+                                selected: expiry == option
+                            ) {
+                                expiry = option
+                            }
+                        }
+                    }
+
+                    if let errorMessage {
+                        Section {
+                            Text(errorMessage)
+                                .font(.footnote)
+                                .foregroundStyle(.red)
+                        }
+                    }
+                }
+                .navigationTitle("Create share link")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button {
+                            Task { await createLink() }
+                        } label: {
+                            if isCreating {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Text("Create")
+                            }
+                        }
+                        .disabled(isCreating)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func shareLinkSelectionRow(
+        title: String,
+        selected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                    .foregroundStyle(.primary)
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(.tint)
+                }
+            }
+        }
+        .disabled(isCreating)
+    }
+
+    private func createLink() async {
+        guard !isCreating else { return }
+        isCreating = true
+        defer { isCreating = false }
+        errorMessage = nil
+
+        do {
+            let expiresAt = expiry.days.map { days in
+                ISO8601DateFormatter().string(
+                    from: Date().addingTimeInterval(TimeInterval(days * 24 * 60 * 60))
+                )
+            }
+            let response = try await dataSource.createDocumentShareLink(
+                documentID: documentID,
+                permission: permission,
+                expiresAt: expiresAt
+            )
+            createdURL = try GeoJSONShareLinkRouting.buildURL(
+                documentID: documentID,
+                token: response.token
+            )
+            await onCreated()
+        } catch {
+            errorMessage = "Couldn't create share link."
+        }
+    }
+}
+
+private func shareLinkExpiryLabel(_ expiresAt: String?) -> String {
+    guard let expiresAt,
+          let date = ISO8601DateFormatter().date(from: expiresAt) else {
+        return "No expiry"
+    }
+    return "Expires " + date.formatted(
+        .dateTime.day().month(.abbreviated).year()
+    )
+}
+
 @MainActor
 private struct GeoJSONAddPeopleView: View {
     @Environment(\.dismiss) private var dismiss
