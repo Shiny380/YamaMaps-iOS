@@ -229,10 +229,11 @@ struct GeoJSONCloudAPI {
         guard permission == .viewer || permission == .editor else {
             throw GeoJSONSharingValidationError.invalidShareLinkPermission
         }
-        let body = try JSONSerialization.data(withJSONObject: [
+        let requestBody: [String: Any] = [
             "permission": permission.rawValue,
             "expiresAt": expiresAt ?? NSNull()
-        ])
+        ]
+        let body = try JSONSerialization.data(withJSONObject: requestBody)
         let response = try await send(
             url: try endpoints.geoJSONDocumentShareLinksURL(documentID: documentID),
             method: .post,
