@@ -265,7 +265,9 @@ struct CanvasInfoSheetView: View {
             )
             .task(id: [currentCanvas.id, currentCanvas.cloud.cloudDocumentID ?? "", currentCanvas.publish.publishedDocumentID ?? "", currentCanvas.publish.publishedSlug ?? ""].joined(separator: "|")) {
                 syncPublishEditorState()
-                guard shouldAutoRefreshPublishState(canvas: currentCanvas), activePublishAction == nil else {
+                guard availability.publishUnavailableMessage == nil,
+                      shouldAutoRefreshPublishState(canvas: currentCanvas),
+                      activePublishAction == nil else {
                     publishSectionState = canManagePublish ? .ready : .unavailable
                     publishErrorMessage = nil
                     return
