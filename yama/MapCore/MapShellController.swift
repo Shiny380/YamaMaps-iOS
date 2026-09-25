@@ -256,6 +256,7 @@ final class MapShellController: CommunityMapOpenHandling {
     private var lastExternalFileOpenFingerprint: String?
     private var lastExternalFileOpenAtMilliseconds: Int64 = 0
     private var nextExternalFileOpenRequestID: Int64 = 0
+    private var activeShareLinkOpenKey: String?
     private var offlineRegionObservationTask: Task<Void, Never>?
     private let communityMapOpenRouter: CommunityMapOpenRouter
 
@@ -2211,8 +2212,18 @@ final class MapShellController: CommunityMapOpenHandling {
     func handlePendingGeoJSONShareLink(
         _ link: PendingGeoJSONShareLink
     ) async -> Bool {
+        let openKey = "\(link.documentID)|\(link.token)"
+        guard activeShareLinkOpenKey != openKey else {
+            return false
+        }
+        activeShareLinkOpenKey = openKey
+        defer { activeShareLinkOpenKey = nil }
+
         shareLinkOpenNotice = nil
         await loadServerDataIfNeeded()
+        guard rootNavRegion != nil else {
+            return false
+        }
 
         guard let geoJSONSyncCoordinator else {
             shareLinkOpenNotice = "Unable to open the shared plan right now."
