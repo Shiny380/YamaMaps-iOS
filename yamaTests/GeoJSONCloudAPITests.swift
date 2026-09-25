@@ -68,6 +68,125 @@ struct GeoJSONCloudAPITests {
         #expect(deleteTransport.requests[0].method == .delete)
     }
 
+    @Test func shareTokenIsAttachedOnlyToTokenAwareDocumentCalls() async throws {
+        let detailTransport = CloudAPITestTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data("""
+        {
+          "documentId": "doc-1",
+          "ownerUserId": "owner-1",
+          "name": "Shared",
+          "version": 3,
+          "permission": "editor",
+          "sizeBytes": 100,
+          "createdAt": "2026-09-24T00:00:00Z",
+          "updatedAt": "2026-09-25T00:00:00Z",
+          "geojson": {"type":"FeatureCollection","metadata":{"canvasName":"Shared"},"features":[]}
+        }
+        """.utf8)))
+        let downloadTransport = CloudAPITestTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data("{}".utf8)))
+        let updateTransport = CloudAPITestTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data("{"documentId":"doc-1","version":4,"created":false}".utf8)))
+
+        _ = try await makeAPI(transport: detailTransport)
+            .getPrivateDocumentDetail(documentID: "doc-1", shareToken: "token-1")
+        _ = try await makeAPI(transport: downloadTransport)
+            .downloadPrivateDocumentGeoJSON(documentID: "doc-1", shareToken: "token-2")
+        _ = try await makeAPI(transport: updateTransport)
+            .updatePrivateDocument(
+                documentID: "doc-1",
+                geoJSON: "{}",
+                expectedVersion: 3,
+                shareToken: "token-3"
+            )
+
+        #expect(detailTransport.requests[0].headers["X-GeoJSON-Share-Token"] == "token-1")
+        #expect(downloadTransport.requests[0].headers["X-GeoJSON-Share-Token"] == "token-2")
+        #expect(updateTransport.requests[0].headers["X-GeoJSON-Share-Token"] == "token-3")
+        #expect(updateTransport.requests[0].headers["If-Match"] == "\"3\"")
+
+        let directTransport = CloudAPITestTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data("""
+        {
+          "documentId": "doc-1",
+          "ownerUserId": "owner-1",
+          "name": "Shared",
+          "version": 3,
+          "permission": "viewer",
+          "sizeBytes": 100,
+          "createdAt": "2026-09-24T00:00:00Z",
+          "updatedAt": "2026-09-25T00:00:00Z",
+          "geojson": {"type":"FeatureCollection","metadata":{"canvasName":"Shared"},"features":[]}
+        }
+        """.utf8)))
+        _ = try await makeAPI(transport: directTransport).getPrivateDocumentDetail(documentID: "doc-1")
+        #expect(directTransport.requests[0].headers["X-GeoJSON-Share-Token"] == nil)
+    }
+
+    @Test func shareLinkManagementUsesExpectedRoutesMethodsAndBody() async throws {
+        let listTransport = CloudAPITestTransport(response: HTTPResponse(
+            statusCode: 200,
+            headers: [:],
+            body: Data("{"shareLinks":[]}".utf8)
+        ))
+        let createTransport = CloudAPITestTransport(response: HTTPResponse(
+            statusCode: 201,
+            headers: [:],
+            body: Data("""
+            {
+              "id":"link-1",
+              "permission":"editor",
+              "expiresAt":null,
+              "createdBy":"user-1",
+              "createdAt":"2026-09-25T00:00:00Z",
+              "token":"token-created"
+            }
+            """.utf8)
+        ))
+        let revokeTransport = CloudAPITestTransport(response: HTTPResponse(
+            statusCode: 204,
+            headers: [:],
+            body: Data()
+        ))
+
+        _ = try await makeAPI(transport: listTransport).listDocumentShareLinks(documentID: "doc-1")
+        let created = try await makeAPI(transport: createTransport).createDocumentShareLink(
+            documentID: "doc-1",
+            permission: .editor,
+            expiresAt: nil
+        )
+        try await makeAPI(transport: revokeTransport).revokeDocumentShareLink(
+            documentID: "doc-1",
+            linkID: "link-1"
+        )
+
+        #expect(listTransport.requests[0].method == .get)
+        #expect(listTransport.requests[0].url.absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links")
+        #expect(createTransport.requests[0].method == .post)
+        #expect(createTransport.requests[0].url.absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links")
+        let createBody = try #require(createTransport.requests[0].body)
+        let createJSON = try #require(JSONSerialization.jsonObject(with: createBody) as? [String: Any])
+        #expect(createJSON["permission"] as? String == "editor")
+        #expect(createJSON["expiresAt"] is NSNull)
+        #expect(created.token == "token-created")
+        #expect(revokeTransport.requests[0].method == .delete)
+        #expect(revokeTransport.requests[0].url.absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links/link-1")
+    }
+
+    @Test func shareLinkCreationRejectsManagerBeforeSendingRequest() async {
+        let transport = CloudAPITestTransport(response: HTTPResponse(
+            statusCode: 201,
+            headers: [:],
+            body: Data()
+        ))
+        let api = makeAPI(transport: transport)
+
+        await #expect(throws: GeoJSONSharingValidationError.invalidShareLinkPermission) {
+            _ = try await api.createDocumentShareLink(
+                documentID: "doc-1",
+                permission: .manager,
+                expiresAt: nil
+            )
+        }
+        #expect(transport.requests.isEmpty)
+    }
+
     @Test func publishEndpointsUseExpectedMethodsAndBodies() async throws {
         let metadataTransport = CloudAPITestTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data("""
         {
