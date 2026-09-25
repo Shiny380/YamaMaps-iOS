@@ -1523,6 +1523,30 @@ private extension SavedCanvas {
             publish: publish ?? self.publish
         )
     }
+
+    func clearingShareLinkAccess(permission: GeoJSONDocumentPermission) -> SavedCanvas {
+        withCloudState {
+            SavedCanvasCloudState(
+                syncEnabled: $0.syncEnabled,
+                cloudDocumentID: $0.cloudDocumentID,
+                cloudVersion: $0.cloudVersion,
+                cloudSizeBytes: $0.cloudSizeBytes,
+                ownerUserID: $0.ownerUserID,
+                permission: permission,
+                shareToken: nil,
+                directPermission: nil,
+                cloudSyncDirty: $0.cloudSyncDirty,
+                syncStatus: $0.syncStatus,
+                syncErrorCode: $0.syncErrorCode,
+                syncErrorMessage: $0.syncErrorMessage,
+                lastSyncAttemptAtEpochMilliseconds: $0.lastSyncAttemptAtEpochMilliseconds,
+                lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
+                deleteState: $0.deleteState,
+                restorableCloudDocumentID: $0.restorableCloudDocumentID,
+                deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
+            )
+        }
+    }
 }
 
 private extension SavedCanvasCloudState {
@@ -1549,6 +1573,60 @@ private extension SavedCanvasCloudState {
             restorableCloudDocumentID: restorableCloudDocumentID,
             deletedAtEpochMilliseconds: deletedAtEpochMilliseconds
         )
+    }
+}
+
+private extension GeoJSONPrivateDocumentDetail {
+    func toPrivateDocumentListItem() -> GeoJSONPrivateDocumentListItem {
+        GeoJSONPrivateDocumentListItem(
+            documentID: documentID,
+            ownerUserID: ownerUserID,
+            name: name,
+            version: version,
+            permission: permission,
+            sizeBytes: sizeBytes,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            publishedSlug: publishedSlug,
+            bbox: bbox,
+            centroid: centroid
+        )
+    }
+}
+
+private extension GeoJSONPrivateDocumentListItem {
+    func withPermission(_ permission: GeoJSONDocumentPermission) -> GeoJSONPrivateDocumentListItem {
+        GeoJSONPrivateDocumentListItem(
+            documentID: documentID,
+            ownerUserID: ownerUserID,
+            name: name,
+            version: version,
+            permission: permission,
+            sizeBytes: sizeBytes,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            publishedSlug: publishedSlug,
+            bbox: bbox,
+            centroid: centroid
+        )
+    }
+}
+
+private extension GeoJSONHTTPError {
+    var isNetworkFailure: Bool {
+        if case .networkFailure = self {
+            return true
+        }
+        return false
+    }
+
+    var isDefinitiveShareLinkAccessFailure: Bool {
+        switch self {
+        case .notFound, .invalidRequest:
+            true
+        default:
+            false
+        }
     }
 }
 
@@ -1585,6 +1663,12 @@ private extension String {
     }
 }
 
+
+struct GeoJSONShareLinkUnavailableError: LocalizedError, Equatable {
+    var errorDescription: String? {
+        "This share link has expired or been revoked."
+    }
+}
 
 enum GeoJSONSharedPlanError: LocalizedError {
     case readOnly
