@@ -24,19 +24,22 @@ struct GeoJSONSyncReconcileResult: Equatable, Sendable {
     let remoteMissingCount: Int
     let outOfDateCount: Int
     let conflictCount: Int
+    let revokedShareLinkCount: Int
 
     init(
         canvases: [SavedCanvas],
         downloadedDocumentCount: Int = 0,
         remoteMissingCount: Int = 0,
         outOfDateCount: Int = 0,
-        conflictCount: Int = 0
+        conflictCount: Int = 0,
+        revokedShareLinkCount: Int = 0
     ) {
         self.canvases = canvases
         self.downloadedDocumentCount = downloadedDocumentCount
         self.remoteMissingCount = remoteMissingCount
         self.outOfDateCount = outOfDateCount
         self.conflictCount = conflictCount
+        self.revokedShareLinkCount = revokedShareLinkCount
     }
 
     var userMessage: String? {
@@ -53,6 +56,11 @@ struct GeoJSONSyncReconcileResult: Equatable, Sendable {
                     (remoteMissingCount == 1 ? " was" : "s were") +
                     " kept locally"
             )
+        }
+        if revokedShareLinkCount == 1 {
+            parts.append("This share link has expired or been revoked")
+        } else if revokedShareLinkCount > 1 {
+            parts.append("\(revokedShareLinkCount) shared plans are no longer accessible")
         }
         guard !parts.isEmpty else {
             return nil
@@ -174,6 +182,7 @@ final class GeoJSONSyncCoordinator {
     typealias UUIDProvider = @Sendable () -> String
     typealias TaskScheduler = @Sendable (_ operation: @escaping @Sendable () async -> Void) -> Void
     typealias ChangeTokenHandler = @MainActor @Sendable (_ value: Int64) -> Void
+    typealias ShareLinkAccessLostHandler = @MainActor @Sendable (_ canvasID: String, _ documentID: String) -> Void
 
     private let canvasStore: any SavedCanvasStoring
     private let cloudDataSource: any GeoJSONPrivateCloudDataSource
@@ -182,6 +191,7 @@ final class GeoJSONSyncCoordinator {
     private let nowProvider: NowProvider
     private let uuidProvider: UUIDProvider
     private let onChangeToken: ChangeTokenHandler?
+    private let onShareLinkAccessLost: ShareLinkAccessLostHandler?
     private var changeToken: Int64 = 0
 
     init(
@@ -195,7 +205,8 @@ final class GeoJSONSyncCoordinator {
         },
         nowProvider: @escaping NowProvider = { Int64(Date().timeIntervalSince1970 * 1_000) },
         uuidProvider: @escaping UUIDProvider = { UUID().uuidString },
-        onChangeToken: ChangeTokenHandler? = nil
+        onChangeToken: ChangeTokenHandler? = nil,
+        onShareLinkAccessLost: ShareLinkAccessLostHandler? = nil
     ) {
         self.canvasStore = canvasStore
         self.cloudDataSource = cloudDataSource
@@ -204,6 +215,7 @@ final class GeoJSONSyncCoordinator {
         self.nowProvider = nowProvider
         self.uuidProvider = uuidProvider
         self.onChangeToken = onChangeToken
+        self.onShareLinkAccessLost = onShareLinkAccessLost
     }
 
     func changeTokenValue() -> Int64 {
