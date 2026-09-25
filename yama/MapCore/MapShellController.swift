@@ -2273,8 +2273,11 @@ final class MapShellController: CommunityMapOpenHandling {
         documentID _: String
     ) {
         let wasActive = drawingCanvasSession.currentCanvasSourceID == canvasID
-        for (regionID, draft) in drawingCanvasSession.wipCanvasesByRegion
-            where draft.sourceCanvasID == canvasID {
+        let linkedDraftRegionIDs = drawingCanvasSession.wipCanvasesByRegion.compactMap {
+            regionID, draft in
+            draft.sourceCanvasID == canvasID ? regionID : nil
+        }
+        for regionID in linkedDraftRegionIDs {
             drawingCanvasSession.removeDraft(forRegionID: regionID)
         }
 
