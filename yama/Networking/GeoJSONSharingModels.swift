@@ -87,6 +87,68 @@ struct GeoJSONUserSearchResult: Equatable, Sendable, Identifiable {
     }
 }
 
+struct GeoJSONDocumentShareLink: Equatable, Sendable, Identifiable {
+    let id: String
+    let permission: GeoJSONDocumentPermission
+    let expiresAt: String?
+    let createdBy: String?
+    let createdAt: String
+
+    init(
+        id: String,
+        permission: GeoJSONDocumentPermission,
+        expiresAt: String?,
+        createdBy: String?,
+        createdAt: String
+    ) throws {
+        guard permission == .viewer || permission == .editor else {
+            throw GeoJSONSharingValidationError.invalidShareLinkPermission
+        }
+        self.id = id
+        self.permission = permission
+        self.expiresAt = expiresAt
+        self.createdBy = createdBy
+        self.createdAt = createdAt
+    }
+}
+
+struct GeoJSONDocumentShareLinkCreateResponse: Equatable, Sendable {
+    let id: String
+    let permission: GeoJSONDocumentPermission
+    let expiresAt: String?
+    let createdBy: String?
+    let createdAt: String
+    let token: String
+
+    init(
+        id: String,
+        permission: GeoJSONDocumentPermission,
+        expiresAt: String?,
+        createdBy: String?,
+        createdAt: String,
+        token: String
+    ) throws {
+        guard permission == .viewer || permission == .editor else {
+            throw GeoJSONSharingValidationError.invalidShareLinkPermission
+        }
+        let normalizedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedToken.isEmpty else {
+            throw GeoJSONSharingValidationError.missingShareLinkToken
+        }
+        self.id = id
+        self.permission = permission
+        self.expiresAt = expiresAt
+        self.createdBy = createdBy
+        self.createdAt = createdAt
+        self.token = normalizedToken
+    }
+}
+
+enum GeoJSONSharingValidationError: Error, Equatable {
+    case invalidShareLinkPermission
+    case missingShareLinkToken
+}
+
 private enum GeoJSONSharingParsingError: Error {
     case invalidResponse(String)
 }
@@ -139,6 +201,49 @@ enum GeoJSONSharingModelParser {
         }
     }
 
+    static func parseShareLinksResponse(_ data: Data) throws -> [GeoJSONDocumentShareLink] {
+        let object = try JSONSerialization.jsonObject(with: data)
+        guard let json = object as? [String: Any],
+              let rows = json["shareLinks"] as? [[String: Any]] else {
+            throw GeoJSONSharingParsingError.invalidResponse("document share links")
+        }
+        return try rows.map { row in
+            guard let id = row["id"] as? String,
+                  let permissionRaw = row["permission"] as? String,
+                  let permission = GeoJSONDocumentPermission(rawValue: permissionRaw),
+                  let createdAt = row["createdAt"] as? String else {
+                throw GeoJSONSharingParsingError.invalidResponse("document share link")
+            }
+            return try GeoJSONDocumentShareLink(
+                id: id,
+                permission: permission,
+                expiresAt: optionalString("expiresAt", in: row),
+                createdBy: optionalString("createdBy", in: row),
+                createdAt: createdAt
+            )
+        }
+    }
+
+    static func parseShareLinkCreateResponse(_ data: Data) throws -> GeoJSONDocumentShareLinkCreateResponse {
+        let object = try JSONSerialization.jsonObject(with: data)
+        guard let row = object as? [String: Any],
+              let id = row["id"] as? String,
+              let permissionRaw = row["permission"] as? String,
+              let permission = GeoJSONDocumentPermission(rawValue: permissionRaw),
+              let createdAt = row["createdAt"] as? String,
+              let token = row["token"] as? String else {
+            throw GeoJSONSharingParsingError.invalidResponse("document share link creation")
+        }
+        return try GeoJSONDocumentShareLinkCreateResponse(
+            id: id,
+            permission: permission,
+            expiresAt: optionalString("expiresAt", in: row),
+            createdBy: optionalString("createdBy", in: row),
+            createdAt: createdAt,
+            token: token
+        )
+    }
+
     private static func memberUser(_ object: [String: Any]) throws -> GeoJSONDocumentMemberUser {
         guard let userID = object["userId"] as? String else {
             throw GeoJSONSharingParsingError.invalidResponse("document member user")
@@ -183,11 +288,43 @@ extension SavedCanvas {
         !isSharedPlan || effectiveCloudPermission.canEditDocument
     }
 
+    var isLinkOnlyCloudAccess: Bool {
+        cloud.cloudDocumentID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false &&
+            cloud.shareToken?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false &&
+            cloud.directPermission == nil
+    }
+
+    var hasDirectCloudAccess: Bool {
+        !isLinkOnlyCloudAccess
+    }
+
     var canManageCloudSharing: Bool {
-        !isSharedPlan || effectiveCloudPermission.canManageSharing
+        if isLinkOnlyCloudAccess {
+            return false
+        }
+        if cloud.shareToken?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+            return cloud.directPermission?.canManageSharing == true
+        }
+        return !isSharedPlan || effectiveCloudPermission.canManageSharing
     }
 
     var canManageCloudPublication: Bool {
-        !isSharedPlan || effectiveCloudPermission.canManagePublication
+        if isLinkOnlyCloudAccess {
+            return false
+        }
+        if cloud.shareToken?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+            return cloud.directPermission?.canManagePublication == true
+        }
+        return !isSharedPlan || effectiveCloudPermission.canManagePublication
+    }
+}
+
+extension GeoJSONDocumentPermission {
+    var accessRank: Int {
+        switch self {
+        case .viewer: 1
+        case .editor: 2
+        case .manager: 3
+        }
     }
 }
