@@ -536,9 +536,16 @@ private struct GeoJSONCreateShareLinkView: View {
 }
 
 private func shareLinkExpiryLabel(_ expiresAt: String?) -> String {
-    guard let expiresAt,
-          let date = ISO8601DateFormatter().date(from: expiresAt) else {
+    guard let expiresAt else {
         return "No expiry"
+    }
+
+    let standardFormatter = ISO8601DateFormatter()
+    let fractionalFormatter = ISO8601DateFormatter()
+    fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    guard let date = standardFormatter.date(from: expiresAt)
+        ?? fractionalFormatter.date(from: expiresAt) else {
+        return "Expires " + expiresAt
     }
     return "Expires " + date.formatted(
         .dateTime.day().month(.abbreviated).year()
