@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct GeoJSONDocumentSharingContext: Equatable, Sendable {
     let documentID: String
@@ -24,9 +25,15 @@ struct GeoJSONDocumentSharingSection: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var activeUserID: String?
+    @State private var shareLinks: [GeoJSONDocumentShareLink] = []
+    @State private var isLoadingShareLinks = false
+    @State private var shareLinkErrorMessage: String?
+    @State private var pendingShareLinkRevocation: GeoJSONDocumentShareLink?
+    @State private var isRevokingShareLink = false
 
     var body: some View {
-        Section("Sharing") {
+        Group {
+            Section("Sharing") {
             if isLoading && response == nil {
                 ProgressView("Loading people…")
             } else if let errorMessage, response == nil {
@@ -86,11 +93,75 @@ struct GeoJSONDocumentSharingSection: View {
                     .disabled(activeUserID != nil)
                 }
             }
+
+            if context.canManage {
+                Section("Share links") {
+                    if isLoadingShareLinks && shareLinks.isEmpty {
+                        ProgressView("Loading links…")
+                    } else if let shareLinkErrorMessage, shareLinks.isEmpty {
+                        Text(shareLinkErrorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                        Button("Retry") {
+                            Task { await loadShareLinks() }
+                        }
+                    } else {
+                        ForEach(shareLinks) { link in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(link.permission.label)
+                                    Text(shareLinkExpiryLabel(link.expiresAt))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("Revoke", role: .destructive) {
+                                    pendingShareLinkRevocation = link
+                                }
+                                .disabled(isRevokingShareLink)
+                            }
+                        }
+
+                        NavigationLink {
+                            GeoJSONCreateShareLinkView(
+                                documentID: context.documentID,
+                                dataSource: dataSource,
+                                onCreated: {
+                                    await loadShareLinks()
+                                }
+                            )
+                        } label: {
+                            Label("Create link", systemImage: "link.badge.plus")
+                        }
+                        .disabled(isRevokingShareLink)
+                    }
+                }
+            }
         }
         .task(id: context.documentID) {
             await loadMembers()
+            if context.canManage {
+                await loadShareLinks()
+            }
         }
-
+        .confirmationDialog(
+            "Revoke share link?",
+            isPresented: Binding(
+                get: { pendingShareLinkRevocation != nil },
+                set: { if !$0 { pendingShareLinkRevocation = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingShareLinkRevocation
+        ) { link in
+            Button("Revoke", role: .destructive) {
+                Task { await revokeShareLink(link) }
+            }
+            Button("Cancel", role: .cancel) {
+                pendingShareLinkRevocation = nil
+            }
+        } message: { _ in
+            Text("Anyone relying on this link will lose access after their app next validates it.")
+        }
     }
 
     private var excludedUserIDs: Set<String> {
@@ -203,6 +274,40 @@ struct GeoJSONDocumentSharingSection: View {
             ?? user.username
             ?? user.email
             ?? user.userID
+    }
+
+    private func loadShareLinks() async {
+        guard context.canManage else {
+            shareLinks = []
+            return
+        }
+        isLoadingShareLinks = true
+        defer { isLoadingShareLinks = false }
+        do {
+            shareLinks = try await dataSource.listDocumentShareLinks(documentID: context.documentID)
+            shareLinkErrorMessage = nil
+        } catch {
+            shareLinkErrorMessage = "Couldn't load share links."
+        }
+    }
+
+    private func revokeShareLink(_ link: GeoJSONDocumentShareLink) async {
+        guard !isRevokingShareLink else { return }
+        isRevokingShareLink = true
+        defer {
+            isRevokingShareLink = false
+            pendingShareLinkRevocation = nil
+        }
+        do {
+            try await dataSource.revokeDocumentShareLink(
+                documentID: context.documentID,
+                linkID: link.id
+            )
+            shareLinks.removeAll { $0.id == link.id }
+            shareLinkErrorMessage = nil
+        } catch {
+            shareLinkErrorMessage = "Couldn't revoke share link."
+        }
     }
 
     private func loadMembers() async {
