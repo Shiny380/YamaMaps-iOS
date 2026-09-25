@@ -39,6 +39,41 @@ struct GeoJSONSharingModelsTests {
         #expect(response.members[0].user.username == "joey")
     }
 
+    @Test func parsesProfilelessMemberEmailFallback() throws {
+        let data = Data("""
+        {
+          "owner": {
+            "userId": "owner-1",
+            "username": "dan",
+            "displayName": "Daniel",
+            "avatarPath": null,
+            "email": null
+          },
+          "members": [
+            {
+              "user": {
+                "userId": "member-1",
+                "username": null,
+                "displayName": null,
+                "avatarPath": null,
+                "email": "member@example.com"
+              },
+              "permission": "viewer",
+              "grantedBy": "owner-1",
+              "createdAt": "2026-09-24T00:00:00Z",
+              "updatedAt": "2026-09-24T00:00:00Z"
+            }
+          ]
+        }
+        """.utf8)
+
+        let response = try GeoJSONSharingModelParser.parseMembersResponse(data)
+
+        #expect(response.members.count == 1)
+        #expect(!response.members[0].user.hasProfile)
+        #expect(response.members[0].user.email == "member@example.com")
+    }
+
     @Test func parsesSnakeCaseUserSearchProfiles() throws {
         let data = Data("""
         [

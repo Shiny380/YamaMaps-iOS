@@ -122,14 +122,11 @@ struct GeoJSONDocumentSharingSection: View {
     @ViewBuilder
     private func memberRow(_ member: GeoJSONDocumentMember) -> some View {
         HStack(spacing: 10) {
-            PublishedAuthorIdentityView(
-                author: member.user.publishedAuthor,
+            sharingIdentity(
+                user: member.user,
                 secondaryText: member.user.userID == context.currentUserID
                     ? "You · \(member.permission.label)"
-                    : member.user.username.map { "@\($0)" },
-                avatarSize: 40,
-                cachedAvatarData: cachedAvatarData,
-                refreshAvatarData: refreshAvatarData
+                    : member.user.username.map { "@\($0)" }
             )
             Spacer(minLength: 8)
 
@@ -169,12 +166,9 @@ struct GeoJSONDocumentSharingSection: View {
 
     private func identityRow(user: GeoJSONDocumentMemberUser, trailing: String) -> some View {
         HStack(spacing: 10) {
-            PublishedAuthorIdentityView(
-                author: user.publishedAuthor,
-                secondaryText: user.username.map { "@\($0)" },
-                avatarSize: 40,
-                cachedAvatarData: cachedAvatarData,
-                refreshAvatarData: refreshAvatarData
+            sharingIdentity(
+                user: user,
+                secondaryText: user.username.map { "@\($0)" }
             )
             Spacer(minLength: 8)
             Text(trailing)
@@ -183,9 +177,31 @@ struct GeoJSONDocumentSharingSection: View {
         }
     }
 
+    @ViewBuilder
+    private func sharingIdentity(
+        user: GeoJSONDocumentMemberUser,
+        secondaryText: String?
+    ) -> some View {
+        if user.hasProfile {
+            PublishedAuthorIdentityView(
+                author: user.publishedAuthor,
+                secondaryText: secondaryText,
+                avatarSize: 40,
+                cachedAvatarData: cachedAvatarData,
+                refreshAvatarData: refreshAvatarData
+            )
+        } else {
+            ProfilelessIdentityView(
+                label: user.email ?? "Yama user",
+                secondaryText: secondaryText
+            )
+        }
+    }
+
     private func displayName(_ user: GeoJSONDocumentMemberUser) -> String {
         user.displayName?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
             ?? user.username
+            ?? user.email
             ?? user.userID
     }
 
@@ -305,7 +321,7 @@ private struct GeoJSONAddPeopleView: View {
                     refreshAvatarData: refreshAvatarData
                 )
             } else {
-                ProfilelessSearchIdentityView(email: completedSearchQuery)
+                ProfilelessIdentityView(label: completedSearchQuery)
             }
             Spacer(minLength: 8)
             Menu("Add") {
@@ -365,8 +381,9 @@ private struct GeoJSONAddPeopleView: View {
 }
 
 @MainActor
-private struct ProfilelessSearchIdentityView: View {
-    let email: String
+private struct ProfilelessIdentityView: View {
+    let label: String
+    var secondaryText: String? = nil
 
     var body: some View {
         HStack(spacing: 10) {
@@ -379,11 +396,19 @@ private struct ProfilelessSearchIdentityView: View {
             }
             .frame(width: 40, height: 40)
 
-            Text(email)
-                .font(.caption)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                if let secondaryText {
+                    Text(secondaryText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
         }
     }
 }

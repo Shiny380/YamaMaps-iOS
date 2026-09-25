@@ -23,6 +23,9 @@ struct GeoJSONDocumentMemberUser: Equatable, Sendable {
     let username: String?
     let displayName: String?
     let avatarPath: String?
+    let email: String? = nil
+
+    var hasProfile: Bool { username != nil }
 
     var publishedAuthor: GeoJSONPublishedAuthor {
         GeoJSONPublishedAuthor(
@@ -64,7 +67,8 @@ struct GeoJSONUserSearchResult: Equatable, Sendable, Identifiable {
             userID: userID,
             username: username,
             displayName: displayName,
-            avatarPath: avatarPath
+            avatarPath: avatarPath,
+            email: nil
         )
     }
 }
@@ -129,7 +133,8 @@ enum GeoJSONSharingModelParser {
             userID: userID,
             username: optionalString("username", in: object),
             displayName: optionalString("displayName", in: object),
-            avatarPath: optionalString("avatarPath", in: object)
+            avatarPath: optionalString("avatarPath", in: object),
+            email: optionalString("email", in: object)
         )
     }
 
