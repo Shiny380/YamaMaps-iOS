@@ -481,7 +481,8 @@ final class GeoJSONSyncCoordinator {
             throw error
         }
 
-        let listedDirectRemote = try? await cloudDataSource.listPrivateDocuments().documents.first {
+        let listedDirectResponse = try? await cloudDataSource.listPrivateDocuments()
+        let listedDirectRemote = listedDirectResponse?.documents.first {
             $0.documentID == link.documentID
         }
         let directPermission: GeoJSONDocumentPermission?
@@ -1154,7 +1155,8 @@ final class GeoJSONSyncCoordinator {
             return RemoteAccessResolution(canvas: canvas, remote: nil)
         }
 
-        let directRemote = try await cloudDataSource.listPrivateDocuments().documents.first {
+        let directResponse = try await cloudDataSource.listPrivateDocuments()
+        let directRemote = directResponse.documents.first {
             $0.documentID == documentID
         }
         guard let shareToken = canvas.cloud.shareToken?.trimmedNonEmpty else {
@@ -1228,10 +1230,6 @@ final class GeoJSONSyncCoordinator {
         if bumpToken {
             bumpChangeToken()
         }
-    }
-
-    private func findRemoteDocument(documentID: String) async throws -> GeoJSONPrivateDocumentListItem? {
-        try await cloudDataSource.listPrivateDocuments().documents.first(where: { $0.documentID == documentID })
     }
 
     private func loadCanvasByEitherID(
