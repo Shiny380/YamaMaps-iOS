@@ -641,6 +641,15 @@ private final class InMemorySavedCanvasStore: SavedCanvasStoring {
         canvases[canvas.id] = canvas
         return canvas
     }
+
+    func deleteCanvas(userID: String, regionID: String, canvasID: String) throws {
+        guard let canvas = canvases[canvasID],
+              canvas.userID == userID,
+              canvas.regionID == regionID else {
+            return
+        }
+        canvases.removeValue(forKey: canvasID)
+    }
 }
 
 private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSource {
@@ -648,6 +657,8 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
     var createResponse: GeoJSONPrivateDocumentUpsertResponse
     var updateResponse: GeoJSONPrivateDocumentUpsertResponse
     var downloads: [String: String]
+    var details: [String: GeoJSONPrivateDocumentDetail]
+    var detailError: Error?
     var createError: Error?
     var updateError: Error?
     var deleteError: Error?
@@ -656,12 +667,17 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
     private(set) var downloadCallCount = 0
     private(set) var updatedDocumentIDs: [String] = []
     private(set) var deletedDocumentIDs: [String] = []
+    private(set) var requestedDetailTokens: [(String, String?)] = []
+    private(set) var requestedDownloadTokens: [(String, String?)] = []
+    private(set) var updateShareTokens: [String?] = []
 
     init(
         listResponse: GeoJSONPrivateDocumentListResponse = GeoJSONPrivateDocumentListResponse(documents: []),
         createResponse: GeoJSONPrivateDocumentUpsertResponse = GeoJSONPrivateDocumentUpsertResponse(documentID: "created-doc", version: 0, created: true),
         updateResponse: GeoJSONPrivateDocumentUpsertResponse = GeoJSONPrivateDocumentUpsertResponse(documentID: "updated-doc", version: 9, created: false),
         downloads: [String: String] = [:],
+        details: [String: GeoJSONPrivateDocumentDetail] = [:],
+        detailError: Error? = nil,
         createError: Error? = nil,
         updateError: Error? = nil,
         deleteError: Error? = nil
@@ -670,6 +686,8 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
         self.createResponse = createResponse
         self.updateResponse = updateResponse
         self.downloads = downloads
+        self.details = details
+        self.detailError = detailError
         self.createError = createError
         self.updateError = updateError
         self.deleteError = deleteError
@@ -679,8 +697,30 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
         listResponse
     }
 
+    func getPrivateDocumentDetail(
+        documentID: String,
+        shareToken: String?
+    ) async throws -> GeoJSONPrivateDocumentDetail {
+        requestedDetailTokens.append((documentID, shareToken))
+        if let detailError {
+            throw detailError
+        }
+        guard let detail = details[documentID] else {
+            throw StubFailure(message: "Missing detail for \(documentID)")
+        }
+        return detail
+    }
+
     func downloadPrivateDocumentGeoJSON(documentID: String) async throws -> String {
+        try await downloadPrivateDocumentGeoJSON(documentID: documentID, shareToken: nil)
+    }
+
+    func downloadPrivateDocumentGeoJSON(
+        documentID: String,
+        shareToken: String?
+    ) async throws -> String {
         downloadCallCount += 1
+        requestedDownloadTokens.append((documentID, shareToken))
         guard let payload = downloads[documentID] else {
             throw StubFailure(message: "Missing download for \(documentID)")
         }
@@ -700,7 +740,22 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
         geoJSON: String,
         expectedVersion: Int?
     ) async throws -> GeoJSONPrivateDocumentUpsertResponse {
+        try await updatePrivateDocument(
+            documentID: documentID,
+            geoJSON: geoJSON,
+            expectedVersion: expectedVersion,
+            shareToken: nil
+        )
+    }
+
+    func updatePrivateDocument(
+        documentID: String,
+        geoJSON: String,
+        expectedVersion: Int?,
+        shareToken: String?
+    ) async throws -> GeoJSONPrivateDocumentUpsertResponse {
         updatedDocumentIDs.append(documentID)
+        updateShareTokens.append(shareToken)
         if let updateError {
             throw updateError
         }
