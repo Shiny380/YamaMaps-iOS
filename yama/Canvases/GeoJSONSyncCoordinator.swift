@@ -491,9 +491,12 @@ final class GeoJSONSyncCoordinator {
             }
         }
 
-        let listedDirectResponse = confirmedDirectRemote == nil
-            ? try? await cloudDataSource.listPrivateDocuments()
-            : nil
+        let listedDirectResponse: GeoJSONPrivateDocumentListResponse?
+        if confirmedDirectRemote == nil {
+            listedDirectResponse = try? await cloudDataSource.listPrivateDocuments()
+        } else {
+            listedDirectResponse = nil
+        }
         let listedDirectRemote = confirmedDirectRemote ?? listedDirectResponse?.documents.first {
             $0.documentID == link.documentID
         }
