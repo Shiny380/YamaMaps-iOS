@@ -83,7 +83,13 @@ struct GeoJSONCloudAPITests {
         }
         """.utf8)))
         let downloadTransport = CloudAPITestTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data("{}".utf8)))
-        let updateTransport = CloudAPITestTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data("{"documentId":"doc-1","version":4,"created":false}".utf8)))
+        let updateTransport = CloudAPITestTransport(response: HTTPResponse(
+            statusCode: 200,
+            headers: [:],
+            body: Data("""
+            {"documentId":"doc-1","version":4,"created":false}
+            """.utf8)
+        ))
 
         _ = try await makeAPI(transport: detailTransport)
             .getPrivateDocumentDetail(documentID: "doc-1", shareToken: "token-1")
@@ -123,7 +129,9 @@ struct GeoJSONCloudAPITests {
         let listTransport = CloudAPITestTransport(response: HTTPResponse(
             statusCode: 200,
             headers: [:],
-            body: Data("{"shareLinks":[]}".utf8)
+            body: Data("""
+            {"shareLinks":[]}
+            """.utf8)
         ))
         let createTransport = CloudAPITestTransport(response: HTTPResponse(
             statusCode: 201,
