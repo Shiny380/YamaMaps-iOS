@@ -53,13 +53,13 @@ enum GeoJSONShareLinkRouting {
             return nil
         }
 
-        let tokenValues = (components.queryItems ?? [])
-            .filter { $0.name == "token" }
-            .compactMap(\.value)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard tokenValues.count == 1,
-              let token = tokenValues.first,
-              !token.isEmpty else {
+        let tokenItems = (components.queryItems ?? []).filter { $0.name == "token" }
+        guard tokenItems.count == 1,
+              let tokenValue = tokenItems[0].value else {
+            return nil
+        }
+        let token = tokenValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else {
             return nil
         }
 
