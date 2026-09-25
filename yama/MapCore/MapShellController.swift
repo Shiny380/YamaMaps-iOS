@@ -1722,7 +1722,9 @@ final class MapShellController: CommunityMapOpenHandling {
                 ownerUserID: savedCanvas.cloud.ownerUserID ?? "",
                 name: savedCanvas.name,
                 version: version,
-                permission: savedCanvas.cloud.permission ?? .manager,
+                permission: savedCanvas.cloud.directPermission
+                    ?? savedCanvas.cloud.permission
+                    ?? .manager,
                 sizeBytes: savedCanvas.cloud.cloudSizeBytes ?? 0,
                 publishedSlug: savedCanvas.publish.publishedSlug
             ),
