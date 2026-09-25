@@ -1710,7 +1710,8 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     private func preserveCloudOnlyPlan(_ savedCanvas: SavedCanvas) {
-        guard let documentID = savedCanvas.cloud.cloudDocumentID,
+        guard !savedCanvas.isLinkOnlyCloudAccess,
+              let documentID = savedCanvas.cloud.cloudDocumentID,
               let version = savedCanvas.cloud.cloudVersion else {
             return
         }
