@@ -580,9 +580,13 @@ final class GeoJSONSyncCoordinator {
 
     func loadCloudOnlyPlanPayload(
         summary: GeoJSONPrivateDocumentListItem,
-        fallbackRegionID: String?
+        fallbackRegionID: String?,
+        shareToken: String? = nil
     ) async throws -> ImportedCanvasPayload {
-        let geoJSON = try await cloudDataSource.downloadPrivateDocumentGeoJSON(documentID: summary.documentID)
+        let geoJSON = try await cloudDataSource.downloadPrivateDocumentGeoJSON(
+            documentID: summary.documentID,
+            shareToken: shareToken
+        )
         return try DrawingGeoJSONBridge.importRemotePrivateGeoJSON(
             geoJSON,
             fallbackRegionID: fallbackRegionID
@@ -1104,7 +1108,8 @@ final class GeoJSONSyncCoordinator {
     ) async throws -> SavedCanvas {
         let payload = try await loadCloudOnlyPlanPayload(
             summary: remote,
-            fallbackRegionID: regionIDFallback
+            fallbackRegionID: regionIDFallback,
+            shareToken: existingCanvas?.cloud.shareToken
         )
         let now = nowProvider()
         return SavedCanvas(
@@ -1122,6 +1127,8 @@ final class GeoJSONSyncCoordinator {
                 cloudSizeBytes: remote.sizeBytes,
                 ownerUserID: remote.ownerUserID,
                 permission: remote.permission,
+                shareToken: existingCanvas?.cloud.shareToken,
+                directPermission: existingCanvas?.cloud.directPermission,
                 cloudSyncDirty: false,
                 syncStatus: .clean,
                 syncErrorCode: nil,
@@ -1134,6 +1141,89 @@ final class GeoJSONSyncCoordinator {
             ),
             publish: existingCanvas?.publish ?? SavedCanvasPublishState()
         ).withPublishedSlug(remote.publishedSlug)
+    }
+
+    private func resolveCurrentRemoteAccess(
+        _ canvas: SavedCanvas
+    ) async throws -> RemoteAccessResolution {
+        guard let documentID = canvas.cloud.cloudDocumentID?.trimmedNonEmpty else {
+            return RemoteAccessResolution(canvas: canvas, remote: nil)
+        }
+
+        let directRemote = try await cloudDataSource.listPrivateDocuments().documents.first {
+            $0.documentID == documentID
+        }
+        guard let shareToken = canvas.cloud.shareToken?.trimmedNonEmpty else {
+            return RemoteAccessResolution(canvas: canvas, remote: directRemote)
+        }
+
+        do {
+            let detail = try await cloudDataSource.getPrivateDocumentDetail(
+                documentID: documentID,
+                shareToken: shareToken
+            )
+            let tokenRemote = detail.toPrivateDocumentListItem()
+            let keepToken = directRemote == nil ||
+                tokenRemote.permission.accessRank > (directRemote?.permission.accessRank ?? 0)
+            if keepToken {
+                let accessCanvas = canvas.withCloudState {
+                    SavedCanvasCloudState(
+                        syncEnabled: $0.syncEnabled,
+                        cloudDocumentID: $0.cloudDocumentID,
+                        cloudVersion: $0.cloudVersion,
+                        cloudSizeBytes: $0.cloudSizeBytes,
+                        ownerUserID: detail.ownerUserID,
+                        permission: tokenRemote.permission,
+                        shareToken: shareToken,
+                        directPermission: directRemote?.permission,
+                        cloudSyncDirty: $0.cloudSyncDirty,
+                        syncStatus: $0.syncStatus,
+                        syncErrorCode: $0.syncErrorCode,
+                        syncErrorMessage: $0.syncErrorMessage,
+                        lastSyncAttemptAtEpochMilliseconds: $0.lastSyncAttemptAtEpochMilliseconds,
+                        lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
+                        deleteState: $0.deleteState,
+                        restorableCloudDocumentID: $0.restorableCloudDocumentID,
+                        deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
+                    )
+                }
+                return RemoteAccessResolution(canvas: accessCanvas, remote: tokenRemote)
+            }
+
+            let directCanvas = canvas.clearingShareLinkAccess(
+                permission: directRemote?.permission ?? tokenRemote.permission
+            )
+            return RemoteAccessResolution(
+                canvas: directCanvas,
+                remote: directRemote ?? tokenRemote
+            )
+        } catch let error as GeoJSONHTTPError where error.isDefinitiveShareLinkAccessFailure {
+            guard let directRemote else {
+                return RemoteAccessResolution(canvas: canvas, remote: nil)
+            }
+            return RemoteAccessResolution(
+                canvas: canvas.clearingShareLinkAccess(permission: directRemote.permission),
+                remote: directRemote
+            )
+        }
+    }
+
+    private func removeRevokedShareLinkCanvas(
+        _ canvas: SavedCanvas,
+        bumpToken: Bool = true
+    ) throws {
+        try canvasStore.deleteCanvas(
+            userID: canvas.userID,
+            regionID: canvas.regionID,
+            canvasID: canvas.id
+        )
+        if let documentID = canvas.cloud.cloudDocumentID?.trimmedNonEmpty {
+            try? remoteCacheStore.remove(userID: canvas.userID, documentID: documentID)
+            onShareLinkAccessLost?(canvas.id, documentID)
+        }
+        if bumpToken {
+            bumpChangeToken()
+        }
     }
 
     private func findRemoteDocument(documentID: String) async throws -> GeoJSONPrivateDocumentListItem? {
