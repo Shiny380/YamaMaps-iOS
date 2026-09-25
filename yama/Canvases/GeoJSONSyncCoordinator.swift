@@ -804,28 +804,37 @@ final class GeoJSONSyncCoordinator {
         guard let canvas = try canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
             return nil
         }
-        guard let documentID = canvas.cloud.cloudDocumentID?.trimmedNonEmpty else {
+        guard canvas.cloud.cloudDocumentID?.trimmedNonEmpty != nil else {
             return canvas
         }
-        guard let remote = try await findRemoteDocument(documentID: documentID) else {
+
+        let access = try await resolveCurrentRemoteAccess(canvas)
+        guard let remote = access.remote else {
+            if canvas.cloud.shareToken?.trimmedNonEmpty != nil {
+                try removeRevokedShareLinkCanvas(canvas)
+                throw GeoJSONShareLinkUnavailableError()
+            }
             return try persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
         }
+        let accessCanvas = access.canvas
 
         switch action {
         case .syncLocal, .overwriteLocal:
-            return try await overwriteLocalWithRemote(canvas: canvas, remote: remote)
+            return try await overwriteLocalWithRemote(canvas: accessCanvas, remote: remote)
         case .copyAndSync:
-            try saveLocalConflictCopy(canvas)
-            return try await overwriteLocalWithRemote(canvas: canvas, remote: remote)
+            try saveLocalConflictCopy(accessCanvas)
+            return try await overwriteLocalWithRemote(canvas: accessCanvas, remote: remote)
         case .overwriteCloud:
-            let updated = canvas.withCloudState {
+            let updated = accessCanvas.withCloudState {
                 SavedCanvasCloudState(
                     syncEnabled: $0.syncEnabled,
                     cloudDocumentID: $0.cloudDocumentID,
                     cloudVersion: $0.cloudVersion,
                     cloudSizeBytes: $0.cloudSizeBytes,
-                ownerUserID: $0.ownerUserID,
-                permission: $0.permission,
+                    ownerUserID: $0.ownerUserID,
+                    permission: $0.permission,
+                    shareToken: $0.shareToken,
+                    directPermission: $0.directPermission,
                     cloudSyncDirty: true,
                     syncStatus: .dirty,
                     syncErrorCode: nil,
@@ -889,48 +898,76 @@ final class GeoJSONSyncCoordinator {
         canvas: SavedCanvas,
         ignoreRemoteVersionConflict: Bool
     ) async throws -> SavedCanvas {
-        let documentID = canvas.cloud.cloudDocumentID ?? ""
-        guard let remote = try await findRemoteDocument(documentID: documentID) else {
-            return try persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
+        guard let documentID = canvas.cloud.cloudDocumentID?.trimmedNonEmpty else {
+            return canvas
         }
 
-        if let localVersion = canvas.cloud.cloudVersion,
+        let access = try await resolveCurrentRemoteAccess(canvas)
+        guard let remote = access.remote else {
+            if canvas.cloud.shareToken?.trimmedNonEmpty != nil {
+                try removeRevokedShareLinkCanvas(canvas)
+                throw GeoJSONShareLinkUnavailableError()
+            }
+            return try persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
+        }
+        let accessCanvas = access.canvas
+
+        if let localVersion = accessCanvas.cloud.cloudVersion,
            !ignoreRemoteVersionConflict,
            remote.version > localVersion {
-            let conflicted = canvas.cloud.cloudSyncDirty
-                ? markConflict(canvas, remote: remote)
-                : markOutOfDate(canvas, remote: remote)
+            let conflicted = accessCanvas.cloud.cloudSyncDirty
+                ? markConflict(accessCanvas, remote: remote)
+                : markOutOfDate(accessCanvas, remote: remote)
             return try persistAndReturn(conflicted)
         }
 
-        if !canvas.cloud.cloudSyncDirty,
-           canvas.cloud.cloudVersion == remote.version {
-            return try persistAndReturn(markClean(canvas, remote: remote))
+        if !accessCanvas.cloud.cloudSyncDirty,
+           accessCanvas.cloud.cloudVersion == remote.version {
+            return try persistAndReturn(markClean(accessCanvas, remote: remote))
         }
 
         if !remote.permission.canEditDocument {
-            return try await overwriteLocalWithRemote(canvas: canvas, remote: remote)
+            return try await overwriteLocalWithRemote(canvas: accessCanvas, remote: remote)
         }
 
         do {
             return try await performCloudUpsert(
-                canvas: canvas,
+                canvas: accessCanvas,
                 executeRequest: { [cloudDataSource] payload in
                     try await cloudDataSource.updatePrivateDocument(
                         documentID: documentID,
                         geoJSON: payload,
-                        expectedVersion: remote.version
+                        expectedVersion: remote.version,
+                        shareToken: accessCanvas.cloud.shareToken
                     )
                 },
                 bumpBeforeReschedule: true,
-                propagateConflict: true
+                propagateConflict: true,
+                propagateNotFound: accessCanvas.cloud.shareToken?.trimmedNonEmpty != nil
+            )
+        } catch let error as GeoJSONHTTPError where error.isDefinitiveShareLinkAccessFailure {
+            let refreshedAccess = try await resolveCurrentRemoteAccess(accessCanvas)
+            guard refreshedAccess.remote != nil else {
+                try removeRevokedShareLinkCanvas(accessCanvas)
+                throw GeoJSONShareLinkUnavailableError()
+            }
+            return try await syncExistingCanvas(
+                canvas: refreshedAccess.canvas,
+                ignoreRemoteVersionConflict: ignoreRemoteVersionConflict
             )
         } catch let error as GeoJSONHTTPError {
-            guard case .conflict = error,
-                  let refreshedRemote = try await findRemoteDocument(documentID: documentID) else {
+            guard case .conflict = error else {
                 throw error
             }
-            return try persistAndReturn(markConflict(canvas, remote: refreshedRemote))
+            let refreshedAccess = try await resolveCurrentRemoteAccess(accessCanvas)
+            guard let refreshedRemote = refreshedAccess.remote else {
+                if accessCanvas.cloud.shareToken?.trimmedNonEmpty != nil {
+                    try removeRevokedShareLinkCanvas(accessCanvas)
+                    throw GeoJSONShareLinkUnavailableError()
+                }
+                return try persistAndReturn(convertToRemoteMissingLocalCanvas(accessCanvas))
+            }
+            return try persistAndReturn(markConflict(refreshedAccess.canvas, remote: refreshedRemote))
         }
     }
 
@@ -938,7 +975,8 @@ final class GeoJSONSyncCoordinator {
         canvas: SavedCanvas,
         executeRequest: @escaping @Sendable (_ payload: String) async throws -> GeoJSONPrivateDocumentUpsertResponse,
         bumpBeforeReschedule: Bool,
-        propagateConflict: Bool = false
+        propagateConflict: Bool = false,
+        propagateNotFound: Bool = false
     ) async throws -> SavedCanvas {
         let syncingCanvas = markSyncing(canvas)
         try persistCanvas(syncingCanvas)
@@ -973,6 +1011,9 @@ final class GeoJSONSyncCoordinator {
             return merged
         } catch let error as GeoJSONHTTPError {
             if case .conflict = error, propagateConflict {
+                throw error
+            }
+            if error.isDefinitiveShareLinkAccessFailure, propagateNotFound {
                 throw error
             }
             return try handleSyncFailure(canvas: syncingCanvas, error: error)
