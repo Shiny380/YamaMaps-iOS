@@ -94,7 +94,12 @@ struct SavedCanvasCloudState: Equatable, Sendable, Codable {
     let cloudVersion: Int?
     let cloudSizeBytes: Int64?
     let ownerUserID: String?
+    /// Effective permission after combining direct ownership/membership and any share token.
     let permission: GeoJSONDocumentPermission?
+    /// Remembered bearer token when this local plan still relies on link access.
+    let shareToken: String?
+    /// Direct owner/member permission retained only while a token provides stronger access.
+    let directPermission: GeoJSONDocumentPermission?
     let cloudSyncDirty: Bool
     let syncStatus: SavedCanvasCloudSyncStatus
     let syncErrorCode: SavedCanvasCloudErrorCode?
@@ -112,6 +117,8 @@ struct SavedCanvasCloudState: Equatable, Sendable, Codable {
         cloudSizeBytes: Int64? = nil,
         ownerUserID: String? = nil,
         permission: GeoJSONDocumentPermission? = nil,
+        shareToken: String? = nil,
+        directPermission: GeoJSONDocumentPermission? = nil,
         cloudSyncDirty: Bool = false,
         syncStatus: SavedCanvasCloudSyncStatus = .localOnly,
         syncErrorCode: SavedCanvasCloudErrorCode? = nil,
@@ -128,6 +135,8 @@ struct SavedCanvasCloudState: Equatable, Sendable, Codable {
         self.cloudSizeBytes = cloudSizeBytes
         self.ownerUserID = ownerUserID
         self.permission = permission
+        self.shareToken = shareToken
+        self.directPermission = directPermission
         self.cloudSyncDirty = cloudSyncDirty
         self.syncStatus = syncStatus
         self.syncErrorCode = syncErrorCode
