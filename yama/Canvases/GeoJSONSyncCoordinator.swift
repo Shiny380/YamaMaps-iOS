@@ -234,39 +234,153 @@ final class GeoJSONSyncCoordinator {
         var remoteMissingCount = 0
         var outOfDateCount = 0
         var conflictCount = 0
+        var revokedShareLinkCount = 0
         var changed = false
 
         for canvas in localCanvases {
-            let reconciled: SavedCanvas
-            if !canvas.cloud.syncEnabled {
-                reconciled = normalizeLocalOnlyCanvas(canvas)
-            } else if canvas.cloud.cloudDocumentID?.trimmedNonEmpty == nil {
-                reconciled = normalizePendingSyncCanvas(canvas)
-            } else if let documentID = canvas.cloud.cloudDocumentID,
-                      let remote = remoteByID[documentID] {
-                if canvas.cloud.cloudVersion == nil {
-                    reconciled = markDirtyPendingSync(canvas, remote: remote).withPublishedSlug(remote.publishedSlug)
-                } else if let localVersion = canvas.cloud.cloudVersion, remote.version > localVersion {
-                    if canvas.cloud.cloudSyncDirty {
-                        conflictCount += 1
-                        reconciled = markConflict(canvas, remote: remote).withPublishedSlug(remote.publishedSlug)
-                    } else {
-                        outOfDateCount += 1
-                        reconciled = markOutOfDate(canvas, remote: remote).withPublishedSlug(remote.publishedSlug)
-                    }
-                } else if remote.version == canvas.cloud.cloudVersion, canvas.cloud.cloudSyncDirty {
-                    reconciled = markDirtyPendingSync(canvas, remote: remote).withPublishedSlug(remote.publishedSlug)
-                } else {
-                    reconciled = markClean(canvas, remote: remote).withPublishedSlug(remote.publishedSlug)
+            guard canvas.cloud.syncEnabled else {
+                let normalized = normalizeLocalOnlyCanvas(canvas)
+                if normalized != canvas {
+                    try persistCanvas(normalized)
+                    changed = true
                 }
-            } else {
-                remoteMissingCount += 1
-                reconciled = convertToRemoteMissingLocalCanvas(canvas)
+                continue
             }
 
-            if reconciled != canvas {
-                try persistCanvas(reconciled)
-                changed = true
+            guard let documentID = canvas.cloud.cloudDocumentID?.trimmedNonEmpty else {
+                let normalized = normalizePendingSyncCanvas(canvas)
+                if normalized != canvas {
+                    try persistCanvas(normalized)
+                    changed = true
+                }
+                continue
+            }
+
+            let shareToken = canvas.cloud.shareToken?.trimmedNonEmpty
+            var reconciled: SavedCanvas?
+
+            if shareToken == nil {
+                if let remote = remoteByID[documentID] {
+                    reconciled = reconcileCanvasAgainstRemote(canvas, remote: remote)
+                } else {
+                    remoteMissingCount += 1
+                    reconciled = convertToRemoteMissingLocalCanvas(canvas)
+                }
+            } else if let directRemote = remoteByID[documentID] {
+                do {
+                    let tokenDetail = try await cloudDataSource.getPrivateDocumentDetail(
+                        documentID: documentID,
+                        shareToken: shareToken
+                    )
+                    let tokenRemote = tokenDetail.toPrivateDocumentListItem()
+                    if tokenRemote.permission.accessRank > directRemote.permission.accessRank {
+                        let accessCanvas = canvas.withCloudState {
+                            SavedCanvasCloudState(
+                                syncEnabled: $0.syncEnabled,
+                                cloudDocumentID: $0.cloudDocumentID,
+                                cloudVersion: $0.cloudVersion,
+                                cloudSizeBytes: $0.cloudSizeBytes,
+                                ownerUserID: $0.ownerUserID,
+                                permission: tokenRemote.permission,
+                                shareToken: shareToken,
+                                directPermission: directRemote.permission,
+                                cloudSyncDirty: $0.cloudSyncDirty,
+                                syncStatus: $0.syncStatus,
+                                syncErrorCode: $0.syncErrorCode,
+                                syncErrorMessage: $0.syncErrorMessage,
+                                lastSyncAttemptAtEpochMilliseconds: $0.lastSyncAttemptAtEpochMilliseconds,
+                                lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
+                                deleteState: $0.deleteState,
+                                restorableCloudDocumentID: $0.restorableCloudDocumentID,
+                                deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
+                            )
+                        }
+                        reconciled = reconcileCanvasAgainstRemote(accessCanvas, remote: tokenRemote)
+                    } else {
+                        let directCanvas = canvas.clearingShareLinkAccess(permission: directRemote.permission)
+                        reconciled = reconcileCanvasAgainstRemote(directCanvas, remote: directRemote)
+                    }
+                } catch let error as GeoJSONHTTPError where error.isDefinitiveShareLinkAccessFailure {
+                    let directCanvas = canvas.clearingShareLinkAccess(permission: directRemote.permission)
+                    reconciled = reconcileCanvasAgainstRemote(directCanvas, remote: directRemote)
+                } catch let error as GeoJSONHTTPError where error.isNetworkFailure {
+                    let effectivePermission = canvas.effectiveCloudPermission.accessRank > directRemote.permission.accessRank
+                        ? canvas.effectiveCloudPermission
+                        : directRemote.permission
+                    let accessCanvas = canvas.withCloudState {
+                        SavedCanvasCloudState(
+                            syncEnabled: $0.syncEnabled,
+                            cloudDocumentID: $0.cloudDocumentID,
+                            cloudVersion: $0.cloudVersion,
+                            cloudSizeBytes: $0.cloudSizeBytes,
+                            ownerUserID: $0.ownerUserID,
+                            permission: effectivePermission,
+                            shareToken: shareToken,
+                            directPermission: directRemote.permission,
+                            cloudSyncDirty: $0.cloudSyncDirty,
+                            syncStatus: $0.syncStatus,
+                            syncErrorCode: $0.syncErrorCode,
+                            syncErrorMessage: $0.syncErrorMessage,
+                            lastSyncAttemptAtEpochMilliseconds: $0.lastSyncAttemptAtEpochMilliseconds,
+                            lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
+                            deleteState: $0.deleteState,
+                            restorableCloudDocumentID: $0.restorableCloudDocumentID,
+                            deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
+                        )
+                    }
+                    reconciled = reconcileCanvasAgainstRemote(
+                        accessCanvas,
+                        remote: directRemote.withPermission(effectivePermission)
+                    )
+                }
+            } else {
+                do {
+                    let detail = try await cloudDataSource.getPrivateDocumentDetail(
+                        documentID: documentID,
+                        shareToken: shareToken
+                    )
+                    let tokenRemote = detail.toPrivateDocumentListItem()
+                    let accessCanvas = canvas.withCloudState {
+                        SavedCanvasCloudState(
+                            syncEnabled: $0.syncEnabled,
+                            cloudDocumentID: $0.cloudDocumentID,
+                            cloudVersion: $0.cloudVersion,
+                            cloudSizeBytes: $0.cloudSizeBytes,
+                            ownerUserID: $0.ownerUserID,
+                            permission: tokenRemote.permission,
+                            shareToken: shareToken,
+                            directPermission: nil,
+                            cloudSyncDirty: $0.cloudSyncDirty,
+                            syncStatus: $0.syncStatus,
+                            syncErrorCode: $0.syncErrorCode,
+                            syncErrorMessage: $0.syncErrorMessage,
+                            lastSyncAttemptAtEpochMilliseconds: $0.lastSyncAttemptAtEpochMilliseconds,
+                            lastSyncSucceededAtEpochMilliseconds: $0.lastSyncSucceededAtEpochMilliseconds,
+                            deleteState: $0.deleteState,
+                            restorableCloudDocumentID: $0.restorableCloudDocumentID,
+                            deletedAtEpochMilliseconds: $0.deletedAtEpochMilliseconds
+                        )
+                    }
+                    reconciled = reconcileCanvasAgainstRemote(accessCanvas, remote: tokenRemote)
+                } catch let error as GeoJSONHTTPError where error.isNetworkFailure {
+                    reconciled = canvas
+                } catch let error as GeoJSONHTTPError where error.isDefinitiveShareLinkAccessFailure {
+                    try removeRevokedShareLinkCanvas(canvas)
+                    revokedShareLinkCount += 1
+                    changed = true
+                }
+            }
+
+            if let reconciled {
+                if reconciled.cloud.syncStatus == .outOfDate {
+                    outOfDateCount += 1
+                } else if reconciled.cloud.syncStatus == .conflict {
+                    conflictCount += 1
+                }
+                if reconciled != canvas {
+                    try persistCanvas(reconciled)
+                    changed = true
+                }
             }
         }
 
@@ -289,8 +403,28 @@ final class GeoJSONSyncCoordinator {
             downloadedDocumentCount: 0,
             remoteMissingCount: remoteMissingCount,
             outOfDateCount: outOfDateCount,
-            conflictCount: conflictCount
+            conflictCount: conflictCount,
+            revokedShareLinkCount: revokedShareLinkCount
         )
+    }
+
+    private func reconcileCanvasAgainstRemote(
+        _ canvas: SavedCanvas,
+        remote: GeoJSONPrivateDocumentListItem
+    ) -> SavedCanvas {
+        let reconciled: SavedCanvas
+        if canvas.cloud.cloudVersion == nil {
+            reconciled = markDirtyPendingSync(canvas, remote: remote)
+        } else if let localVersion = canvas.cloud.cloudVersion, remote.version > localVersion {
+            reconciled = canvas.cloud.cloudSyncDirty
+                ? markConflict(canvas, remote: remote)
+                : markOutOfDate(canvas, remote: remote)
+        } else if remote.version == canvas.cloud.cloudVersion, canvas.cloud.cloudSyncDirty {
+            reconciled = markDirtyPendingSync(canvas, remote: remote)
+        } else {
+            reconciled = markClean(canvas, remote: remote)
+        }
+        return reconciled.withPublishedSlug(remote.publishedSlug)
     }
 
     func cloudOnlyPlans(userID: String) throws -> [GeoJSONRemoteCacheEntry] {
