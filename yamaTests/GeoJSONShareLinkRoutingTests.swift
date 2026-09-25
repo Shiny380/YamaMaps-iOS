@@ -39,6 +39,14 @@ struct GeoJSONShareLinkRoutingTests {
         #expect(GeoJSONShareLinkRouting.parse(empty) == nil)
     }
 
+    @Test func rejectsDuplicateTokenQueryItems() throws {
+        let url = try #require(URL(string:
+            "https://yamamaps.com/share/plan/\(documentID)?token&token=abc"
+        ))
+
+        #expect(GeoJSONShareLinkRouting.parse(url) == nil)
+    }
+
     @Test func rejectsWrongHostSchemePathAndDocumentID() throws {
         let candidates = [
             "http://yamamaps.com/share/plan/\(documentID)?token=abc",
