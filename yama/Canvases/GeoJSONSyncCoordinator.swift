@@ -370,7 +370,7 @@ final class GeoJSONSyncCoordinator {
                 } catch let error as GeoJSONHTTPError where error.isNetworkFailure {
                     reconciled = canvas
                 } catch let error as GeoJSONHTTPError where error.isDefinitiveShareLinkAccessFailure {
-                    try removeRevokedShareLinkCanvas(canvas)
+                    try removeRevokedShareLinkCanvas(canvas, bumpToken: false)
                     revokedShareLinkCount += 1
                     changed = true
                 }
