@@ -19,6 +19,24 @@ protocol GeoJSONSharingDataSource {
     func revokeDocumentShareLink(documentID: String, linkID: String) async throws
 }
 
+extension GeoJSONSharingDataSource {
+    func listDocumentShareLinks(documentID _: String) async throws -> [GeoJSONDocumentShareLink] {
+        throw CocoaError(.featureUnsupported)
+    }
+
+    func createDocumentShareLink(
+        documentID _: String,
+        permission _: GeoJSONDocumentPermission,
+        expiresAt _: String?
+    ) async throws -> GeoJSONDocumentShareLinkCreateResponse {
+        throw CocoaError(.featureUnsupported)
+    }
+
+    func revokeDocumentShareLink(documentID _: String, linkID _: String) async throws {
+        throw CocoaError(.featureUnsupported)
+    }
+}
+
 struct GeoJSONCloudAPI {
     private let endpoints: ServerEndpointBuilder
     private let client: SharedAuthenticatedHTTPClient
