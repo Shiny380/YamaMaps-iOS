@@ -23,7 +23,21 @@ struct GeoJSONDocumentMemberUser: Equatable, Sendable {
     let username: String?
     let displayName: String?
     let avatarPath: String?
-    let email: String? = nil
+    let email: String?
+
+    init(
+        userID: String,
+        username: String?,
+        displayName: String?,
+        avatarPath: String?,
+        email: String? = nil
+    ) {
+        self.userID = userID
+        self.username = username
+        self.displayName = displayName
+        self.avatarPath = avatarPath
+        self.email = email
+    }
 
     var hasProfile: Bool { username != nil }
 
