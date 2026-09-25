@@ -436,6 +436,143 @@ final class GeoJSONSyncCoordinator {
         }
     }
 
+    func openShareLink(
+        userID: String,
+        link: PendingGeoJSONShareLink
+    ) async throws -> SavedCanvas {
+        let existingCanvases = try canvasStore.loadAllCanvases(userID: userID)
+        let matchingCanvases = existingCanvases.filter {
+            $0.cloud.cloudDocumentID?.trimmedNonEmpty == link.documentID || $0.id == link.documentID
+        }
+        let existing = matchingCanvases.max {
+            $0.updatedAtEpochMilliseconds < $1.updatedAtEpochMilliseconds
+        }
+
+        let detail: GeoJSONPrivateDocumentDetail
+        do {
+            detail = try await cloudDataSource.getPrivateDocumentDetail(
+                documentID: link.documentID,
+                shareToken: link.token
+            )
+        } catch let error as GeoJSONHTTPError where error.isNetworkFailure {
+            if let existing {
+                let alreadyUsesThisToken = existing.cloud.shareToken?.trimmedNonEmpty == link.token
+                let directPermission = existing.cloud.directPermission ??
+                    (existing.cloud.shareToken == nil ? existing.effectiveCloudPermission : nil)
+                let directAccessAlreadySufficient = (directPermission?.accessRank ?? 0) >= GeoJSONDocumentPermission.editor.accessRank
+                if alreadyUsesThisToken || directAccessAlreadySufficient {
+                    return existing
+                }
+            }
+            throw error
+        } catch let error as GeoJSONHTTPError where error.isDefinitiveShareLinkAccessFailure {
+            if let existing,
+               existing.cloud.shareToken?.trimmedNonEmpty == link.token {
+                let directLookup = try? await cloudDataSource.listPrivateDocuments()
+                if directLookup?.documents.contains(where: { $0.documentID == link.documentID }) == false {
+                    try removeRevokedShareLinkCanvas(existing)
+                }
+            }
+            throw error
+        }
+
+        let listedDirectRemote = try? await cloudDataSource.listPrivateDocuments().documents.first {
+            $0.documentID == link.documentID
+        }
+        let directPermission: GeoJSONDocumentPermission?
+        if detail.ownerUserID == userID || detail.permission == .manager {
+            directPermission = .manager
+        } else {
+            directPermission = listedDirectRemote?.permission
+        }
+
+        let keepToken = directPermission == nil || detail.permission.accessRank > (directPermission?.accessRank ?? 0)
+        let effectivePermission = keepToken ? detail.permission : (directPermission ?? detail.permission)
+        let remoteSummary = detail.toPrivateDocumentListItem().withPermission(effectivePermission)
+        let now = nowProvider()
+
+        let baseCloud = existing?.cloud ?? SavedCanvasCloudState()
+        let accessCloud = SavedCanvasCloudState(
+            syncEnabled: true,
+            cloudDocumentID: detail.documentID,
+            cloudVersion: baseCloud.cloudVersion,
+            cloudSizeBytes: detail.sizeBytes,
+            ownerUserID: detail.ownerUserID,
+            permission: effectivePermission,
+            shareToken: keepToken ? link.token : nil,
+            directPermission: keepToken ? directPermission : nil,
+            cloudSyncDirty: baseCloud.cloudSyncDirty,
+            syncStatus: baseCloud.syncStatus,
+            syncErrorCode: baseCloud.syncErrorCode,
+            syncErrorMessage: baseCloud.syncErrorMessage,
+            lastSyncAttemptAtEpochMilliseconds: baseCloud.lastSyncAttemptAtEpochMilliseconds,
+            lastSyncSucceededAtEpochMilliseconds: baseCloud.lastSyncSucceededAtEpochMilliseconds,
+            deleteState: .none,
+            restorableCloudDocumentID: nil,
+            deletedAtEpochMilliseconds: nil
+        )
+
+        let opened: SavedCanvas
+        if let existing, existing.cloud.cloudSyncDirty {
+            opened = reconcileCanvasAgainstRemote(
+                existing.withCloudState { _ in accessCloud },
+                remote: remoteSummary
+            )
+        } else {
+            let payload = try DrawingGeoJSONBridge.importRemotePrivateGeoJSON(
+                detail.geoJSON,
+                fallbackRegionID: existing?.regionID
+            )
+            opened = SavedCanvas(
+                id: existing?.id ?? detail.documentID,
+                userID: userID,
+                regionID: payload.regionID,
+                info: payload.info,
+                createdAtEpochMilliseconds: existing?.createdAtEpochMilliseconds ?? now,
+                updatedAtEpochMilliseconds: now,
+                drawings: payload.drawings,
+                cloud: SavedCanvasCloudState(
+                    syncEnabled: true,
+                    cloudDocumentID: detail.documentID,
+                    cloudVersion: detail.version,
+                    cloudSizeBytes: detail.sizeBytes,
+                    ownerUserID: detail.ownerUserID,
+                    permission: effectivePermission,
+                    shareToken: keepToken ? link.token : nil,
+                    directPermission: keepToken ? directPermission : nil,
+                    cloudSyncDirty: false,
+                    syncStatus: .clean,
+                    syncErrorCode: nil,
+                    syncErrorMessage: nil,
+                    lastSyncAttemptAtEpochMilliseconds: baseCloud.lastSyncAttemptAtEpochMilliseconds,
+                    lastSyncSucceededAtEpochMilliseconds: now,
+                    deleteState: .none,
+                    restorableCloudDocumentID: nil,
+                    deletedAtEpochMilliseconds: nil
+                ),
+                publish: existing?.publish ?? SavedCanvasPublishState()
+            ).withPublishedSlug(detail.publishedSlug)
+        }
+
+        for duplicate in matchingCanvases where duplicate.id != opened.id || duplicate.regionID != opened.regionID {
+            try canvasStore.deleteCanvas(
+                userID: userID,
+                regionID: duplicate.regionID,
+                canvasID: duplicate.id
+            )
+        }
+        if let existing, existing.regionID != opened.regionID {
+            try canvasStore.deleteCanvas(
+                userID: userID,
+                regionID: existing.regionID,
+                canvasID: existing.id
+            )
+        }
+
+        try persistCanvas(opened)
+        return opened
+    }
+
     func loadCloudOnlyPlanPayload(
         summary: GeoJSONPrivateDocumentListItem,
         fallbackRegionID: String?
