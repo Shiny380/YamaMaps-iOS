@@ -66,6 +66,13 @@ protocol SavedCanvasStoring {
     func loadCanvas(userID: String, regionID: String, canvasID: String) throws -> SavedCanvas?
     @discardableResult
     func saveCanvas(_ canvas: SavedCanvas, previousCanvasID: String?) throws -> SavedCanvas
+    func deleteCanvas(userID: String, regionID: String, canvasID: String) throws
+}
+
+extension SavedCanvasStoring {
+    func deleteCanvas(userID _: String, regionID _: String, canvasID _: String) throws {
+        throw CocoaError(.featureUnsupported)
+    }
 }
 
 protocol GeoJSONPrivateCloudDataSource {
@@ -78,6 +85,58 @@ protocol GeoJSONPrivateCloudDataSource {
         expectedVersion: Int?
     ) async throws -> GeoJSONPrivateDocumentUpsertResponse
     func deletePrivateDocument(documentID: String, expectedVersion: Int?) async throws
+
+    func getPrivateDocumentDetail(
+        documentID: String,
+        shareToken: String?
+    ) async throws -> GeoJSONPrivateDocumentDetail
+
+    func downloadPrivateDocumentGeoJSON(
+        documentID: String,
+        shareToken: String?
+    ) async throws -> String
+
+    func updatePrivateDocument(
+        documentID: String,
+        geoJSON: String,
+        expectedVersion: Int?,
+        shareToken: String?
+    ) async throws -> GeoJSONPrivateDocumentUpsertResponse
+}
+
+extension GeoJSONPrivateCloudDataSource {
+    func getPrivateDocumentDetail(
+        documentID _: String,
+        shareToken _: String?
+    ) async throws -> GeoJSONPrivateDocumentDetail {
+        throw CocoaError(.featureUnsupported)
+    }
+
+    func downloadPrivateDocumentGeoJSON(
+        documentID: String,
+        shareToken: String?
+    ) async throws -> String {
+        guard shareToken?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false else {
+            throw CocoaError(.featureUnsupported)
+        }
+        return try await downloadPrivateDocumentGeoJSON(documentID: documentID)
+    }
+
+    func updatePrivateDocument(
+        documentID: String,
+        geoJSON: String,
+        expectedVersion: Int?,
+        shareToken: String?
+    ) async throws -> GeoJSONPrivateDocumentUpsertResponse {
+        guard shareToken?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false else {
+            throw CocoaError(.featureUnsupported)
+        }
+        return try await updatePrivateDocument(
+            documentID: documentID,
+            geoJSON: geoJSON,
+            expectedVersion: expectedVersion
+        )
+    }
 }
 
 extension CanvasRepository: SavedCanvasStoring {}
