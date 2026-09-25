@@ -78,6 +78,10 @@ struct AppShellView: View {
                 await controller.reconcileActivityCloud()
                 await controller.reconcileAutomaticActivitySync()
                 await controller.refreshLibraryFromServerIfLoaded()
+                if let pendingGeoJSONShareLink,
+                   await controller.handlePendingGeoJSONShareLink(pendingGeoJSONShareLink) {
+                    onConsumePendingGeoJSONShareLink(pendingGeoJSONShareLink)
+                }
             }
         }
         .onDisappear {
@@ -128,7 +132,9 @@ private struct AppShellRouteHostView: View {
             controller.handleIncomingExternalFileOpen(url: pendingExternalOpenURL)
             onConsumePendingExternalOpenURL()
         }
-        .task(id: pendingGeoJSONShareLink.map { "\($0.documentID)|\($0.token)" }) {
+        .task(id: pendingGeoJSONShareLink.map {
+            "\($0.documentID)|\($0.token)|\(controller.rootNavRegion?.id ?? "pending")"
+        }) {
             guard let pendingGeoJSONShareLink else {
                 return
             }
