@@ -702,6 +702,50 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(fallback.effectiveCloudPermission == .viewer)
     }
 
+    @Test func linkEditorSyncDoesNotRequireDirectListAvailability() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "link-edit",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "link-edit",
+                cloudVersion: 3,
+                ownerUserID: "owner-1",
+                permission: .editor,
+                shareToken: "editor-token",
+                cloudSyncDirty: true,
+                syncStatus: .dirty
+            )
+        ))
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            listError: GeoJSONHTTPError.networkFailure(
+                underlying: URLError(.notConnectedToInternet)
+            ),
+            updateResponse: GeoJSONPrivateDocumentUpsertResponse(
+                documentID: "link-edit",
+                version: 4,
+                created: false
+            ),
+            details: [
+                "link-edit": privateDetail(
+                    documentID: "link-edit",
+                    version: 3,
+                    permission: .editor
+                )
+            ]
+        )
+        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api)
+
+        _ = try await coordinator.retrySync(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: "link-edit"
+        )
+
+        #expect(api.updatedDocumentIDs == ["link-edit"])
+        #expect(api.updateShareTokens == ["editor-token"])
+    }
+
     @Test func linkEditorSyncWritesWithToken() async throws {
         let store = InMemorySavedCanvasStore()
         try store.saveCanvas(sampleCanvas(
@@ -933,6 +977,7 @@ private final class InMemorySavedCanvasStore: SavedCanvasStoring {
 
 private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSource {
     var listResponse: GeoJSONPrivateDocumentListResponse
+    var listError: Error?
     var createResponse: GeoJSONPrivateDocumentUpsertResponse
     var updateResponse: GeoJSONPrivateDocumentUpsertResponse
     var downloads: [String: String]
@@ -952,6 +997,7 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
 
     init(
         listResponse: GeoJSONPrivateDocumentListResponse = GeoJSONPrivateDocumentListResponse(documents: []),
+        listError: Error? = nil,
         createResponse: GeoJSONPrivateDocumentUpsertResponse = GeoJSONPrivateDocumentUpsertResponse(documentID: "created-doc", version: 0, created: true),
         updateResponse: GeoJSONPrivateDocumentUpsertResponse = GeoJSONPrivateDocumentUpsertResponse(documentID: "updated-doc", version: 9, created: false),
         downloads: [String: String] = [:],
@@ -962,6 +1008,7 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
         deleteError: Error? = nil
     ) {
         self.listResponse = listResponse
+        self.listError = listError
         self.createResponse = createResponse
         self.updateResponse = updateResponse
         self.downloads = downloads
@@ -973,7 +1020,10 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
     }
 
     func listPrivateDocuments() async throws -> GeoJSONPrivateDocumentListResponse {
-        listResponse
+        if let listError {
+            throw listError
+        }
+        return listResponse
     }
 
     func getPrivateDocumentDetail(
