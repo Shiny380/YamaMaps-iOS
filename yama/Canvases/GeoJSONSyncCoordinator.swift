@@ -1170,12 +1170,23 @@ final class GeoJSONSyncCoordinator {
             return RemoteAccessResolution(canvas: canvas, remote: nil)
         }
 
-        let directResponse = try await cloudDataSource.listPrivateDocuments()
-        let directRemote = directResponse.documents.first {
-            $0.documentID == documentID
-        }
         guard let shareToken = canvas.cloud.shareToken?.trimmedNonEmpty else {
+            let directResponse = try await cloudDataSource.listPrivateDocuments()
+            let directRemote = directResponse.documents.first {
+                $0.documentID == documentID
+            }
             return RemoteAccessResolution(canvas: canvas, remote: directRemote)
+        }
+
+        var directRemote: GeoJSONPrivateDocumentListItem?
+        var directLookupError: Error?
+        do {
+            let directResponse = try await cloudDataSource.listPrivateDocuments()
+            directRemote = directResponse.documents.first {
+                $0.documentID == documentID
+            }
+        } catch {
+            directLookupError = error
         }
 
         do {
@@ -1219,13 +1230,25 @@ final class GeoJSONSyncCoordinator {
                 remote: directRemote ?? tokenRemote
             )
         } catch let error as GeoJSONHTTPError where error.isDefinitiveShareLinkAccessFailure {
-            guard let directRemote else {
-                return RemoteAccessResolution(canvas: canvas, remote: nil)
+            if let directRemote {
+                return RemoteAccessResolution(
+                    canvas: canvas.clearingShareLinkAccess(permission: directRemote.permission),
+                    remote: directRemote
+                )
             }
-            return RemoteAccessResolution(
-                canvas: canvas.clearingShareLinkAccess(permission: directRemote.permission),
-                remote: directRemote
-            )
+            if let directLookupError {
+                throw directLookupError
+            }
+            return RemoteAccessResolution(canvas: canvas, remote: nil)
+        } catch let error as GeoJSONHTTPError where error.isNetworkFailure {
+            if let directRemote,
+               directRemote.permission.accessRank >= canvas.effectiveCloudPermission.accessRank {
+                return RemoteAccessResolution(
+                    canvas: canvas.clearingShareLinkAccess(permission: directRemote.permission),
+                    remote: directRemote
+                )
+            }
+            throw error
         }
     }
 
