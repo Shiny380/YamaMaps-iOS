@@ -2273,10 +2273,10 @@ final class MapShellController: CommunityMapOpenHandling {
                 .clearingPresentation()
                 .settingDrawingCanvasVisible(false)
                 .changingActivity(to: .default)
+            shareLinkOpenNotice = "This share link has expired or been revoked."
         }
 
         refreshSavedCanvasesForSelectedRegion()
-        shareLinkOpenNotice = "This share link has expired or been revoked."
     }
 
     func handleIncomingExternalFileOpen(
