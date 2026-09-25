@@ -10,6 +10,13 @@ protocol GeoJSONSharingDataSource {
     ) async throws
     func deleteDocumentMember(documentID: String, userID: String) async throws
     func searchUsers(query: String) async throws -> [GeoJSONUserSearchResult]
+    func listDocumentShareLinks(documentID: String) async throws -> [GeoJSONDocumentShareLink]
+    func createDocumentShareLink(
+        documentID: String,
+        permission: GeoJSONDocumentPermission,
+        expiresAt: String?
+    ) async throws -> GeoJSONDocumentShareLinkCreateResponse
+    func revokeDocumentShareLink(documentID: String, linkID: String) async throws
 }
 
 struct GeoJSONCloudAPI {
@@ -33,13 +40,25 @@ struct GeoJSONCloudAPI {
         return try GeoJSONModelParser.parsePrivateDocumentListResponse(response.body)
     }
 
-    func getPrivateDocumentDetail(documentID: String) async throws -> GeoJSONPrivateDocumentDetail {
-        let response = try await send(url: try endpoints.geoJSONPrivateDocumentURL(documentID: documentID))
+    func getPrivateDocumentDetail(
+        documentID: String,
+        shareToken: String? = nil
+    ) async throws -> GeoJSONPrivateDocumentDetail {
+        let response = try await send(
+            url: try endpoints.geoJSONPrivateDocumentURL(documentID: documentID),
+            headers: shareTokenHeaders(shareToken)
+        )
         return try GeoJSONModelParser.parsePrivateDocumentDetail(response.body)
     }
 
-    func downloadPrivateDocumentGeoJSON(documentID: String) async throws -> String {
-        let response = try await send(url: try endpoints.geoJSONPrivateDocumentDownloadURL(documentID: documentID))
+    func downloadPrivateDocumentGeoJSON(
+        documentID: String,
+        shareToken: String? = nil
+    ) async throws -> String {
+        let response = try await send(
+            url: try endpoints.geoJSONPrivateDocumentDownloadURL(documentID: documentID),
+            headers: shareTokenHeaders(shareToken)
+        )
         return try GeoJSONModelParser.string(from: response.body, label: "private document GeoJSON")
     }
 
@@ -56,9 +75,13 @@ struct GeoJSONCloudAPI {
     func updatePrivateDocument(
         documentID: String,
         geoJSON: String,
-        expectedVersion: Int? = nil
+        expectedVersion: Int? = nil,
+        shareToken: String? = nil
     ) async throws -> GeoJSONPrivateDocumentUpsertResponse {
-        var headers = ["Content-Type": GeoJSONHTTPTransport.geoJSONContentType]
+        var headers = shareTokenHeaders(
+            shareToken,
+            base: ["Content-Type": GeoJSONHTTPTransport.geoJSONContentType]
+        )
         if let expectedVersion {
             headers["If-Match"] = "\"\(expectedVersion)\""
         }
@@ -154,6 +177,54 @@ struct GeoJSONCloudAPI {
     func searchUsers(query: String) async throws -> [GeoJSONUserSearchResult] {
         let response = try await send(url: try endpoints.userSearchURL(query: query))
         return try GeoJSONSharingModelParser.parseUserSearchResponse(response.body)
+    }
+
+    func listDocumentShareLinks(documentID: String) async throws -> [GeoJSONDocumentShareLink] {
+        let response = try await send(
+            url: try endpoints.geoJSONDocumentShareLinksURL(documentID: documentID)
+        )
+        return try GeoJSONSharingModelParser.parseShareLinksResponse(response.body)
+    }
+
+    func createDocumentShareLink(
+        documentID: String,
+        permission: GeoJSONDocumentPermission,
+        expiresAt: String?
+    ) async throws -> GeoJSONDocumentShareLinkCreateResponse {
+        guard permission == .viewer || permission == .editor else {
+            throw GeoJSONSharingValidationError.invalidShareLinkPermission
+        }
+        let body = try JSONSerialization.data(withJSONObject: [
+            "permission": permission.rawValue,
+            "expiresAt": expiresAt ?? NSNull()
+        ])
+        let response = try await send(
+            url: try endpoints.geoJSONDocumentShareLinksURL(documentID: documentID),
+            method: .post,
+            headers: ["Content-Type": GeoJSONHTTPTransport.jsonContentType],
+            body: body
+        )
+        return try GeoJSONSharingModelParser.parseShareLinkCreateResponse(response.body)
+    }
+
+    func revokeDocumentShareLink(documentID: String, linkID: String) async throws {
+        _ = try await send(
+            url: try endpoints.geoJSONDocumentShareLinkURL(documentID: documentID, linkID: linkID),
+            method: .delete
+        )
+    }
+
+    private func shareTokenHeaders(
+        _ shareToken: String?,
+        base: [String: String] = [:]
+    ) -> [String: String] {
+        guard let token = shareToken?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !token.isEmpty else {
+            return base
+        }
+        var headers = base
+        headers["X-GeoJSON-Share-Token"] = token
+        return headers
     }
 
     private func send(
