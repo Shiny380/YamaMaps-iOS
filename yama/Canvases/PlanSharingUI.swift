@@ -93,6 +93,7 @@ struct GeoJSONDocumentSharingSection: View {
                     .disabled(activeUserID != nil)
                 }
             }
+            }
 
             if context.canManage {
                 Section("Share links") {
