@@ -32,8 +32,11 @@ struct GeoJSONDocumentSharingSection: View {
     @State private var isRevokingShareLink = false
 
     var body: some View {
-        Group {
-            Section("Sharing") {
+        Section("Sharing") {
+            Text("Direct")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+
             if isLoading && response == nil {
                 ProgressView("Loading people…")
             } else if let errorMessage, response == nil {
@@ -93,49 +96,52 @@ struct GeoJSONDocumentSharingSection: View {
                     .disabled(activeUserID != nil)
                 }
             }
-            }
 
             if context.canManage {
-                Section("Share links") {
-                    if isLoadingShareLinks && shareLinks.isEmpty {
-                        ProgressView("Loading links…")
-                    } else if let shareLinkErrorMessage, shareLinks.isEmpty {
-                        Text(shareLinkErrorMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                        Button("Retry") {
-                            Task { await loadShareLinks() }
-                        }
-                    } else {
-                        ForEach(shareLinks) { link in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(link.permission.label)
-                                    Text(shareLinkExpiryLabel(link.expiresAt))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Button("Revoke", role: .destructive) {
-                                    pendingShareLinkRevocation = link
-                                }
-                                .disabled(isRevokingShareLink)
-                            }
-                        }
+                Divider()
 
-                        NavigationLink {
-                            GeoJSONCreateShareLinkView(
-                                documentID: context.documentID,
-                                dataSource: dataSource,
-                                onCreated: {
-                                    await loadShareLinks()
-                                }
-                            )
-                        } label: {
-                            Label("Create link", systemImage: "link.badge.plus")
-                        }
-                        .disabled(isRevokingShareLink)
+                Text("Link")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
+                if isLoadingShareLinks && shareLinks.isEmpty {
+                    ProgressView("Loading links…")
+                } else if let shareLinkErrorMessage, shareLinks.isEmpty {
+                    Text(shareLinkErrorMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                    Button("Retry") {
+                        Task { await loadShareLinks() }
                     }
+                } else {
+                    ForEach(shareLinks) { link in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(link.permission.label)
+                                Text(shareLinkExpiryLabel(link.expiresAt))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Revoke", role: .destructive) {
+                                pendingShareLinkRevocation = link
+                            }
+                            .disabled(isRevokingShareLink)
+                        }
+                    }
+
+                    NavigationLink {
+                        GeoJSONCreateShareLinkView(
+                            documentID: context.documentID,
+                            dataSource: dataSource,
+                            onCreated: {
+                                await loadShareLinks()
+                            }
+                        )
+                    } label: {
+                        Label("Create link", systemImage: "link.badge.plus")
+                    }
+                    .disabled(isRevokingShareLink)
                 }
             }
         }
@@ -360,7 +366,7 @@ private enum GeoJSONShareLinkExpiryOption: String, CaseIterable, Identifiable {
     case noExpiry
     case oneDay
     case sevenDays
-    case thirtyDays
+    case custom
 
     var id: String { rawValue }
 
@@ -369,16 +375,15 @@ private enum GeoJSONShareLinkExpiryOption: String, CaseIterable, Identifiable {
         case .noExpiry: "No expiry"
         case .oneDay: "1 day"
         case .sevenDays: "7 days"
-        case .thirtyDays: "30 days"
+        case .custom: "Custom"
         }
     }
 
     var days: Int? {
         switch self {
-        case .noExpiry: nil
         case .oneDay: 1
         case .sevenDays: 7
-        case .thirtyDays: 30
+        case .noExpiry, .custom: nil
         }
     }
 }
@@ -393,6 +398,8 @@ private struct GeoJSONCreateShareLinkView: View {
 
     @State private var permission: GeoJSONDocumentPermission = .viewer
     @State private var expiry: GeoJSONShareLinkExpiryOption = .noExpiry
+    @State private var customExpiryDate =
+        Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
     @State private var createdURL: URL?
     @State private var isCreating = false
     @State private var errorMessage: String?
@@ -456,6 +463,15 @@ private struct GeoJSONCreateShareLinkView: View {
                                 expiry = option
                             }
                         }
+
+                        if expiry == .custom {
+                            DatePicker(
+                                "Expiry date",
+                                selection: $customExpiryDate,
+                                in: minimumCustomExpiryDate...,
+                                displayedComponents: .date
+                            )
+                        }
                     }
 
                     if let errorMessage {
@@ -507,6 +523,29 @@ private struct GeoJSONCreateShareLinkView: View {
         .disabled(isCreating)
     }
 
+    private var minimumCustomExpiryDate: Date {
+        let startOfToday = Calendar.current.startOfDay(for: Date())
+        return Calendar.current.date(byAdding: .day, value: 1, to: startOfToday) ?? Date()
+    }
+
+    private func resolvedExpiresAt() -> String? {
+        if let days = expiry.days {
+            return ISO8601DateFormatter().string(
+                from: Date().addingTimeInterval(TimeInterval(days * 24 * 60 * 60))
+            )
+        }
+        guard expiry == .custom else {
+            return nil
+        }
+        let endOfDay = Calendar.current.date(
+            bySettingHour: 23,
+            minute: 59,
+            second: 59,
+            of: customExpiryDate
+        ) ?? customExpiryDate
+        return ISO8601DateFormatter().string(from: endOfDay)
+    }
+
     private func createLink() async {
         guard !isCreating else { return }
         isCreating = true
@@ -514,16 +553,12 @@ private struct GeoJSONCreateShareLinkView: View {
         errorMessage = nil
 
         do {
-            let expiresAt = expiry.days.map { days in
-                ISO8601DateFormatter().string(
-                    from: Date().addingTimeInterval(TimeInterval(days * 24 * 60 * 60))
-                )
-            }
             let response = try await dataSource.createDocumentShareLink(
                 documentID: documentID,
                 permission: permission,
-                expiresAt: expiresAt
+                expiresAt: resolvedExpiresAt()
             )
+
             createdURL = try GeoJSONShareLinkRouting.buildURL(
                 documentID: documentID,
                 token: response.token
