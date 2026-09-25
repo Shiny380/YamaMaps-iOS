@@ -194,6 +194,11 @@ final class GeoJSONSyncCoordinator {
     private let onShareLinkAccessLost: ShareLinkAccessLostHandler?
     private var changeToken: Int64 = 0
 
+    private struct RemoteAccessResolution {
+        let canvas: SavedCanvas
+        let remote: GeoJSONPrivateDocumentListItem?
+    }
+
     init(
         canvasStore: any SavedCanvasStoring,
         cloudDataSource: any GeoJSONPrivateCloudDataSource,
