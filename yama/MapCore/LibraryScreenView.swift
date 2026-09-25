@@ -735,7 +735,8 @@ struct LibraryScreenView: View {
     private func libraryCanvasInfoSheet(_ savedCanvas: SavedCanvas) -> some View {
         let currentCanvas = canvasInfoEditor.savedCanvas ?? savedCanvas
         let sharingContext: GeoJSONDocumentSharingContext? = {
-            guard let documentID = currentCanvas.cloud.cloudDocumentID else {
+            guard let documentID = currentCanvas.cloud.cloudDocumentID,
+                  !currentCanvas.isLinkOnlyCloudAccess else {
                 return nil
             }
             return GeoJSONDocumentSharingContext(
@@ -790,7 +791,11 @@ struct LibraryScreenView: View {
             onPatchPublishMetadata: { canvas, request in try await patchPublishMetadata(canvas, request: request) },
             onRebuildPublishedSnapshot: rebuildPublishedSnapshot,
             onUnpublishRequested: unpublishDocument,
-            availability: CanvasInfoSheetAvailability(),
+            availability: CanvasInfoSheetAvailability(
+                publishUnavailableMessage: currentCanvas.isLinkOnlyCloudAccess
+                    ? "Publishing isn't available for plans shared via link."
+                    : nil
+            ),
             cachedAvatarData: controller.cachedProfileAvatarData(path:),
             refreshAvatarData: controller.refreshProfileAvatarData(path:)
         )
