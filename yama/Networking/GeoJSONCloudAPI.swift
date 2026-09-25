@@ -51,9 +51,13 @@ struct GeoJSONCloudAPI {
         return try GeoJSONModelParser.parsePrivateDocumentDetail(response.body)
     }
 
+    func downloadPrivateDocumentGeoJSON(documentID: String) async throws -> String {
+        try await downloadPrivateDocumentGeoJSON(documentID: documentID, shareToken: nil)
+    }
+
     func downloadPrivateDocumentGeoJSON(
         documentID: String,
-        shareToken: String? = nil
+        shareToken: String?
     ) async throws -> String {
         let response = try await send(
             url: try endpoints.geoJSONPrivateDocumentDownloadURL(documentID: documentID),
@@ -75,8 +79,21 @@ struct GeoJSONCloudAPI {
     func updatePrivateDocument(
         documentID: String,
         geoJSON: String,
-        expectedVersion: Int? = nil,
-        shareToken: String? = nil
+        expectedVersion: Int? = nil
+    ) async throws -> GeoJSONPrivateDocumentUpsertResponse {
+        try await updatePrivateDocument(
+            documentID: documentID,
+            geoJSON: geoJSON,
+            expectedVersion: expectedVersion,
+            shareToken: nil
+        )
+    }
+
+    func updatePrivateDocument(
+        documentID: String,
+        geoJSON: String,
+        expectedVersion: Int?,
+        shareToken: String?
     ) async throws -> GeoJSONPrivateDocumentUpsertResponse {
         var headers = shareTokenHeaders(
             shareToken,
