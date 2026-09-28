@@ -182,7 +182,7 @@ enum GeoJSONSharingModelParser {
               let rows = json["shareLinks"] as? [[String: Any]] else {
             throw GeoJSONSharingParsingError.invalidResponse("document share links")
         }
-        return try rows.map(shareLink)
+        return try rows.map { try shareLink($0) }
     }
 
     static func parseShareLinkResponse(_ data: Data) throws -> GeoJSONDocumentShareLink {
