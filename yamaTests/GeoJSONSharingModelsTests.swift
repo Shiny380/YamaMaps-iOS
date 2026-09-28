@@ -116,7 +116,50 @@ struct GeoJSONSharingModelsTests {
         #expect(!results[0].hasProfile)
     }
 
-    @Test func parsesShareLinksWithNullExpiryAndNoToken() throws {
+    @Test func parsesShareLinksWithNullExpiryAndToken() throws {
+        let data = Data("""
+        {
+          "shareLinks": [
+            {
+              "id": "link-1",
+              "token": "listed-token",
+              "permission": "viewer",
+              "expiresAt": null,
+              "createdBy": null,
+              "createdAt": "2026-09-25T00:00:00Z"
+            }
+          ]
+        }
+        """.utf8)
+
+        let links = try GeoJSONSharingModelParser.parseShareLinksResponse(data)
+
+        #expect(links.count == 1)
+        #expect(links[0].token == "listed-token")
+        #expect(links[0].permission == .viewer)
+        #expect(links[0].expiresAt == nil)
+        #expect(links[0].createdBy == nil)
+    }
+
+    @Test func parsesSingleShareLinkToken() throws {
+        let data = Data("""
+        {
+          "id": "link-1",
+          "permission": "editor",
+          "expiresAt": null,
+          "createdBy": "user-1",
+          "createdAt": "2026-09-25T00:00:00Z",
+          "token": "abc123"
+        }
+        """.utf8)
+
+        let link = try GeoJSONSharingModelParser.parseShareLinkResponse(data)
+
+        #expect(link.permission == .editor)
+        #expect(link.token == "abc123")
+    }
+
+    @Test func shareLinkListRequiresToken() {
         let data = Data("""
         {
           "shareLinks": [
@@ -131,37 +174,30 @@ struct GeoJSONSharingModelsTests {
         }
         """.utf8)
 
-        let links = try GeoJSONSharingModelParser.parseShareLinksResponse(data)
-
-        #expect(links.count == 1)
-        #expect(links[0].permission == .viewer)
-        #expect(links[0].expiresAt == nil)
-        #expect(links[0].createdBy == nil)
-    }
-
-    @Test func parsesCreatedShareLinkToken() throws {
-        let data = Data("""
-        {
-          "id": "link-1",
-          "permission": "editor",
-          "expiresAt": null,
-          "createdBy": "user-1",
-          "createdAt": "2026-09-25T00:00:00Z",
-          "token": "abc123"
+        #expect(throws: (any Error).self) {
+            _ = try GeoJSONSharingModelParser.parseShareLinksResponse(data)
         }
-        """.utf8)
-
-        let created = try GeoJSONSharingModelParser.parseShareLinkCreateResponse(data)
-
-        #expect(created.permission == .editor)
-        #expect(created.token == "abc123")
     }
 
     @Test func shareLinkRejectsManagerPermission() {
         #expect(throws: GeoJSONSharingValidationError.invalidShareLinkPermission) {
             _ = try GeoJSONDocumentShareLink(
                 id: "link-1",
+                token: "token",
                 permission: .manager,
+                expiresAt: nil,
+                createdBy: nil,
+                createdAt: "2026-09-25T00:00:00Z"
+            )
+        }
+    }
+
+    @Test func shareLinkRejectsBlankToken() {
+        #expect(throws: GeoJSONSharingValidationError.missingShareLinkToken) {
+            _ = try GeoJSONDocumentShareLink(
+                id: "link-1",
+                token: " ",
+                permission: .viewer,
                 expiresAt: nil,
                 createdBy: nil,
                 createdAt: "2026-09-25T00:00:00Z"
