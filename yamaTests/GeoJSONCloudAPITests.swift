@@ -130,7 +130,18 @@ struct GeoJSONCloudAPITests {
             statusCode: 200,
             headers: [:],
             body: Data("""
-            {"shareLinks":[]}
+            {
+              "shareLinks":[
+                {
+                  "id":"link-listed",
+                  "token":"token-listed",
+                  "permission":"viewer",
+                  "expiresAt":null,
+                  "createdBy":"user-1",
+                  "createdAt":"2026-09-25T00:00:00Z"
+                }
+              ]
+            }
             """.utf8)
         ))
         let createTransport = CloudAPITestTransport(response: HTTPResponse(
@@ -153,7 +164,7 @@ struct GeoJSONCloudAPITests {
             body: Data()
         ))
 
-        _ = try await makeAPI(transport: listTransport).listDocumentShareLinks(documentID: "doc-1")
+        let listed = try await makeAPI(transport: listTransport).listDocumentShareLinks(documentID: "doc-1")
         let created = try await makeAPI(transport: createTransport).createDocumentShareLink(
             documentID: "doc-1",
             permission: .editor,
@@ -166,6 +177,8 @@ struct GeoJSONCloudAPITests {
 
         #expect(listTransport.requests[0].method == .get)
         #expect(listTransport.requests[0].url.absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links")
+        #expect(listed.count == 1)
+        #expect(listed[0].token == "token-listed")
         #expect(createTransport.requests[0].method == .post)
         #expect(createTransport.requests[0].url.absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links")
         let createBody = try #require(createTransport.requests[0].body)
