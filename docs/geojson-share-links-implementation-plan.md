@@ -106,6 +106,7 @@ Response:
   "shareLinks": [
     {
       "id": "uuid",
+      "token": "<plaintext-token>",
       "permission": "viewer",
       "expiresAt": null,
       "createdBy": "uuid",
@@ -297,19 +298,11 @@ Add models equivalent to:
 ```swift
 struct GeoJSONDocumentShareLink: Equatable, Sendable, Identifiable {
     let id: String
-    let permission: GeoJSONDocumentPermission
-    let expiresAt: String?
-    let createdBy: String?
-    let createdAt: String
-}
-
-struct GeoJSONDocumentShareLinkCreateResponse: Equatable, Sendable {
-    let id: String
-    let permission: GeoJSONDocumentPermission
-    let expiresAt: String?
-    let createdBy: String?
-    let createdAt: String
     let token: String
+    let permission: GeoJSONDocumentPermission
+    let expiresAt: String?
+    let createdBy: String?
+    let createdAt: String
 }
 ```
 
@@ -326,7 +319,7 @@ Add endpoint builders:
 - `/geojson/{id}/share-links`
 - `/geojson/{id}/share-links/{linkID}`
 
-Add parser/API tests for null expiry and create-only token.
+Add parser/API tests for null expiry and required token on both list and create responses.
 
 ---
 
@@ -344,13 +337,14 @@ Suggested structure:
 
 ```text
 Sharing
-  [people]
-  Add
+  Direct
+    [people]
+    Add
 
-Share links
-  Viewer · No expiry
-  Editor · Expires 2 Oct
-  Create link
+  Link
+    Viewer · No expiry · [overflow: Copy / Share / Revoke]
+    Editor · Expires 2 Oct · [overflow: Copy / Share / Revoke]
+    Create link
 ```
 
 Existing link rows should allow revoke, ideally via swipe action or menu with destructive confirmation.
@@ -371,11 +365,9 @@ Fields:
   - No expiry default
   - 1 day
   - 7 days
-  - 30 days
+  - Custom date
 
-Use a Picker/List radio/checkmark presentation consistent with current iOS settings UI.
-
-No custom date picker in v1 unless implementation is trivial.
+Use a Picker/List radio/checkmark presentation consistent with current iOS settings UI. Custom expiry uses a date picker and sends the selected local date as an end-of-day timestamp.
 
 After POST succeeds:
 - construct public URL
@@ -385,7 +377,7 @@ After POST succeeds:
   - Copy Link button using `UIPasteboard.general.string`
   - Done/back
 
-Since token is create-only, make the result UX explicit.
+Keep the immediate result screen for convenience even though the token is also recoverable later from the link list.
 
 ## Existing links
 
@@ -396,7 +388,12 @@ Display:
 - expiry ("No expiry" or friendly date)
 - optional creation date if useful
 
-Do not show a Copy button for old links because server cannot return their token.
+Existing listed links can reconstruct the canonical public URL from their returned token.
+
+Use a compact overflow menu per row:
+- Copy link
+- Share link
+- Revoke
 
 Revoke:
 - destructive confirmation
@@ -715,7 +712,8 @@ Swift Testing:
 - PUT sends token + If-Match
 - nil token omits header
 - share-link GET/POST/DELETE endpoint construction
-- creation response token parsed
+- create response token parsed
+- list response token parsed
 - list null expiry parsed
 
 ## Reconciliation
