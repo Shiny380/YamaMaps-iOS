@@ -89,6 +89,7 @@ struct GeoJSONUserSearchResult: Equatable, Sendable, Identifiable {
 
 struct GeoJSONDocumentShareLink: Equatable, Sendable, Identifiable {
     let id: String
+    let token: String
     let permission: GeoJSONDocumentPermission
     let expiresAt: String?
     let createdBy: String?
@@ -96,37 +97,11 @@ struct GeoJSONDocumentShareLink: Equatable, Sendable, Identifiable {
 
     init(
         id: String,
+        token: String,
         permission: GeoJSONDocumentPermission,
         expiresAt: String?,
         createdBy: String?,
         createdAt: String
-    ) throws {
-        guard permission == .viewer || permission == .editor else {
-            throw GeoJSONSharingValidationError.invalidShareLinkPermission
-        }
-        self.id = id
-        self.permission = permission
-        self.expiresAt = expiresAt
-        self.createdBy = createdBy
-        self.createdAt = createdAt
-    }
-}
-
-struct GeoJSONDocumentShareLinkCreateResponse: Equatable, Sendable {
-    let id: String
-    let permission: GeoJSONDocumentPermission
-    let expiresAt: String?
-    let createdBy: String?
-    let createdAt: String
-    let token: String
-
-    init(
-        id: String,
-        permission: GeoJSONDocumentPermission,
-        expiresAt: String?,
-        createdBy: String?,
-        createdAt: String,
-        token: String
     ) throws {
         guard permission == .viewer || permission == .editor else {
             throw GeoJSONSharingValidationError.invalidShareLinkPermission
@@ -136,11 +111,11 @@ struct GeoJSONDocumentShareLinkCreateResponse: Equatable, Sendable {
             throw GeoJSONSharingValidationError.missingShareLinkToken
         }
         self.id = id
+        self.token = normalizedToken
         self.permission = permission
         self.expiresAt = expiresAt
         self.createdBy = createdBy
         self.createdAt = createdAt
-        self.token = normalizedToken
     }
 }
 
@@ -207,40 +182,32 @@ enum GeoJSONSharingModelParser {
               let rows = json["shareLinks"] as? [[String: Any]] else {
             throw GeoJSONSharingParsingError.invalidResponse("document share links")
         }
-        return try rows.map { row in
-            guard let id = row["id"] as? String,
-                  let permissionRaw = row["permission"] as? String,
-                  let permission = GeoJSONDocumentPermission(rawValue: permissionRaw),
-                  let createdAt = row["createdAt"] as? String else {
-                throw GeoJSONSharingParsingError.invalidResponse("document share link")
-            }
-            return try GeoJSONDocumentShareLink(
-                id: id,
-                permission: permission,
-                expiresAt: optionalString("expiresAt", in: row),
-                createdBy: optionalString("createdBy", in: row),
-                createdAt: createdAt
-            )
-        }
+        return try rows.map(shareLink)
     }
 
-    static func parseShareLinkCreateResponse(_ data: Data) throws -> GeoJSONDocumentShareLinkCreateResponse {
+    static func parseShareLinkResponse(_ data: Data) throws -> GeoJSONDocumentShareLink {
         let object = try JSONSerialization.jsonObject(with: data)
-        guard let row = object as? [String: Any],
-              let id = row["id"] as? String,
+        guard let row = object as? [String: Any] else {
+            throw GeoJSONSharingParsingError.invalidResponse("document share link")
+        }
+        return try shareLink(row)
+    }
+
+    private static func shareLink(_ row: [String: Any]) throws -> GeoJSONDocumentShareLink {
+        guard let id = row["id"] as? String,
+              let token = row["token"] as? String,
               let permissionRaw = row["permission"] as? String,
               let permission = GeoJSONDocumentPermission(rawValue: permissionRaw),
-              let createdAt = row["createdAt"] as? String,
-              let token = row["token"] as? String else {
-            throw GeoJSONSharingParsingError.invalidResponse("document share link creation")
+              let createdAt = row["createdAt"] as? String else {
+            throw GeoJSONSharingParsingError.invalidResponse("document share link")
         }
-        return try GeoJSONDocumentShareLinkCreateResponse(
+        return try GeoJSONDocumentShareLink(
             id: id,
+            token: token,
             permission: permission,
             expiresAt: optionalString("expiresAt", in: row),
             createdBy: optionalString("createdBy", in: row),
-            createdAt: createdAt,
-            token: token
+            createdAt: createdAt
         )
     }
 
