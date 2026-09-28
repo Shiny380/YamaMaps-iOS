@@ -123,9 +123,35 @@ struct GeoJSONDocumentSharingSection: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button("Revoke", role: .destructive) {
-                                pendingShareLinkRevocation = link
+                            Menu {
+                                if let url = try? GeoJSONShareLinkRouting.buildURL(
+                                    documentID: context.documentID,
+                                    token: link.token
+                                ) {
+                                    Button {
+                                        UIPasteboard.general.string = url.absoluteString
+                                    } label: {
+                                        Label("Copy link", systemImage: "doc.on.doc")
+                                    }
+
+                                    ShareLink(item: url) {
+                                        Label("Share link", systemImage: "square.and.arrow.up")
+                                    }
+
+                                    Divider()
+                                }
+
+                                Button(role: .destructive) {
+                                    pendingShareLinkRevocation = link
+                                } label: {
+                                    Label("Revoke", systemImage: "trash")
+                                }
+                            } label: {
+                                Image(systemName: "ellipsis")
+                                    .frame(width: 32, height: 32)
+                                    .contentShape(Rectangle())
                             }
+                            .accessibilityLabel("Share link actions")
                             .disabled(isRevokingShareLink)
                         }
                     }
@@ -409,7 +435,7 @@ private struct GeoJSONCreateShareLinkView: View {
             if let createdURL {
                 List {
                     Section {
-                        Text("This link is only available now. Copy or share it before closing.")
+                        Text("Copy or share this link now, or access it again later from Sharing.")
                             .foregroundStyle(.secondary)
                         Text(createdURL.absoluteString)
                             .font(.footnote.monospaced())
