@@ -174,8 +174,11 @@ struct GeoJSONSharingModelsTests {
         }
         """.utf8)
 
-        #expect(throws: (any Error).self) {
+        do {
             _ = try GeoJSONSharingModelParser.parseShareLinksResponse(data)
+            Issue.record("Expected share-link parsing to fail without a token")
+        } catch {
+            // Expected: token is required for every listed share link.
         }
     }
 
