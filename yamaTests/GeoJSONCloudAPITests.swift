@@ -134,6 +134,7 @@ struct GeoJSONCloudAPITests {
               "shareLinks":[
                 {
                   "id":"link-listed",
+                  "name":"Listed link",
                   "token":"token-listed",
                   "permission":"viewer",
                   "expiresAt":null,
@@ -150,6 +151,22 @@ struct GeoJSONCloudAPITests {
             body: Data("""
             {
               "id":"link-1",
+              "name":"Created link",
+              "permission":"editor",
+              "expiresAt":null,
+              "createdBy":"user-1",
+              "createdAt":"2026-09-25T00:00:00Z",
+              "token":"token-created"
+            }
+            """.utf8)
+        ))
+        let patchShareLinkTransport = CloudAPITestTransport(response: HTTPResponse(
+            statusCode: 200,
+            headers: [:],
+            body: Data("""
+            {
+              "id":"link-1",
+              "name":"Family",
               "permission":"editor",
               "expiresAt":null,
               "createdBy":"user-1",
@@ -167,7 +184,14 @@ struct GeoJSONCloudAPITests {
         let listed = try await makeAPI(transport: listTransport).listDocumentShareLinks(documentID: "doc-1")
         let created = try await makeAPI(transport: createTransport).createDocumentShareLink(
             documentID: "doc-1",
+            name: "  Created link  ",
             permission: .editor,
+            expiresAt: nil
+        )
+        let patched = try await makeAPI(transport: patchShareLinkTransport).patchDocumentShareLink(
+            documentID: "doc-1",
+            linkID: "link-1",
+            name: "Family",
             expiresAt: nil
         )
         try await makeAPI(transport: revokeTransport).revokeDocumentShareLink(
@@ -178,14 +202,26 @@ struct GeoJSONCloudAPITests {
         #expect(listTransport.requests[0].method == .get)
         #expect(listTransport.requests[0].url.absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links")
         #expect(listed.count == 1)
+        #expect(listed[0].name == "Listed link")
         #expect(listed[0].token == "token-listed")
         #expect(createTransport.requests[0].method == .post)
         #expect(createTransport.requests[0].url.absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links")
         let createBody = try #require(createTransport.requests[0].body)
         let createJSON = try #require(JSONSerialization.jsonObject(with: createBody) as? [String: Any])
+        #expect(createJSON["name"] as? String == "Created link")
         #expect(createJSON["permission"] as? String == "editor")
         #expect(createJSON["expiresAt"] is NSNull)
+        #expect(created.name == "Created link")
         #expect(created.token == "token-created")
+
+        #expect(patchShareLinkTransport.requests[0].method == .patch)
+        #expect(patchShareLinkTransport.requests[0].url.absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links/link-1")
+        let patchBody = try #require(patchShareLinkTransport.requests[0].body)
+        let patchJSON = try #require(JSONSerialization.jsonObject(with: patchBody) as? [String: Any])
+        #expect(patchJSON["name"] as? String == "Family")
+        #expect(patchJSON["expiresAt"] is NSNull)
+        #expect(patched.name == "Family")
+
         #expect(revokeTransport.requests[0].method == .delete)
         #expect(revokeTransport.requests[0].url.absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links/link-1")
     }
@@ -201,6 +237,7 @@ struct GeoJSONCloudAPITests {
         await #expect(throws: GeoJSONSharingValidationError.invalidShareLinkPermission) {
             _ = try await api.createDocumentShareLink(
                 documentID: "doc-1",
+                name: "Manager link",
                 permission: .manager,
                 expiresAt: nil
             )
