@@ -122,6 +122,7 @@ struct GeoJSONSharingModelsTests {
           "shareLinks": [
             {
               "id": "link-1",
+              "name": "Family",
               "token": "listed-token",
               "permission": "viewer",
               "expiresAt": null,
@@ -135,6 +136,7 @@ struct GeoJSONSharingModelsTests {
         let links = try GeoJSONSharingModelParser.parseShareLinksResponse(data)
 
         #expect(links.count == 1)
+        #expect(links[0].name == "Family")
         #expect(links[0].token == "listed-token")
         #expect(links[0].permission == .viewer)
         #expect(links[0].expiresAt == nil)
@@ -145,6 +147,7 @@ struct GeoJSONSharingModelsTests {
         let data = Data("""
         {
           "id": "link-1",
+          "name": "Trip",
           "permission": "editor",
           "expiresAt": null,
           "createdBy": "user-1",
@@ -155,6 +158,7 @@ struct GeoJSONSharingModelsTests {
 
         let link = try GeoJSONSharingModelParser.parseShareLinkResponse(data)
 
+        #expect(link.name == "Trip")
         #expect(link.permission == .editor)
         #expect(link.token == "abc123")
     }
@@ -165,6 +169,7 @@ struct GeoJSONSharingModelsTests {
           "shareLinks": [
             {
               "id": "link-1",
+              "name": "Family",
               "permission": "viewer",
               "expiresAt": null,
               "createdBy": null,
@@ -186,8 +191,23 @@ struct GeoJSONSharingModelsTests {
         #expect(throws: GeoJSONSharingValidationError.invalidShareLinkPermission) {
             _ = try GeoJSONDocumentShareLink(
                 id: "link-1",
+                name: "Family",
                 token: "token",
                 permission: .manager,
+                expiresAt: nil,
+                createdBy: nil,
+                createdAt: "2026-09-25T00:00:00Z"
+            )
+        }
+    }
+
+    @Test func shareLinkRejectsInvalidName() {
+        #expect(throws: GeoJSONSharingValidationError.invalidShareLinkName) {
+            _ = try GeoJSONDocumentShareLink(
+                id: "link-1",
+                name: "   ",
+                token: "token",
+                permission: .viewer,
                 expiresAt: nil,
                 createdBy: nil,
                 createdAt: "2026-09-25T00:00:00Z"
@@ -199,6 +219,7 @@ struct GeoJSONSharingModelsTests {
         #expect(throws: GeoJSONSharingValidationError.missingShareLinkToken) {
             _ = try GeoJSONDocumentShareLink(
                 id: "link-1",
+                name: "Family",
                 token: " ",
                 permission: .viewer,
                 expiresAt: nil,
