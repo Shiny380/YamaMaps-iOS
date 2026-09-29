@@ -89,6 +89,7 @@ struct GeoJSONUserSearchResult: Equatable, Sendable, Identifiable {
 
 struct GeoJSONDocumentShareLink: Equatable, Sendable, Identifiable {
     let id: String
+    let name: String
     let token: String
     let permission: GeoJSONDocumentPermission
     let expiresAt: String?
@@ -97,6 +98,7 @@ struct GeoJSONDocumentShareLink: Equatable, Sendable, Identifiable {
 
     init(
         id: String,
+        name: String,
         token: String,
         permission: GeoJSONDocumentPermission,
         expiresAt: String?,
@@ -106,11 +108,16 @@ struct GeoJSONDocumentShareLink: Equatable, Sendable, Identifiable {
         guard permission == .viewer || permission == .editor else {
             throw GeoJSONSharingValidationError.invalidShareLinkPermission
         }
+        let normalizedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedName.isEmpty, normalizedName.count <= 50 else {
+            throw GeoJSONSharingValidationError.invalidShareLinkName
+        }
         let normalizedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedToken.isEmpty else {
             throw GeoJSONSharingValidationError.missingShareLinkToken
         }
         self.id = id
+        self.name = normalizedName
         self.token = normalizedToken
         self.permission = permission
         self.expiresAt = expiresAt
@@ -121,6 +128,7 @@ struct GeoJSONDocumentShareLink: Equatable, Sendable, Identifiable {
 
 enum GeoJSONSharingValidationError: Error, Equatable {
     case invalidShareLinkPermission
+    case invalidShareLinkName
     case missingShareLinkToken
 }
 
@@ -195,6 +203,7 @@ enum GeoJSONSharingModelParser {
 
     private static func shareLink(_ row: [String: Any]) throws -> GeoJSONDocumentShareLink {
         guard let id = row["id"] as? String,
+              let name = row["name"] as? String,
               let token = row["token"] as? String,
               let permissionRaw = row["permission"] as? String,
               let permission = GeoJSONDocumentPermission(rawValue: permissionRaw),
@@ -203,6 +212,7 @@ enum GeoJSONSharingModelParser {
         }
         return try GeoJSONDocumentShareLink(
             id: id,
+            name: name,
             token: token,
             permission: permission,
             expiresAt: optionalString("expiresAt", in: row),
