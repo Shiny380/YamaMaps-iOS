@@ -30,6 +30,7 @@ struct GeoJSONDocumentSharingSection: View {
     @State private var shareLinkErrorMessage: String?
     @State private var pendingShareLinkRevocation: GeoJSONDocumentShareLink?
     @State private var isRevokingShareLink = false
+    @State private var editingShareLink: GeoJSONDocumentShareLink?
     @State private var shareSheetItem: GeoJSONShareSheetItem?
 
     var body: some View {
@@ -110,8 +111,9 @@ struct GeoJSONDocumentSharingSection: View {
                     ForEach(shareLinks) { link in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(link.permission.label)
-                                Text(shareLinkExpiryLabel(link.expiresAt))
+                                Text(link.name)
+                                    .lineLimit(1)
+                                Text("\(link.permission.label) · \(shareLinkExpiryLabel(link.expiresAt))")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -135,6 +137,14 @@ struct GeoJSONDocumentSharingSection: View {
 
                                     Divider()
                                 }
+
+                                Button {
+                                    editingShareLink = link
+                                } label: {
+                                    Label("Edit", systemImage: "pencil")
+                                }
+
+                                Divider()
 
                                 Button(role: .destructive) {
                                     pendingShareLinkRevocation = link
@@ -192,6 +202,25 @@ struct GeoJSONDocumentSharingSection: View {
         }
         .sheet(item: $shareSheetItem) { item in
             GeoJSONShareSheet(url: item.url)
+        }
+        .navigationDestination(
+            isPresented: Binding(
+                get: { editingShareLink != nil },
+                set: { if !$0 { editingShareLink = nil } }
+            )
+        ) {
+            if let link = editingShareLink {
+                GeoJSONEditShareLinkView(
+                    documentID: context.documentID,
+                    link: link,
+                    dataSource: dataSource,
+                    onUpdated: { updated in
+                        if let index = shareLinks.firstIndex(where: { $0.id == updated.id }) {
+                            shareLinks[index] = updated
+                        }
+                    }
+                )
+            }
         }
     }
 
@@ -420,6 +449,7 @@ private struct GeoJSONCreateShareLinkView: View {
     let dataSource: any GeoJSONSharingDataSource
     let onCreated: () async -> Void
 
+    @State private var name = ""
     @State private var permission: GeoJSONDocumentPermission = .viewer
     @State private var expiry: GeoJSONShareLinkExpiryOption = .noExpiry
     @State private var customExpiryDate =
@@ -466,6 +496,21 @@ private struct GeoJSONCreateShareLinkView: View {
                 }
             } else {
                 Form {
+                    Section("Name") {
+                        TextField(
+                            "Link name",
+                            text: Binding(
+                                get: { name },
+                                set: { name = String($0.prefix(50)) }
+                            )
+                        )
+                        .textInputAutocapitalization(.sentences)
+
+                        Text("\(name.count)/50")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
                     Section("Permission") {
                         shareLinkSelectionRow(
                             title: GeoJSONDocumentPermission.viewer.label,
@@ -523,7 +568,7 @@ private struct GeoJSONCreateShareLinkView: View {
                                 Text("Create")
                             }
                         }
-                        .disabled(isCreating)
+                        .disabled(isCreating || normalizedName.isEmpty)
                     }
                 }
             }
@@ -551,6 +596,10 @@ private struct GeoJSONCreateShareLinkView: View {
             }
         }
         .disabled(isCreating)
+    }
+
+    private var normalizedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var minimumCustomExpiryDate: Date {
@@ -585,6 +634,7 @@ private struct GeoJSONCreateShareLinkView: View {
         do {
             let response = try await dataSource.createDocumentShareLink(
                 documentID: documentID,
+                name: normalizedName,
                 permission: permission,
                 expiresAt: resolvedExpiresAt()
             )
@@ -600,16 +650,181 @@ private struct GeoJSONCreateShareLinkView: View {
     }
 }
 
+@MainActor
+private struct GeoJSONEditShareLinkView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let documentID: String
+    let link: GeoJSONDocumentShareLink
+    let dataSource: any GeoJSONSharingDataSource
+    let onUpdated: (GeoJSONDocumentShareLink) -> Void
+
+    @State private var name: String
+    @State private var expiry: GeoJSONShareLinkExpiryOption
+    @State private var customExpiryDate: Date
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+
+    init(
+        documentID: String,
+        link: GeoJSONDocumentShareLink,
+        dataSource: any GeoJSONSharingDataSource,
+        onUpdated: @escaping (GeoJSONDocumentShareLink) -> Void
+    ) {
+        self.documentID = documentID
+        self.link = link
+        self.dataSource = dataSource
+        self.onUpdated = onUpdated
+
+        let existingExpiry = shareLinkExpiryDate(link.expiresAt)
+        _name = State(initialValue: link.name)
+        _expiry = State(initialValue: existingExpiry == nil ? .noExpiry : .custom)
+        _customExpiryDate = State(
+            initialValue: existingExpiry
+                ?? Calendar.current.date(byAdding: .day, value: 30, to: Date())
+                ?? Date()
+        )
+    }
+
+    var body: some View {
+        Form {
+            Section("Name") {
+                TextField(
+                    "Link name",
+                    text: Binding(
+                        get: { name },
+                        set: { name = String($0.prefix(50)) }
+                    )
+                )
+                .textInputAutocapitalization(.sentences)
+
+                Text("\(name.count)/50")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Permission") {
+                Text(link.permission.label)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Expiry") {
+                ForEach(GeoJSONShareLinkExpiryOption.allCases) { option in
+                    Button {
+                        expiry = option
+                    } label: {
+                        HStack {
+                            Text(option.label)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if expiry == option {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                    .disabled(isSaving)
+                }
+
+                if expiry == .custom {
+                    DatePicker(
+                        "Expiry date",
+                        selection: $customExpiryDate,
+                        in: minimumCustomExpiryDate...,
+                        displayedComponents: .date
+                    )
+                }
+            }
+
+            if let errorMessage {
+                Section {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+        .navigationTitle("Edit share link")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button {
+                    Task { await save() }
+                } label: {
+                    if isSaving {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text("Save")
+                    }
+                }
+                .disabled(isSaving || normalizedName.isEmpty)
+            }
+        }
+    }
+
+    private var normalizedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var minimumCustomExpiryDate: Date {
+        let startOfToday = Calendar.current.startOfDay(for: Date())
+        return Calendar.current.date(byAdding: .day, value: 1, to: startOfToday) ?? Date()
+    }
+
+    private func resolvedExpiresAt() -> String? {
+        if let days = expiry.days {
+            return ISO8601DateFormatter().string(
+                from: Date().addingTimeInterval(TimeInterval(days * 24 * 60 * 60))
+            )
+        }
+        guard expiry == .custom else {
+            return nil
+        }
+        let endOfDay = Calendar.current.date(
+            bySettingHour: 23,
+            minute: 59,
+            second: 59,
+            of: customExpiryDate
+        ) ?? customExpiryDate
+        return ISO8601DateFormatter().string(from: endOfDay)
+    }
+
+    private func save() async {
+        guard !isSaving, !normalizedName.isEmpty else { return }
+        isSaving = true
+        defer { isSaving = false }
+        errorMessage = nil
+
+        do {
+            let updated = try await dataSource.patchDocumentShareLink(
+                documentID: documentID,
+                linkID: link.id,
+                name: normalizedName,
+                expiresAt: resolvedExpiresAt()
+            )
+            onUpdated(updated)
+            dismiss()
+        } catch {
+            errorMessage = "Couldn't update share link."
+        }
+    }
+}
+
+private func shareLinkExpiryDate(_ expiresAt: String?) -> Date? {
+    guard let expiresAt else { return nil }
+    let standardFormatter = ISO8601DateFormatter()
+    let fractionalFormatter = ISO8601DateFormatter()
+    fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return standardFormatter.date(from: expiresAt)
+        ?? fractionalFormatter.date(from: expiresAt)
+}
+
 private func shareLinkExpiryLabel(_ expiresAt: String?) -> String {
     guard let expiresAt else {
         return "No expiry"
     }
 
-    let standardFormatter = ISO8601DateFormatter()
-    let fractionalFormatter = ISO8601DateFormatter()
-    fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    guard let date = standardFormatter.date(from: expiresAt)
-        ?? fractionalFormatter.date(from: expiresAt) else {
+    guard let date = shareLinkExpiryDate(expiresAt) else {
         return "Expires " + expiresAt
     }
     return "Expires " + date.formatted(
