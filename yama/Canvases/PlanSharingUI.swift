@@ -677,12 +677,15 @@ private struct GeoJSONEditShareLinkView: View {
         self.onUpdated = onUpdated
 
         let existingExpiry = shareLinkExpiryDate(link.expiresAt)
+        let startOfToday = Calendar.current.startOfDay(for: Date())
+        let minimumCustomExpiryDate =
+            Calendar.current.date(byAdding: .day, value: 1, to: startOfToday) ?? Date()
+        let fallbackExpiry =
+            Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
         _name = State(initialValue: link.name)
         _expiry = State(initialValue: existingExpiry == nil ? .noExpiry : .custom)
         _customExpiryDate = State(
-            initialValue: existingExpiry
-                ?? Calendar.current.date(byAdding: .day, value: 30, to: Date())
-                ?? Date()
+            initialValue: max(existingExpiry ?? fallbackExpiry, minimumCustomExpiryDate)
         )
     }
 
