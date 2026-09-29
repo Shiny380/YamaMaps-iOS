@@ -783,6 +783,10 @@ private struct GeoJSONEditShareLinkView: View {
         guard expiry == .custom else {
             return nil
         }
+        if let existingExpiry = shareLinkExpiryDate(link.expiresAt),
+           Calendar.current.isDate(existingExpiry, inSameDayAs: customExpiryDate) {
+            return link.expiresAt
+        }
         let endOfDay = Calendar.current.date(
             bySettingHour: 23,
             minute: 59,
