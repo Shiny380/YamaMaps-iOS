@@ -30,6 +30,7 @@ struct GeoJSONDocumentSharingSection: View {
     @State private var shareLinkErrorMessage: String?
     @State private var pendingShareLinkRevocation: GeoJSONDocumentShareLink?
     @State private var isRevokingShareLink = false
+    @State private var shareSheetItem: GeoJSONShareSheetItem?
 
     var body: some View {
         Section("Sharing") {
@@ -55,14 +56,8 @@ struct GeoJSONDocumentSharingSection: View {
                 }
 
                 ForEach(groupedMembers) { group in
-                    if !group.members.isEmpty {
-                        Text(group.permission.label + (group.members.count == 1 ? "" : "s"))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-
-                        ForEach(group.members) { member in
-                            memberRow(member)
-                        }
+                    ForEach(group.members) { member in
+                        memberRow(member)
                     }
                 }
 
@@ -98,8 +93,6 @@ struct GeoJSONDocumentSharingSection: View {
             }
 
             if context.canManage {
-                Divider()
-
                 Text("Link")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -134,7 +127,9 @@ struct GeoJSONDocumentSharingSection: View {
                                         Label("Copy link", systemImage: "doc.on.doc")
                                     }
 
-                                    ShareLink(item: url) {
+                                    Button {
+                                        shareSheetItem = GeoJSONShareSheetItem(url: url)
+                                    } label: {
                                         Label("Share link", systemImage: "square.and.arrow.up")
                                     }
 
@@ -194,6 +189,9 @@ struct GeoJSONDocumentSharingSection: View {
             }
         } message: { _ in
             Text("Anyone relying on this link will lose access after their app next validates it.")
+        }
+        .sheet(item: $shareSheetItem) { item in
+            GeoJSONShareSheet(url: item.url)
         }
     }
 
@@ -427,6 +425,7 @@ private struct GeoJSONCreateShareLinkView: View {
     @State private var customExpiryDate =
         Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
     @State private var createdURL: URL?
+    @State private var shareSheetItem: GeoJSONShareSheetItem?
     @State private var isCreating = false
     @State private var errorMessage: String?
 
@@ -443,7 +442,9 @@ private struct GeoJSONCreateShareLinkView: View {
                     }
 
                     Section {
-                        ShareLink(item: createdURL) {
+                        Button {
+                            shareSheetItem = GeoJSONShareSheetItem(url: createdURL)
+                        } label: {
                             Label("Share link", systemImage: "square.and.arrow.up")
                         }
 
@@ -526,6 +527,9 @@ private struct GeoJSONCreateShareLinkView: View {
                     }
                 }
             }
+        }
+        .sheet(item: $shareSheetItem) { item in
+            GeoJSONShareSheet(url: item.url)
         }
     }
 
@@ -774,6 +778,27 @@ private struct ProfilelessIdentityView: View {
             }
         }
     }
+}
+
+private struct GeoJSONShareSheetItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct GeoJSONShareSheet: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(
+            activityItems: [url],
+            applicationActivities: nil
+        )
+    }
+
+    func updateUIViewController(
+        _ uiViewController: UIActivityViewController,
+        context: Context
+    ) {}
 }
 
 private extension String {
