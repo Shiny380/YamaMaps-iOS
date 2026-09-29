@@ -106,6 +106,7 @@ Response:
   "shareLinks": [
     {
       "id": "uuid",
+      "name": "Family trip",
       "token": "<plaintext-token>",
       "permission": "viewer",
       "expiresAt": null,
@@ -130,6 +131,7 @@ Request:
 
 ```json
 {
+  "name": "Family trip",
   "permission": "viewer",
   "expiresAt": null
 }
@@ -298,6 +300,7 @@ Add models equivalent to:
 ```swift
 struct GeoJSONDocumentShareLink: Equatable, Sendable, Identifiable {
     let id: String
+    let name: String
     let token: String
     let permission: GeoJSONDocumentPermission
     let expiresAt: String?
@@ -312,7 +315,8 @@ Validate that links only use `.viewer` or `.editor`.
 
 Add:
 - `listDocumentShareLinks(documentID:)`
-- `createDocumentShareLink(documentID:permission:expiresAt:)`
+- `createDocumentShareLink(documentID:name:permission:expiresAt:)`
+- `patchDocumentShareLink(documentID:linkID:name:expiresAt:)`
 - `revokeDocumentShareLink(documentID:linkID:)`
 
 Add endpoint builders:
@@ -342,8 +346,11 @@ Sharing
     Add
 
   Link
-    Viewer · No expiry · [overflow: Copy / Share / Revoke]
-    Editor · Expires 2 Oct · [overflow: Copy / Share / Revoke]
+    Family trip
+    Viewer · No expiry · [overflow: Copy / Share / Edit / Revoke]
+
+    Joey - Japan trip
+    Editor · Expires 2 Oct · [overflow: Copy / Share / Edit / Revoke]
     Create link
 ```
 
@@ -389,6 +396,10 @@ Display:
 - optional creation date if useful
 
 Existing listed links can reconstruct the canonical public URL from their returned token.
+
+Each link also has a required owner-facing `name` (trimmed, 1-50 characters). POST requires it.
+
+PATCH can update the owner-facing link name and expiry. The mobile edit UI keeps permission read-only and sends the current name plus current expiry together; `expiresAt: null` removes expiry.
 
 Use a compact overflow menu per row:
 - Copy link
