@@ -13,7 +13,14 @@ protocol GeoJSONSharingDataSource {
     func listDocumentShareLinks(documentID: String) async throws -> [GeoJSONDocumentShareLink]
     func createDocumentShareLink(
         documentID: String,
+        name: String,
         permission: GeoJSONDocumentPermission,
+        expiresAt: String?
+    ) async throws -> GeoJSONDocumentShareLink
+    func patchDocumentShareLink(
+        documentID: String,
+        linkID: String,
+        name: String,
         expiresAt: String?
     ) async throws -> GeoJSONDocumentShareLink
     func revokeDocumentShareLink(documentID: String, linkID: String) async throws
@@ -26,7 +33,17 @@ extension GeoJSONSharingDataSource {
 
     func createDocumentShareLink(
         documentID _: String,
+        name _: String,
         permission _: GeoJSONDocumentPermission,
+        expiresAt _: String?
+    ) async throws -> GeoJSONDocumentShareLink {
+        throw CocoaError(.featureUnsupported)
+    }
+
+    func patchDocumentShareLink(
+        documentID _: String,
+        linkID _: String,
+        name _: String,
         expiresAt _: String?
     ) async throws -> GeoJSONDocumentShareLink {
         throw CocoaError(.featureUnsupported)
@@ -223,13 +240,19 @@ struct GeoJSONCloudAPI {
 
     func createDocumentShareLink(
         documentID: String,
+        name: String,
         permission: GeoJSONDocumentPermission,
         expiresAt: String?
     ) async throws -> GeoJSONDocumentShareLink {
         guard permission == .viewer || permission == .editor else {
             throw GeoJSONSharingValidationError.invalidShareLinkPermission
         }
+        let normalizedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedName.isEmpty, normalizedName.count <= 50 else {
+            throw GeoJSONSharingValidationError.invalidShareLinkName
+        }
         let requestBody: [String: Any] = [
+            "name": normalizedName,
             "permission": permission.rawValue,
             "expiresAt": expiresAt ?? NSNull()
         ]
@@ -237,6 +260,30 @@ struct GeoJSONCloudAPI {
         let response = try await send(
             url: try endpoints.geoJSONDocumentShareLinksURL(documentID: documentID),
             method: .post,
+            headers: ["Content-Type": GeoJSONHTTPTransport.jsonContentType],
+            body: body
+        )
+        return try GeoJSONSharingModelParser.parseShareLinkResponse(response.body)
+    }
+
+    func patchDocumentShareLink(
+        documentID: String,
+        linkID: String,
+        name: String,
+        expiresAt: String?
+    ) async throws -> GeoJSONDocumentShareLink {
+        let normalizedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedName.isEmpty, normalizedName.count <= 50 else {
+            throw GeoJSONSharingValidationError.invalidShareLinkName
+        }
+        let requestBody: [String: Any] = [
+            "name": normalizedName,
+            "expiresAt": expiresAt ?? NSNull()
+        ]
+        let body = try JSONSerialization.data(withJSONObject: requestBody)
+        let response = try await send(
+            url: try endpoints.geoJSONDocumentShareLinkURL(documentID: documentID, linkID: linkID),
+            method: .patch,
             headers: ["Content-Type": GeoJSONHTTPTransport.jsonContentType],
             body: body
         )
