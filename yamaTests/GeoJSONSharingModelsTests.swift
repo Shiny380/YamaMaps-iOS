@@ -215,6 +215,20 @@ struct GeoJSONSharingModelsTests {
         }
     }
 
+    @Test func shareLinkRejectsNameLongerThan50Characters() {
+        #expect(throws: GeoJSONSharingValidationError.invalidShareLinkName) {
+            _ = try GeoJSONDocumentShareLink(
+                id: "link-1",
+                name: String(repeating: "a", count: 51),
+                token: "token",
+                permission: .viewer,
+                expiresAt: nil,
+                createdBy: nil,
+                createdAt: "2026-09-25T00:00:00Z"
+            )
+        }
+    }
+
     @Test func shareLinkRejectsBlankToken() {
         #expect(throws: GeoJSONSharingValidationError.missingShareLinkToken) {
             _ = try GeoJSONDocumentShareLink(
