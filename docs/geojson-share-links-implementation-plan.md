@@ -142,23 +142,26 @@ Response:
 ```json
 {
   "id": "uuid",
+  "name": "Family trip",
+  "token": "<plaintext-token>",
   "permission": "viewer",
   "expiresAt": null,
   "createdBy": "uuid",
-  "createdAt": "2026-09-25T00:00:00Z",
-  "token": "<plaintext-token>"
+  "createdAt": "2026-09-25T00:00:00Z"
 }
 ```
 
-The plaintext token is returned only on creation.
+The plaintext token is returned on creation and when active links are listed, so any listed link can be reconstructed and copied/shared later.
 
-The server stores the hash only.
+### Edit
 
-Consequences:
-- build the Yama public URL immediately
-- present Copy/Share immediately
-- listed old links can be revoked but cannot be reconstructed from server data
-- do not add extra creator-side token persistence in v1 just to re-share old links; create another link instead
+```http
+PATCH /geojson/{document_id}/share-links/{link_id}
+Authorization: ...
+Content-Type: application/json
+```
+
+PATCH can update `name`, `expiresAt`, or both. Permission is not editable. Sending `"expiresAt": null` removes expiry; omitted fields remain unchanged. The app edit UI sends the current name and expiry together and replaces the local row with the complete object returned by the server.
 
 ### Revoke
 
@@ -404,6 +407,7 @@ PATCH can update the owner-facing link name and expiry. The mobile edit UI keeps
 Use a compact overflow menu per row:
 - Copy link
 - Share link
+- Edit
 - Revoke
 
 Revoke:
@@ -722,10 +726,12 @@ Swift Testing:
 - GeoJSON GET sends token
 - PUT sends token + If-Match
 - nil token omits header
-- share-link GET/POST/DELETE endpoint construction
-- create response token parsed
-- list response token parsed
+- share-link GET/POST/PATCH/DELETE endpoint construction
+- create response name/token parsed
+- list response name/token parsed
+- PATCH supports null and future non-null expiry
 - list null expiry parsed
+- name validation enforces 1-50 characters
 
 ## Reconciliation
 
