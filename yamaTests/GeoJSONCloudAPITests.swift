@@ -226,6 +226,38 @@ struct GeoJSONCloudAPITests {
         #expect(revokeTransport.requests[0].url.absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links/link-1")
     }
 
+    @Test func shareLinkPatchCanSetFutureExpiry() async throws {
+        let transport = CloudAPITestTransport(response: HTTPResponse(
+            statusCode: 200,
+            headers: [:],
+            body: Data("""
+            {
+              "id":"link-1",
+              "name":"Family",
+              "permission":"viewer",
+              "expiresAt":"2026-10-20T00:00:00Z",
+              "createdBy":"user-1",
+              "createdAt":"2026-09-25T00:00:00Z",
+              "token":"token-1"
+            }
+            """.utf8)
+        ))
+
+        let updated = try await makeAPI(transport: transport).patchDocumentShareLink(
+            documentID: "doc-1",
+            linkID: "link-1",
+            name: "Family",
+            expiresAt: "2026-10-20T00:00:00Z"
+        )
+
+        #expect(transport.requests[0].method == .patch)
+        let body = try #require(transport.requests[0].body)
+        let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(json["name"] as? String == "Family")
+        #expect(json["expiresAt"] as? String == "2026-10-20T00:00:00Z")
+        #expect(updated.expiresAt == "2026-10-20T00:00:00Z")
+    }
+
     @Test func shareLinkCreationRejectsManagerBeforeSendingRequest() async {
         let transport = CloudAPITestTransport(response: HTTPResponse(
             statusCode: 201,
