@@ -22,6 +22,7 @@ struct GeoJSONSharingModelsTests {
                 "avatarPath": null
               },
               "permission": "editor",
+              "restrictions": ["copy"],
               "grantedBy": "owner-1",
               "createdAt": "2026-09-24T00:00:00Z",
               "updatedAt": "2026-09-24T00:00:00Z"
@@ -36,6 +37,7 @@ struct GeoJSONSharingModelsTests {
         #expect(response.owner.displayName == "Daniel")
         #expect(response.members.count == 1)
         #expect(response.members[0].permission == .editor)
+        #expect(response.members[0].restrictions == [geoJSONDocumentRestrictionCopy])
         #expect(response.members[0].user.username == "joey")
     }
 
@@ -125,6 +127,7 @@ struct GeoJSONSharingModelsTests {
               "name": "Family",
               "token": "listed-token",
               "permission": "viewer",
+              "restrictions": ["copy"],
               "expiresAt": null,
               "createdBy": null,
               "createdAt": "2026-09-25T00:00:00Z"
@@ -139,6 +142,7 @@ struct GeoJSONSharingModelsTests {
         #expect(links[0].name == "Family")
         #expect(links[0].token == "listed-token")
         #expect(links[0].permission == .viewer)
+        #expect(links[0].restrictions == [geoJSONDocumentRestrictionCopy])
         #expect(links[0].expiresAt == nil)
         #expect(links[0].createdBy == nil)
     }
@@ -241,6 +245,28 @@ struct GeoJSONSharingModelsTests {
                 createdAt: "2026-09-25T00:00:00Z"
             )
         }
+    }
+
+    @Test func copyRestrictionDoesNotRemoveEditPermission() {
+        let canvas = SavedCanvas(
+            id: "doc-copy-restricted",
+            userID: "me",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Shared"),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 2,
+            drawings: [],
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "doc-copy-restricted",
+                ownerUserID: "owner-1",
+                permission: .editor,
+                restrictions: [geoJSONDocumentRestrictionCopy]
+            )
+        )
+
+        #expect(canvas.canEditCloudDocument)
+        #expect(!canvas.canCopyOrExportCloudDocument)
     }
 
     @Test func linkOnlyEditorCannotManageSharingOrPublication() {
