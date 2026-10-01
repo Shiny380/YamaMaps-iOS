@@ -74,6 +74,7 @@ struct GeoJSONSharingModelsTests {
         #expect(response.members.count == 1)
         #expect(!response.members[0].user.hasProfile)
         #expect(response.members[0].user.email == "member@example.com")
+        #expect(response.members[0].restrictions.isEmpty)
     }
 
     @Test func parsesSnakeCaseUserSearchProfiles() throws {
@@ -165,6 +166,7 @@ struct GeoJSONSharingModelsTests {
         #expect(link.name == "Trip")
         #expect(link.permission == .editor)
         #expect(link.token == "abc123")
+        #expect(link.restrictions.isEmpty)
     }
 
     @Test func shareLinkListRequiresToken() {
