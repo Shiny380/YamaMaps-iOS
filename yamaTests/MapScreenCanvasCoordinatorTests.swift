@@ -549,8 +549,8 @@ struct MapScreenCanvasCoordinatorTests {
                 cloudVersion: 1,
                 ownerUserID: "owner-1",
                 permission: .viewer,
-                syncStatus: .clean,
-                restrictions: [geoJSONDocumentRestrictionCopy]
+                restrictions: [geoJSONDocumentRestrictionCopy],
+                syncStatus: .clean
             )
         )
         let session = DrawingCanvasSessionState()
@@ -594,8 +594,8 @@ struct MapScreenCanvasCoordinatorTests {
                 cloudVersion: 1,
                 ownerUserID: "owner-1",
                 permission: .editor,
-                syncStatus: .clean,
-                restrictions: [geoJSONDocumentRestrictionCopy]
+                restrictions: [geoJSONDocumentRestrictionCopy],
+                syncStatus: .clean
             )
         )
         let session = DrawingCanvasSessionState()
