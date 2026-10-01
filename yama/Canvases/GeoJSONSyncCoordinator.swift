@@ -159,7 +159,7 @@ func toGeoJSONSyncConflictPrompt(savedCanvas: SavedCanvas) -> GeoJSONSyncConflic
             actions: [
                 GeoJSONSyncPromptAction(action: .syncLocal, label: "Sync local"),
                 GeoJSONSyncPromptAction(action: .copyAndSync, label: "Copy and sync")
-            ]
+            ].filter { $0.action != .copyAndSync || savedCanvas.canCopyOrExportCloudDocument }
         )
     case .conflict:
         GeoJSONSyncConflictPrompt(
@@ -169,7 +169,7 @@ func toGeoJSONSyncConflictPrompt(savedCanvas: SavedCanvas) -> GeoJSONSyncConflic
                 GeoJSONSyncPromptAction(action: .overwriteLocal, label: "Overwrite local"),
                 GeoJSONSyncPromptAction(action: .overwriteCloud, label: "Overwrite cloud"),
                 GeoJSONSyncPromptAction(action: .copyAndSync, label: "Copy and sync")
-            ]
+            ].filter { $0.action != .copyAndSync || savedCanvas.canCopyOrExportCloudDocument }
         )
     default:
         nil
@@ -287,6 +287,7 @@ final class GeoJSONSyncCoordinator {
                                 cloudSizeBytes: $0.cloudSizeBytes,
                                 ownerUserID: $0.ownerUserID,
                                 permission: tokenRemote.permission,
+                                restrictions: tokenRemote.restrictions,
                                 shareToken: shareToken,
                                 directPermission: directRemote.permission,
                                 cloudSyncDirty: $0.cloudSyncDirty,
@@ -520,6 +521,7 @@ final class GeoJSONSyncCoordinator {
             cloudSizeBytes: detail.sizeBytes,
             ownerUserID: detail.ownerUserID,
             permission: effectivePermission,
+            restrictions: detail.restrictions,
             shareToken: keepToken ? link.token : nil,
             directPermission: keepToken ? directPermission : nil,
             cloudSyncDirty: baseCloud.cloudSyncDirty,
@@ -559,6 +561,7 @@ final class GeoJSONSyncCoordinator {
                     cloudSizeBytes: detail.sizeBytes,
                     ownerUserID: detail.ownerUserID,
                     permission: effectivePermission,
+                    restrictions: detail.restrictions,
                     shareToken: keepToken ? link.token : nil,
                     directPermission: keepToken ? directPermission : nil,
                     cloudSyncDirty: false,
@@ -651,6 +654,9 @@ final class GeoJSONSyncCoordinator {
                     publish: existingCanvas.publish
                 )
             } else {
+                guard existingCanvas.canCopyOrExportCloudDocument else {
+                    throw GeoJSONSharedPlanError.copyRestricted
+                }
                 savedCanvas = SavedCanvas(
                     id: uuidProvider(),
                     userID: userID,
@@ -720,6 +726,7 @@ final class GeoJSONSyncCoordinator {
                 cloudSizeBytes: source.summary.sizeBytes,
                 ownerUserID: source.summary.ownerUserID,
                 permission: source.summary.permission,
+                restrictions: source.summary.restrictions,
                 cloudSyncDirty: true,
                 syncStatus: .dirty
             )
@@ -789,6 +796,7 @@ final class GeoJSONSyncCoordinator {
                         cloudSizeBytes: $0.cloudSizeBytes,
                 ownerUserID: $0.ownerUserID,
                 permission: $0.permission,
+                        restrictions: $0.restrictions,
                         shareToken: $0.shareToken,
                         directPermission: $0.directPermission,
                         cloudSyncDirty: $0.cloudSyncDirty,
@@ -844,6 +852,9 @@ final class GeoJSONSyncCoordinator {
         case .syncLocal, .overwriteLocal:
             return try await overwriteLocalWithRemote(canvas: accessCanvas, remote: remote)
         case .copyAndSync:
+            guard remote.canCopyOrExport else {
+                throw GeoJSONSharedPlanError.copyRestricted
+            }
             try saveLocalConflictCopy(accessCanvas)
             return try await overwriteLocalWithRemote(canvas: accessCanvas, remote: remote)
         case .overwriteCloud:
@@ -1058,6 +1069,7 @@ final class GeoJSONSyncCoordinator {
                 cloudSizeBytes: latestLocal.cloud.cloudSizeBytes,
                 ownerUserID: latestLocal.cloud.ownerUserID ?? latestLocal.userID,
                 permission: latestLocal.cloud.permission ?? .manager,
+                restrictions: latestLocal.cloud.restrictions,
                 shareToken: latestLocal.cloud.shareToken,
                 directPermission: latestLocal.cloud.directPermission,
                 cloudSyncDirty: changedDuringUpload,
@@ -1147,6 +1159,7 @@ final class GeoJSONSyncCoordinator {
                 cloudSizeBytes: remote.sizeBytes,
                 ownerUserID: remote.ownerUserID,
                 permission: remote.permission,
+                restrictions: remote.restrictions,
                 shareToken: existingCanvas?.cloud.shareToken,
                 directPermission: existingCanvas?.cloud.directPermission,
                 cloudSyncDirty: false,
@@ -1206,6 +1219,7 @@ final class GeoJSONSyncCoordinator {
                         cloudSizeBytes: $0.cloudSizeBytes,
                         ownerUserID: detail.ownerUserID,
                         permission: tokenRemote.permission,
+                        restrictions: tokenRemote.restrictions,
                         shareToken: shareToken,
                         directPermission: directRemote?.permission,
                         cloudSyncDirty: $0.cloudSyncDirty,
@@ -1295,6 +1309,7 @@ final class GeoJSONSyncCoordinator {
                 cloudSizeBytes: $0.cloudSizeBytes,
                 ownerUserID: $0.ownerUserID,
                 permission: $0.permission,
+                restrictions: $0.restrictions,
                 shareToken: $0.shareToken,
                 directPermission: $0.directPermission,
                 cloudSyncDirty: true,
@@ -1321,6 +1336,7 @@ final class GeoJSONSyncCoordinator {
                 cloudSizeBytes: $0.cloudSizeBytes,
                 ownerUserID: $0.ownerUserID,
                 permission: $0.permission,
+                restrictions: $0.restrictions,
                 shareToken: $0.shareToken,
                 directPermission: $0.directPermission,
                 cloudSyncDirty: $0.cloudSyncDirty,
@@ -1350,6 +1366,7 @@ final class GeoJSONSyncCoordinator {
                 cloudSizeBytes: nil,
                 ownerUserID: nil,
                 permission: nil,
+                restrictions: [],
                 cloudSyncDirty: false,
                 syncStatus: .localOnly,
                 syncErrorCode: nil,
@@ -1379,6 +1396,7 @@ final class GeoJSONSyncCoordinator {
                 cloudSizeBytes: remote?.sizeBytes ?? $0.cloudSizeBytes,
                 ownerUserID: remote?.ownerUserID ?? $0.ownerUserID,
                 permission: remote?.permission ?? $0.permission,
+                restrictions: remote?.restrictions ?? $0.restrictions,
                 shareToken: $0.shareToken,
                 directPermission: $0.directPermission,
                 cloudSyncDirty: false,
@@ -1403,6 +1421,7 @@ final class GeoJSONSyncCoordinator {
                 cloudSizeBytes: remote?.sizeBytes ?? $0.cloudSizeBytes,
                 ownerUserID: remote?.ownerUserID ?? $0.ownerUserID,
                 permission: remote?.permission ?? $0.permission,
+                restrictions: remote?.restrictions ?? $0.restrictions,
                 shareToken: $0.shareToken,
                 directPermission: $0.directPermission,
                 cloudSyncDirty: true,
@@ -1427,6 +1446,7 @@ final class GeoJSONSyncCoordinator {
                 cloudSizeBytes: remote.sizeBytes,
                 ownerUserID: remote.ownerUserID,
                 permission: remote.permission,
+                restrictions: remote.restrictions,
                 shareToken: $0.shareToken,
                 directPermission: $0.directPermission,
                 cloudSyncDirty: false,
@@ -1451,6 +1471,7 @@ final class GeoJSONSyncCoordinator {
                 cloudSizeBytes: remote.sizeBytes,
                 ownerUserID: remote.ownerUserID,
                 permission: remote.permission,
+                restrictions: remote.restrictions,
                 shareToken: $0.shareToken,
                 directPermission: $0.directPermission,
                 cloudSyncDirty: true,
@@ -1597,6 +1618,7 @@ private extension SavedCanvasCloudState {
             cloudSizeBytes: cloudSizeBytes,
             ownerUserID: ownerUserID,
             permission: permission,
+            restrictions: restrictions,
             shareToken: shareToken,
             directPermission: directPermission,
             cloudSyncDirty: true,
@@ -1620,6 +1642,7 @@ private extension GeoJSONPrivateDocumentDetail {
             name: name,
             version: version,
             permission: permission,
+            restrictions: restrictions,
             sizeBytes: sizeBytes,
             createdAt: createdAt,
             updatedAt: updatedAt,
@@ -1638,6 +1661,7 @@ private extension GeoJSONPrivateDocumentListItem {
             name: name,
             version: version,
             permission: permission,
+            restrictions: restrictions,
             sizeBytes: sizeBytes,
             createdAt: createdAt,
             updatedAt: updatedAt,
@@ -1708,12 +1732,15 @@ struct GeoJSONShareLinkUnavailableError: LocalizedError, Equatable {
 
 enum GeoJSONSharedPlanError: LocalizedError {
     case readOnly
+    case copyRestricted
     case useLeavePlan
 
     var errorDescription: String? {
         switch self {
         case .readOnly:
             "This shared plan is view-only. Save a copy to edit it."
+        case .copyRestricted:
+            "Copying and exporting are disabled for this shared plan."
         case .useLeavePlan:
             "Use Leave plan to remove a shared plan."
         }
