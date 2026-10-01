@@ -6,10 +6,12 @@ struct GeoJSONDocumentSharingContext: Equatable, Sendable {
     let ownerUserID: String
     let permission: GeoJSONDocumentPermission
     let currentUserID: String
+    var restrictions: Set<String> = []
 
     var isOwner: Bool { ownerUserID == currentUserID }
     var isShared: Bool { !isOwner }
     var canManage: Bool { isOwner || permission.canManageSharing }
+    var canCopyOrExport: Bool { !restrictions.contains(geoJSONDocumentRestrictionCopy) }
 }
 
 @MainActor
@@ -25,6 +27,7 @@ struct GeoJSONDocumentSharingSection: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var activeUserID: String?
+    @State private var editingMember: GeoJSONDocumentMember?
     @State private var shareLinks: [GeoJSONDocumentShareLink] = []
     @State private var isLoadingShareLinks = false
     @State private var shareLinkErrorMessage: String?
@@ -85,6 +88,7 @@ struct GeoJSONDocumentSharingSection: View {
                         Button("Save a copy", systemImage: "doc.on.doc") {
                             Task { await onSaveCopy() }
                         }
+                        .disabled(!context.canCopyOrExport)
                     }
                     Button("Leave plan", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                         Task { await leavePlan() }
@@ -202,6 +206,31 @@ struct GeoJSONDocumentSharingSection: View {
         }
         .sheet(item: $shareSheetItem) { item in
             GeoJSONShareSheet(url: item.url)
+        }
+        .navigationDestination(
+            isPresented: Binding(
+                get: { editingMember != nil },
+                set: { if !$0 { editingMember = nil } }
+            )
+        ) {
+            if let member = editingMember {
+                GeoJSONMemberAccessView(
+                    title: displayName(member.user),
+                    initialPermission: member.permission,
+                    initialRestrictions: member.restrictions,
+                    includeRemove: true,
+                    onSave: { permission, restrictions in
+                        await updateMember(
+                            member.user.userID,
+                            permission: permission,
+                            restrictions: restrictions
+                        )
+                    },
+                    onRemove: {
+                        await removeMember(member.user.userID)
+                    }
+                )
+            }
         }
         .navigationDestination(
             isPresented: Binding(
