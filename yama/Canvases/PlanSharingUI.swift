@@ -974,7 +974,7 @@ private struct GeoJSONAddPeopleView: View {
         ) {
             if let result = selectedResult {
                 GeoJSONMemberAccessView(
-                    title: result.displayName ?? result.username.map { "@($0)" } ?? completedSearchQuery,
+                    title: result.displayName ?? result.username.map { "@\($0)" } ?? completedSearchQuery,
                     initialPermission: .viewer,
                     initialRestrictions: [],
                     includeRemove: false,
@@ -1064,7 +1064,7 @@ private struct GeoJSONAddPeopleView: View {
 
 @MainActor
 private struct GeoJSONMemberAccessView: View {
-    @Environment(.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
 
     let title: String
     let includeRemove: Bool
@@ -1094,7 +1094,7 @@ private struct GeoJSONMemberAccessView: View {
     var body: some View {
         Form {
             Section("Permission") {
-                ForEach(GeoJSONDocumentPermission.allCases, id: .rawValue) { option in
+                ForEach(GeoJSONDocumentPermission.allCases, id: \.rawValue) { option in
                     Button {
                         permission = option
                     } label: {
