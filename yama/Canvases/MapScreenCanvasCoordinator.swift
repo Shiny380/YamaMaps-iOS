@@ -574,10 +574,48 @@ final class MapScreenCanvasCoordinator {
     }
 
     func requestCanvasSyncConflictResolution(_ savedCanvas: SavedCanvas) {
+        if savedCanvas.cloud.syncStatus == .outOfDate {
+            Task {
+                if await applyAvailableUpdate(savedCanvas) != nil {
+                    onShowToast(buildLibraryConflictResolutionSuccessMessage(action: .syncLocal))
+                }
+            }
+            return
+        }
+
         guard let prompt = buildLibraryCanvasSyncUIState(canvas: savedCanvas).conflictPrompt else {
             return
         }
         presentationState.syncConflict = CanvasSyncConflictState(canvas: savedCanvas, prompt: prompt)
+    }
+
+    private func applyAvailableUpdate(_ savedCanvas: SavedCanvas) async -> SavedCanvas? {
+        do {
+            let updated = try await dependencies.managementActions.resolveSyncConflict(
+                savedCanvas,
+                .syncLocal
+            )
+            applyManagedCanvas(updated)
+
+            guard updated.cloud.syncStatus == .clean else {
+                onShowToast(
+                    updated.cloud.syncStatus == .conflict
+                        ? "This plan changed locally and in the cloud. Review the conflict before syncing."
+                        : "Couldn't update this plan. Review its sync status and try again."
+                )
+                return nil
+            }
+
+            return updated
+        } catch {
+            onShowToast(
+                resolveSavedCanvasActionErrorMessage(
+                    error,
+                    fallback: "Couldn't update this plan. Check your connection and try again."
+                )
+            )
+            return nil
+        }
     }
 
     func resolveCanvasSyncConflict(_ action: GeoJSONSyncConflictAction) {
@@ -917,6 +955,20 @@ final class MapScreenCanvasCoordinator {
     }
 
     func openSavedCanvas(_ savedCanvas: SavedCanvas) {
+        if savedCanvas.cloud.syncStatus == .outOfDate {
+            Task {
+                guard let updated = await applyAvailableUpdate(savedCanvas) else {
+                    return
+                }
+                openResolvedSavedCanvas(updated)
+            }
+            return
+        }
+
+        openResolvedSavedCanvas(savedCanvas)
+    }
+
+    private func openResolvedSavedCanvas(_ savedCanvas: SavedCanvas) {
         requestSavedCanvasOpenWithCloseCheck(
             regionID: context.selectedTargetRegionID,
             currentCanvasSourceID: dependencies.drawingCanvasSession.currentCanvasSourceID,
