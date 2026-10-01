@@ -440,6 +440,66 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(all.count == 2)
     }
 
+    @Test func restrictedConflictDoesNotOfferOrAllowCopyAndSync() async throws {
+        let store = InMemorySavedCanvasStore()
+        let restrictedCanvas = sampleCanvas(
+            id: "doc-restricted",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "doc-restricted",
+                cloudVersion: 1,
+                restrictions: [geoJSONDocumentRestrictionCopy],
+                cloudSyncDirty: true,
+                syncStatus: .conflict
+            )
+        )
+        try store.saveCanvas(restrictedCanvas)
+
+        let prompt = try #require(toGeoJSONSyncConflictPrompt(savedCanvas: restrictedCanvas))
+        #expect(!prompt.actions.map(\.label).contains("Copy and sync"))
+
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            listResponse: GeoJSONPrivateDocumentListResponse(documents: [
+                GeoJSONPrivateDocumentListItem(
+                    documentID: "doc-restricted",
+                    name: "Remote",
+                    version: 2,
+                    restrictions: [geoJSONDocumentRestrictionCopy],
+                    sizeBytes: 100,
+                    publishedSlug: nil
+                )
+            ])
+        )
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: api,
+            nowProvider: { 3_000 },
+            uuidProvider: { "copy-should-not-exist" }
+        )
+
+        do {
+            _ = try await coordinator.resolveConflict(
+                userID: "user-1",
+                regionID: "region-1",
+                canvasID: "doc-restricted",
+                action: .copyAndSync
+            )
+            Issue.record("Expected restricted copy-and-sync to fail")
+        } catch GeoJSONSharedPlanError.copyRestricted {
+            // Expected.
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+
+        #expect(
+            try store.loadCanvas(
+                userID: "user-1",
+                regionID: "region-1",
+                canvasID: "copy-should-not-exist"
+            ) == nil
+        )
+    }
+
     @Test func savingViewerLinkedCanvasCreatesIndependentSyncedCopy() async throws {
         let store = InMemorySavedCanvasStore()
         try store.saveCanvas(sampleCanvas(
@@ -493,6 +553,55 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(original.cloud.cloudDocumentID == "shared-doc")
         #expect(original.cloud.permission == .viewer)
         #expect(api.updatedDocumentIDs.isEmpty)
+    }
+
+    @Test func restrictedViewerCanvasCannotCreateIndependentCopy() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "shared-viewer-restricted",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "shared-doc",
+                cloudVersion: 2,
+                cloudSizeBytes: 100,
+                ownerUserID: "owner-1",
+                permission: .viewer,
+                restrictions: [geoJSONDocumentRestrictionCopy],
+                cloudSyncDirty: false,
+                syncStatus: .clean
+            )
+        ))
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: FakeGeoJSONPrivateCloudDataSource(),
+            scheduleTask: { _ in },
+            nowProvider: { 6_000 },
+            uuidProvider: { "viewer-copy" }
+        )
+
+        do {
+            _ = try await coordinator.saveCanvasAndScheduleSync(
+                userID: "user-1",
+                regionID: "region-1",
+                canvasID: "shared-viewer-restricted",
+                name: "Viewer copy",
+                drawings: [],
+                syncNewCanvas: true
+            )
+            Issue.record("Expected restricted viewer copy to fail")
+        } catch GeoJSONSharedPlanError.copyRestricted {
+            // Expected.
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+
+        #expect(
+            try store.loadCanvas(
+                userID: "user-1",
+                regionID: "region-1",
+                canvasID: "viewer-copy"
+            ) == nil
+        )
     }
 
     @Test func serverVersionConflictTransitionsDirectlyToConflictState() async throws {
