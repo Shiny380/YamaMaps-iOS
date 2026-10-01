@@ -173,6 +173,36 @@ struct GeoJSONPrivateDocumentDetail: Equatable, Sendable {
     let updatedAt: String
     let publishedSlug: String?
     let geoJSON: String
+
+    init(
+        documentID: String,
+        ownerUserID: String,
+        name: String,
+        version: Int,
+        permission: GeoJSONDocumentPermission,
+        restrictions: Set<String> = [],
+        sizeBytes: Int64,
+        bbox: GeoJSONBoundingBox?,
+        centroid: GeoJSONCoordinate?,
+        createdAt: String,
+        updatedAt: String,
+        publishedSlug: String?,
+        geoJSON: String
+    ) {
+        self.documentID = documentID
+        self.ownerUserID = ownerUserID
+        self.name = name
+        self.version = version
+        self.permission = permission
+        self.restrictions = restrictions
+        self.sizeBytes = sizeBytes
+        self.bbox = bbox
+        self.centroid = centroid
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.publishedSlug = publishedSlug
+        self.geoJSON = geoJSON
+    }
 }
 
 struct GeoJSONPublishMetadata: Equatable, Sendable {
