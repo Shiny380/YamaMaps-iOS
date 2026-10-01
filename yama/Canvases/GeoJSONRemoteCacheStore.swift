@@ -73,6 +73,7 @@ struct GeoJSONRemoteCacheStore: @unchecked Sendable {
             name: summary.name,
             version: summary.version,
             permission: summary.permission,
+            restrictions: summary.restrictions,
             sizeBytes: summary.sizeBytes,
             createdAt: summary.createdAt ?? existingSummary?.createdAt,
             updatedAt: summary.updatedAt ?? existingSummary?.updatedAt,
