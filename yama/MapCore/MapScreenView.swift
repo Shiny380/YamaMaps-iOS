@@ -723,6 +723,8 @@ struct MapScreenView: View {
                 drawingCanvasState: drawingCanvasState,
                 selectedPoiDistanceDisplay: canvasCoordinator.trackingState.selectedPoiDistanceDisplay,
                 trackedLineTarget: canvasCoordinator.trackingState.trackedLineTarget,
+                canSaveCanvas: canvasCoordinator.canSaveCurrentCanvas,
+                canCopyOrExportCanvas: canvasCoordinator.canCopyOrExportCurrentCanvas,
                 displayedSavedRecording: displayedSavedRecording,
                 recordedDurationMilliseconds: recordedDurationMilliseconds,
                 recordingStats: recordingStats,
@@ -2509,6 +2511,8 @@ private struct MapScreenChromeView: View {
     let drawingCanvasState: DrawingCanvasState
     let selectedPoiDistanceDisplay: String?
     let trackedLineTarget: TrackedLineTarget?
+    let canSaveCanvas: Bool
+    let canCopyOrExportCanvas: Bool
     let displayedSavedRecording: DisplayedSavedRecording?
     let recordedDurationMilliseconds: Int64?
     let recordingStats: RecordedRouteStats?
@@ -2835,8 +2839,8 @@ private struct MapScreenChromeView: View {
                 selectedDrawing: selectedDrawing,
                 trackedLineTarget: trackedLineTarget
             ),
-            canSave: canvasCoordinator.canSaveCurrentCanvas,
-            canCopyOrExport: canvasCoordinator.canCopyOrExportCurrentCanvas,
+            canSave: canSaveCanvas,
+            canCopyOrExport: canCopyOrExportCanvas,
             onToolSelected: { drawingCanvasState.setTool($0) },
             onColorSelected: { drawingCanvasState.setColor($0) },
             onOpenCanvasPicker: onOpenCanvasPicker,
