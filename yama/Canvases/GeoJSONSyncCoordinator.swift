@@ -303,11 +303,17 @@ final class GeoJSONSyncCoordinator {
                         }
                         reconciled = reconcileCanvasAgainstRemote(accessCanvas, remote: tokenRemote)
                     } else {
-                        let directCanvas = canvas.clearingShareLinkAccess(permission: directRemote.permission)
+                        let directCanvas = canvas.clearingShareLinkAccess(
+                        permission: directRemote.permission,
+                        restrictions: directRemote.restrictions
+                    )
                         reconciled = reconcileCanvasAgainstRemote(directCanvas, remote: directRemote)
                     }
                 } catch let error as GeoJSONHTTPError where error.isDefinitiveShareLinkAccessFailure {
-                    let directCanvas = canvas.clearingShareLinkAccess(permission: directRemote.permission)
+                    let directCanvas = canvas.clearingShareLinkAccess(
+                        permission: directRemote.permission,
+                        restrictions: directRemote.restrictions
+                    )
                     reconciled = reconcileCanvasAgainstRemote(directCanvas, remote: directRemote)
                 } catch let error as GeoJSONHTTPError where error.isNetworkFailure {
                     let effectivePermission = canvas.effectiveCloudPermission.accessRank > directRemote.permission.accessRank
@@ -321,6 +327,7 @@ final class GeoJSONSyncCoordinator {
                             cloudSizeBytes: $0.cloudSizeBytes,
                             ownerUserID: $0.ownerUserID,
                             permission: effectivePermission,
+                            restrictions: $0.restrictions,
                             shareToken: shareToken,
                             directPermission: directRemote.permission,
                             cloudSyncDirty: $0.cloudSyncDirty,
@@ -354,6 +361,7 @@ final class GeoJSONSyncCoordinator {
                             cloudSizeBytes: $0.cloudSizeBytes,
                             ownerUserID: $0.ownerUserID,
                             permission: tokenRemote.permission,
+                            restrictions: tokenRemote.restrictions,
                             shareToken: shareToken,
                             directPermission: nil,
                             cloudSyncDirty: $0.cloudSyncDirty,
@@ -866,6 +874,7 @@ final class GeoJSONSyncCoordinator {
                     cloudSizeBytes: $0.cloudSizeBytes,
                     ownerUserID: $0.ownerUserID,
                     permission: $0.permission,
+                    restrictions: $0.restrictions,
                     shareToken: $0.shareToken,
                     directPermission: $0.directPermission,
                     cloudSyncDirty: true,
@@ -1236,17 +1245,22 @@ final class GeoJSONSyncCoordinator {
                 return RemoteAccessResolution(canvas: accessCanvas, remote: tokenRemote)
             }
 
+            let resolvedDirectRemote = directRemote ?? tokenRemote
             let directCanvas = canvas.clearingShareLinkAccess(
-                permission: directRemote?.permission ?? tokenRemote.permission
+                permission: resolvedDirectRemote.permission,
+                restrictions: resolvedDirectRemote.restrictions
             )
             return RemoteAccessResolution(
                 canvas: directCanvas,
-                remote: directRemote ?? tokenRemote
+                remote: resolvedDirectRemote
             )
         } catch let error as GeoJSONHTTPError where error.isDefinitiveShareLinkAccessFailure {
             if let directRemote {
                 return RemoteAccessResolution(
-                    canvas: canvas.clearingShareLinkAccess(permission: directRemote.permission),
+                    canvas: canvas.clearingShareLinkAccess(
+                        permission: directRemote.permission,
+                        restrictions: directRemote.restrictions
+                    ),
                     remote: directRemote
                 )
             }
@@ -1258,7 +1272,10 @@ final class GeoJSONSyncCoordinator {
             if let directRemote,
                directRemote.permission.accessRank >= canvas.effectiveCloudPermission.accessRank {
                 return RemoteAccessResolution(
-                    canvas: canvas.clearingShareLinkAccess(permission: directRemote.permission),
+                    canvas: canvas.clearingShareLinkAccess(
+                        permission: directRemote.permission,
+                        restrictions: directRemote.restrictions
+                    ),
                     remote: directRemote
                 )
             }
@@ -1581,7 +1598,10 @@ private extension SavedCanvas {
         )
     }
 
-    func clearingShareLinkAccess(permission: GeoJSONDocumentPermission) -> SavedCanvas {
+    func clearingShareLinkAccess(
+        permission: GeoJSONDocumentPermission,
+        restrictions: Set<String>
+    ) -> SavedCanvas {
         withCloudState {
             SavedCanvasCloudState(
                 syncEnabled: $0.syncEnabled,
@@ -1590,6 +1610,7 @@ private extension SavedCanvas {
                 cloudSizeBytes: $0.cloudSizeBytes,
                 ownerUserID: $0.ownerUserID,
                 permission: permission,
+                restrictions: restrictions,
                 shareToken: nil,
                 directPermission: nil,
                 cloudSyncDirty: $0.cloudSyncDirty,
