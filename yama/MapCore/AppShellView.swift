@@ -54,6 +54,7 @@ struct AppShellView: View {
         )
         .tint(controller.settingsState.activeColorPreset.color)
         .environment(\.appActiveColor, controller.settingsState.activeColorPreset.color)
+        .environment(\.publicProfileRepository, controller.publicProfileRepository)
         .task {
             communityMapOpenRouter.attachHandler(controller)
             controller.startSubscriptions()

@@ -157,6 +157,10 @@ final class MapShellController: CommunityMapOpenHandling {
         )
     }()
 
+    var publicProfileRepository: (any ProfileDataRepository)? {
+        profileRepository
+    }
+
     @ObservationIgnored
     lazy var communityScreenModel: CommunityScreenModel? = {
         guard let publishedGeoJSONAPI else {

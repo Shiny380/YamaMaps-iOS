@@ -181,59 +181,19 @@ struct ProfileScreenView: View {
         } else if let profile = model.profile {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    HStack(alignment: .top, spacing: 18) {
-                        ProfileAvatarView(
-                            data: model.displayedAvatarData,
-                            fallbackText: model.avatarFallbackText,
-                            size: 96
-                        )
-                        .contentShape(Circle())
-                        .onTapGesture {
-                            if model.displayedAvatarData != nil {
-                                isAvatarPreviewPresented = true
-                            }
-                        }
-
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            if let displayName = profile.displayName,
-                               !displayName.isEmpty {
-                                Text(displayName)
-                                    .font(.title2.bold())
-                            }
-
-                            Text("@\(profile.username)")
-                                .font(
-                                    profile.displayName?.isEmpty == false
-                                        ? .body
-                                        : .title2
-                                )
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-
-                    if let bio = profile.bio, !bio.isEmpty {
-                        ExpandableProfileBio(text: bio)
-                            .id(bio)
-                    }
-
-                    if let website = profile.websiteURL,
-                       !website.isEmpty {
-                        Button {
+                    ProfileDetailsView(
+                        profile: profile,
+                        avatarData: model.displayedAvatarData,
+                        avatarFallbackText: model.avatarFallbackText,
+                        onAvatarTap: model.displayedAvatarData == nil
+                            ? nil
+                            : { isAvatarPreviewPresented = true },
+                        onWebsiteTap: { website in
                             if let url = profileExternalURL(website) {
                                 openURL(url)
                             }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "link")
-                                Text(website)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                    }
+                    )
 
                     if isOffline {
                         ProfileOfflineNotice()
@@ -448,6 +408,201 @@ struct ProfileScreenView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+private struct ProfileDetailsView: View {
+    let profile: UserProfile
+    let avatarData: Data?
+    let avatarFallbackText: String
+    let onAvatarTap: (() -> Void)?
+    let onWebsiteTap: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top, spacing: 18) {
+                Group {
+                    if let onAvatarTap {
+                        ProfileAvatarView(
+                            data: avatarData,
+                            fallbackText: avatarFallbackText,
+                            size: 96
+                        )
+                        .contentShape(Circle())
+                        .onTapGesture(perform: onAvatarTap)
+                    } else {
+                        ProfileAvatarView(
+                            data: avatarData,
+                            fallbackText: avatarFallbackText,
+                            size: 96
+                        )
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    if let displayName = profile.displayName,
+                       !displayName.isEmpty {
+                        Text(displayName)
+                            .font(.title2.bold())
+                    }
+
+                    Text("@\(profile.username)")
+                        .font(
+                            profile.displayName?.isEmpty == false
+                                ? .body
+                                : .title2
+                        )
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if let bio = profile.bio, !bio.isEmpty {
+                ExpandableProfileBio(text: bio)
+                    .id(bio)
+            }
+
+            if let website = profile.websiteURL,
+               !website.isEmpty {
+                Button {
+                    onWebsiteTap(website)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "link")
+                        Text(website)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+}
+
+@MainActor
+struct PublicProfileSheetView: View {
+    let userID: String
+    let repository: any ProfileDataRepository
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var profile: UserProfile?
+    @State private var avatarData: Data?
+    @State private var isLoading = true
+    @State private var loadError: String?
+    @State private var isAvatarPreviewPresented = false
+    @State private var reloadID = 0
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let profile {
+                    ScrollView {
+                        ProfileDetailsView(
+                            profile: profile,
+                            avatarData: avatarData,
+                            avatarFallbackText: profile.displayName?.isEmpty == false
+                                ? (profile.displayName ?? profile.username)
+                                : profile.username,
+                            onAvatarTap: avatarData == nil
+                                ? nil
+                                : { isAvatarPreviewPresented = true },
+                            onWebsiteTap: { website in
+                                if let url = profileExternalURL(website) {
+                                    openURL(url)
+                                }
+                            }
+                        )
+                        .padding(24)
+                        .frame(maxWidth: 560)
+                        .frame(maxWidth: .infinity)
+                    }
+                } else if isLoading {
+                    ProgressView("Loading profile…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ContentUnavailableView {
+                        Label("Profile unavailable", systemImage: "person.crop.circle")
+                    } description: {
+                        Text(loadError ?? "Unable to load this profile.")
+                    } actions: {
+                        Button("Retry") {
+                            reloadID += 1
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
+            .navigationTitle("Profile")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .task(id: "\(userID)|\(reloadID)") {
+            await loadProfile()
+        }
+        .fullScreenCover(isPresented: $isAvatarPreviewPresented) {
+            if let avatarData {
+                ProfileAvatarPreviewView(
+                    data: avatarData,
+                    onDismiss: { isAvatarPreviewPresented = false }
+                )
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func loadProfile() async {
+        isLoading = true
+        loadError = nil
+
+        if case let .profile(cachedProfile) = repository.loadCached(userID: userID) {
+            profile = cachedProfile
+            await loadAvatar(for: cachedProfile)
+        }
+
+        do {
+            guard let refreshedProfile = try await repository.refresh(userID: userID) else {
+                profile = nil
+                avatarData = nil
+                loadError = "This profile is no longer available."
+                isLoading = false
+                return
+            }
+            profile = refreshedProfile
+            await loadAvatar(for: refreshedProfile)
+        } catch {
+            if profile == nil {
+                loadError = "Unable to load this profile."
+            }
+        }
+
+        isLoading = false
+    }
+
+    private func loadAvatar(for profile: UserProfile) async {
+        guard let path = profile.avatarPath?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !path.isEmpty else {
+            avatarData = nil
+            return
+        }
+
+        if let cached = repository.cachedAvatarData(path: path) {
+            avatarData = cached
+        }
+
+        do {
+            avatarData = try await repository.refreshAvatarData(path: path)
+        } catch {
+            // Keep any cached avatar already shown.
         }
     }
 }

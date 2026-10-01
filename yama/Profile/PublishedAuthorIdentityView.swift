@@ -1,6 +1,17 @@
 import Foundation
 import SwiftUI
 
+private struct PublicProfileRepositoryEnvironmentKey: EnvironmentKey {
+    static let defaultValue: (any ProfileDataRepository)? = nil
+}
+
+extension EnvironmentValues {
+    var publicProfileRepository: (any ProfileDataRepository)? {
+        get { self[PublicProfileRepositoryEnvironmentKey.self] }
+        set { self[PublicProfileRepositoryEnvironmentKey.self] = newValue }
+    }
+}
+
 func publishedAuthorDisplayName(_ author: GeoJSONPublishedAuthor?) -> String {
     if let displayName = author?.displayName?.trimmingCharacters(in: .whitespacesAndNewlines),
        !displayName.isEmpty {
@@ -40,25 +51,34 @@ struct PublishedAuthorIdentityView: View {
     let avatarSize: CGFloat
     let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
     let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
-    var onAvatarTap: ((Data) -> Void)? = nil
 
+    @Environment(\.publicProfileRepository) private var publicProfileRepository
     @State private var avatarData: Data?
+    @State private var isProfilePresented = false
 
     var body: some View {
         HStack(spacing: 10) {
-            ProfileAvatarView(
-                data: avatarData,
-                fallbackText: publishedAuthorFallbackText(author),
-                size: avatarSize
-            )
-            .overlay {
-                if let avatarData, let onAvatarTap {
-                    Circle()
-                        .fill(.clear)
-                        .contentShape(Circle())
-                        .onTapGesture {
-                            onAvatarTap(avatarData)
+            Group {
+                if canPresentProfile {
+                    ProfileAvatarView(
+                        data: avatarData,
+                        fallbackText: publishedAuthorFallbackText(author),
+                        size: avatarSize
+                    )
+                    .contentShape(Circle())
+                    .highPriorityGesture(
+                        TapGesture().onEnded {
+                            isProfilePresented = true
                         }
+                    )
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Shows this user's profile")
+                } else {
+                    ProfileAvatarView(
+                        data: avatarData,
+                        fallbackText: publishedAuthorFallbackText(author),
+                        size: avatarSize
+                    )
                 }
             }
 
@@ -82,6 +102,14 @@ struct PublishedAuthorIdentityView: View {
             }
             .frame(height: avatarSize)
         }
+        .sheet(isPresented: $isProfilePresented) {
+            if let author, let publicProfileRepository {
+                PublicProfileSheetView(
+                    userID: author.userID,
+                    repository: publicProfileRepository
+                )
+            }
+        }
         .task(id: author?.avatarPath) {
             guard let path = author?.avatarPath?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !path.isEmpty else {
@@ -97,5 +125,14 @@ struct PublishedAuthorIdentityView: View {
             avatarData = nil
             avatarData = await refreshAvatarData(path)
         }
+    }
+
+    private var canPresentProfile: Bool {
+        guard publicProfileRepository != nil, let author else {
+            return false
+        }
+        let displayName = author.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let username = author.username?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return displayName?.isEmpty == false || username?.isEmpty == false
     }
 }
