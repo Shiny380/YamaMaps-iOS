@@ -17,12 +17,6 @@ struct LibraryCanvasRowView: View {
         ) {
             LibraryBadgeFlowLayout {
                 LibrarySyncStatusChipView(chip: row.sync.chip)
-                if row.canvas.isSharedPlan {
-                    SharedPlanIndicatorView(
-                        permission: row.canvas.effectiveCloudPermission,
-                        isLinkAccess: row.canvas.isLinkOnlyCloudAccess
-                    )
-                }
                 if row.showsPublishedBadge {
                     LibraryCanvasPublishedBadgeView()
                 }
@@ -31,6 +25,12 @@ struct LibraryCanvasRowView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color.accentColor)
                         .fixedSize(horizontal: true, vertical: true)
+                }
+                if row.canvas.isSharedPlan {
+                    SharedPlanIndicatorView(
+                        permission: row.canvas.effectiveCloudPermission,
+                        isLinkAccess: row.canvas.isLinkOnlyCloudAccess
+                    )
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
