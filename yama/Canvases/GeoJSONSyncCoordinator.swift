@@ -886,6 +886,7 @@ final class GeoJSONSyncCoordinator {
                     cloudVersion: $0.cloudVersion,
                     cloudSizeBytes: $0.cloudSizeBytes,
                     ownerUserID: $0.ownerUserID,
+                    owner: $0.owner,
                     permission: $0.permission,
                     restrictions: $0.restrictions,
                     shareToken: $0.shareToken,
