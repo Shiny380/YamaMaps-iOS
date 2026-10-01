@@ -2,6 +2,68 @@ import Foundation
 
 let geoJSONDocumentRestrictionCopy = "copy"
 
+enum GeoJSONSharingProFeature: Equatable, Sendable {
+    case directSharing
+    case shareLinks
+}
+
+enum GeoJSONSharingServerRestriction: Equatable, Sendable {
+    case proRequired
+    case memberLimitReached
+}
+
+enum GeoJSONSharingEntitlementPolicy {
+    static let freeDirectMemberLimit = 1
+
+    static func requiresProToAddMember(
+        isOwner: Bool,
+        currentUserHasActivePro: Bool,
+        directMemberCount: Int
+    ) -> Bool {
+        isOwner && !currentUserHasActivePro && directMemberCount >= freeDirectMemberLimit
+    }
+
+    static func requiresProForShareLinkMutation(
+        isOwner: Bool,
+        currentUserHasActivePro: Bool
+    ) -> Bool {
+        isOwner && !currentUserHasActivePro
+    }
+}
+
+func geoJSONSharingServerRestriction(from error: Error) -> GeoJSONSharingServerRestriction? {
+    guard let httpError = error as? GeoJSONHTTPError else {
+        return nil
+    }
+
+    let statusCode: Int
+    let responseBody: Data
+    switch httpError {
+    case let .unexpectedResponse(code, body):
+        statusCode = code
+        responseBody = body
+    default:
+        return nil
+    }
+
+    guard statusCode == 403,
+          let object = try? JSONSerialization.jsonObject(with: responseBody),
+          let json = object as? [String: Any] else {
+        return nil
+    }
+
+    let code = (json["code"] as? String)
+        ?? ((json["error"] as? [String: Any])?["code"] as? String)
+    switch code {
+    case "pro_required":
+        return .proRequired
+    case "member_limit_reached":
+        return .memberLimitReached
+    default:
+        return nil
+    }
+}
+
 enum GeoJSONDocumentPermission: String, CaseIterable, Codable, Sendable, Hashable {
     case viewer
     case editor

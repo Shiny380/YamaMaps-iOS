@@ -802,6 +802,23 @@ struct LibraryScreenView: View {
             isEditable: currentCanvas.canEditCloudDocument,
             sharingContext: sharingContext,
             sharingDataSource: controller.geoJSONSharingDataSource,
+            currentUserHasActivePro: controller.entitlements.hasActivePro,
+            onSharingProFeatureRequired: { feature in
+                Task { @MainActor in
+                    do {
+                        try await applyCanvasInfoChanges()
+                    } catch {
+                        showToast(resolveLibraryActionErrorMessage(
+                            error,
+                            fallback: "Couldn't update plan info right now."
+                        ))
+                        return
+                    }
+                    dismissCanvasInfoEditor()
+                    await Task.yield()
+                    controller.presentProFeaturePrompt(for: feature)
+                }
+            },
             onLeftSharedPlan: onLeftSharedPlan,
             onSaveSharedCopy: onSaveSharedCopy,
             onCancel: cancelCanvasInfoDismiss,

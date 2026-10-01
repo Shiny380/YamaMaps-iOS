@@ -37,6 +37,8 @@ struct CanvasInfoSheetView: View {
     var isEditable = true
     var sharingContext: GeoJSONDocumentSharingContext? = nil
     var sharingDataSource: (any GeoJSONSharingDataSource)? = nil
+    var currentUserHasActivePro = false
+    var onSharingProFeatureRequired: (GeoJSONSharingProFeature) -> Void = { _ in }
     var onLeftSharedPlan: () async -> Void = {}
     var onSaveSharedCopy: (() async -> Void)? = nil
     let onCancel: () -> Void
@@ -197,6 +199,8 @@ struct CanvasInfoSheetView: View {
                         dataSource: sharingDataSource,
                         cachedAvatarData: cachedAvatarData,
                         refreshAvatarData: refreshAvatarData,
+                        currentUserHasActivePro: currentUserHasActivePro,
+                        onProFeatureRequired: onSharingProFeatureRequired,
                         onLeft: onLeftSharedPlan,
                         onSaveCopy: onSaveSharedCopy
                     )

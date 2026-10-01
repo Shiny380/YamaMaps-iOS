@@ -48,6 +48,7 @@ struct MapScreenView: View {
     let onLayerOpacityChange: (String, Double) -> Void
     let onAllowLayeringChange: (Bool) -> Void
     let onLockedLayerTap: (LayerGroup) -> Void
+    let onSharingProFeatureRequired: (GeoJSONSharingProFeature) -> Void
     let onActivityStateChange: (MapActivityState) -> Void
     let onRecordingChanged: () -> Void
     let activitySyncStateForRecording: (SavedRouteRecording) -> ActivitySyncState?
@@ -171,6 +172,7 @@ struct MapScreenView: View {
         onLayerOpacityChange: @escaping (String, Double) -> Void,
         onAllowLayeringChange: @escaping (Bool) -> Void,
         onLockedLayerTap: @escaping (LayerGroup) -> Void,
+        onSharingProFeatureRequired: @escaping (GeoJSONSharingProFeature) -> Void,
         onActivityStateChange: @escaping (MapActivityState) -> Void,
         onRecordingChanged: @escaping () -> Void,
         activitySyncStateForRecording: @escaping (SavedRouteRecording) -> ActivitySyncState?,
@@ -236,6 +238,7 @@ struct MapScreenView: View {
         self.onLayerOpacityChange = onLayerOpacityChange
         self.onAllowLayeringChange = onAllowLayeringChange
         self.onLockedLayerTap = onLockedLayerTap
+        self.onSharingProFeatureRequired = onSharingProFeatureRequired
         self.onActivityStateChange = onActivityStateChange
         self.onRecordingChanged = onRecordingChanged
         self.activitySyncStateForRecording = activitySyncStateForRecording
@@ -939,6 +942,8 @@ struct MapScreenView: View {
             planRows: mapPlanRows,
             currentUserID: currentUserID,
             sharingDataSource: geoJSONSharingDataSource,
+            currentUserHasActivePro: entitlements.hasActivePro,
+            onSharingProFeatureRequired: onSharingProFeatureRequired,
             onCloudPlanOpenRequested: openCloudPlan,
             onCloudPlanRestoreRequested: restoreCloudPlan,
             cachedAvatarData: cachedProfileAvatarData,

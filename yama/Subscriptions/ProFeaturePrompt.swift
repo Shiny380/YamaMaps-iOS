@@ -5,6 +5,8 @@ enum ProFeaturePrompt: Identifiable, Equatable {
     case region(name: String)
     case layer(name: String)
     case activitySync
+    case directSharing
+    case shareLinks
 
     var id: String {
         switch self {
@@ -16,6 +18,10 @@ enum ProFeaturePrompt: Identifiable, Equatable {
             "layer-\(name)"
         case .activitySync:
             "activity-sync"
+        case .directSharing:
+            "direct-sharing"
+        case .shareLinks:
+            "share-links"
         }
     }
 
@@ -27,6 +33,10 @@ enum ProFeaturePrompt: Identifiable, Equatable {
             name
         case .activitySync:
             "Activity cloud sync"
+        case .directSharing:
+            "Direct sharing"
+        case .shareLinks:
+            "Share links"
         }
     }
 
@@ -40,6 +50,10 @@ enum ProFeaturePrompt: Identifiable, Equatable {
             "This map layer is part of Pro."
         case .activitySync:
             "Cloud sync for activities is part of Pro."
+        case .directSharing:
+            "Free plans can be shared directly with 1 person."
+        case .shareLinks:
+            "Share links are part of Pro."
         }
     }
 
@@ -47,6 +61,10 @@ enum ProFeaturePrompt: Identifiable, Equatable {
         switch self {
         case .activitySync:
             "Back up and restore your activities across devices."
+        case .directSharing:
+            "Upgrade to Pro to share this plan directly with more people."
+        case .shareLinks:
+            "Create and manage share links for this plan."
         case .subscription, .region, .layer:
             "Access more map regions, layers and more."
         }

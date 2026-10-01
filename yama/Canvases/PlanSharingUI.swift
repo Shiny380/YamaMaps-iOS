@@ -68,6 +68,8 @@ struct GeoJSONDocumentSharingSection: View {
     let dataSource: any GeoJSONSharingDataSource
     let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
     let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
+    let currentUserHasActivePro: Bool
+    let onProFeatureRequired: (GeoJSONSharingProFeature) -> Void
     let onLeft: () async -> Void
     let onSaveCopy: (() async -> Void)?
 
@@ -76,12 +78,14 @@ struct GeoJSONDocumentSharingSection: View {
     @State private var errorMessage: String?
     @State private var activeUserID: String?
     @State private var editingMember: GeoJSONDocumentMember?
+    @State private var isAddingPeople = false
     @State private var shareLinks: [GeoJSONDocumentShareLink] = []
     @State private var isLoadingShareLinks = false
     @State private var shareLinkErrorMessage: String?
     @State private var pendingShareLinkRevocation: GeoJSONDocumentShareLink?
     @State private var isRevokingShareLink = false
     @State private var editingShareLink: GeoJSONDocumentShareLink?
+    @State private var isCreatingShareLink = false
     @State private var shareSheetItem: GeoJSONShareSheetItem?
 
     var body: some View {
@@ -115,17 +119,12 @@ struct GeoJSONDocumentSharingSection: View {
                 }
 
                 if context.canManage {
-                    NavigationLink {
-                        GeoJSONAddPeopleView(
-                            documentID: context.documentID,
-                            dataSource: dataSource,
-                            excludedUserIDs: excludedUserIDs,
-                            cachedAvatarData: cachedAvatarData,
-                            refreshAvatarData: refreshAvatarData,
-                            onAdded: {
-                                await loadMembers()
-                            }
-                        )
+                    Button {
+                        if directAddRequiresPro {
+                            onProFeatureRequired(.directSharing)
+                        } else {
+                            isAddingPeople = true
+                        }
                     } label: {
                         Label("Add", systemImage: "person.badge.plus")
                     }
@@ -182,13 +181,21 @@ struct GeoJSONDocumentSharingSection: View {
                                     token: link.token
                                 ) {
                                     Button {
-                                        copyShareLink(url)
+                                        if shareLinkMutationRequiresPro {
+                                            onProFeatureRequired(.shareLinks)
+                                        } else {
+                                            copyShareLink(url)
+                                        }
                                     } label: {
                                         Label("Copy link", systemImage: "doc.on.doc")
                                     }
 
                                     Button {
-                                        shareSheetItem = GeoJSONShareSheetItem(url: url)
+                                        if shareLinkMutationRequiresPro {
+                                            onProFeatureRequired(.shareLinks)
+                                        } else {
+                                            shareSheetItem = GeoJSONShareSheetItem(url: url)
+                                        }
                                     } label: {
                                         Label("Share link", systemImage: "square.and.arrow.up")
                                     }
@@ -197,7 +204,11 @@ struct GeoJSONDocumentSharingSection: View {
                                 }
 
                                 Button {
-                                    editingShareLink = link
+                                    if shareLinkMutationRequiresPro {
+                                        onProFeatureRequired(.shareLinks)
+                                    } else {
+                                        editingShareLink = link
+                                    }
                                 } label: {
                                     Label("Edit", systemImage: "pencil")
                                 }
@@ -219,14 +230,12 @@ struct GeoJSONDocumentSharingSection: View {
                         }
                     }
 
-                    NavigationLink {
-                        GeoJSONCreateShareLinkView(
-                            documentID: context.documentID,
-                            dataSource: dataSource,
-                            onCreated: {
-                                await loadShareLinks()
-                            }
-                        )
+                    Button {
+                        if shareLinkMutationRequiresPro {
+                            onProFeatureRequired(.shareLinks)
+                        } else {
+                            isCreatingShareLink = true
+                        }
                     } label: {
                         Label("Create link", systemImage: "link.badge.plus")
                     }
@@ -260,6 +269,31 @@ struct GeoJSONDocumentSharingSection: View {
         }
         .sheet(item: $shareSheetItem) { item in
             GeoJSONShareSheet(url: item.url)
+        }
+        .navigationDestination(isPresented: $isAddingPeople) {
+            GeoJSONAddPeopleView(
+                documentID: context.documentID,
+                dataSource: dataSource,
+                excludedUserIDs: excludedUserIDs,
+                cachedAvatarData: cachedAvatarData,
+                refreshAvatarData: refreshAvatarData,
+                isOwner: context.isOwner,
+                onProFeatureRequired: onProFeatureRequired,
+                onAdded: {
+                    await loadMembers()
+                }
+            )
+        }
+        .navigationDestination(isPresented: $isCreatingShareLink) {
+            GeoJSONCreateShareLinkView(
+                documentID: context.documentID,
+                dataSource: dataSource,
+                isOwner: context.isOwner,
+                onProFeatureRequired: onProFeatureRequired,
+                onCreated: {
+                    await loadShareLinks()
+                }
+            )
         }
         .navigationDestination(
             isPresented: Binding(
@@ -297,6 +331,8 @@ struct GeoJSONDocumentSharingSection: View {
                     documentID: context.documentID,
                     link: link,
                     dataSource: dataSource,
+                    isOwner: context.isOwner,
+                    onProFeatureRequired: onProFeatureRequired,
                     onUpdated: { updated in
                         if let index = shareLinks.firstIndex(where: { $0.id == updated.id }) {
                             shareLinks[index] = updated
@@ -305,6 +341,24 @@ struct GeoJSONDocumentSharingSection: View {
                 )
             }
         }
+    }
+
+    private var directAddRequiresPro: Bool {
+        guard let response else {
+            return false
+        }
+        return GeoJSONSharingEntitlementPolicy.requiresProToAddMember(
+            isOwner: context.isOwner,
+            currentUserHasActivePro: currentUserHasActivePro,
+            directMemberCount: response.members.count
+        )
+    }
+
+    private var shareLinkMutationRequiresPro: Bool {
+        GeoJSONSharingEntitlementPolicy.requiresProForShareLinkMutation(
+            isOwner: context.isOwner,
+            currentUserHasActivePro: currentUserHasActivePro
+        )
     }
 
     private var excludedUserIDs: Set<String> {
@@ -464,6 +518,37 @@ struct GeoJSONDocumentSharingSection: View {
     }
 }
 
+private func sharingActionFailureMessage(
+    _ error: Error,
+    isOwner: Bool,
+    feature: GeoJSONSharingProFeature,
+    onProFeatureRequired: (GeoJSONSharingProFeature) -> Void,
+    fallbackMessage: String
+) -> String? {
+    let restriction = geoJSONSharingServerRestriction(from: error)
+    let matchesFeature: Bool
+    switch feature {
+    case .directSharing:
+        matchesFeature = restriction == .memberLimitReached
+    case .shareLinks:
+        matchesFeature = restriction == .proRequired
+    }
+
+    guard matchesFeature else {
+        return fallbackMessage
+    }
+    if isOwner {
+        onProFeatureRequired(feature)
+        return nil
+    }
+    switch feature {
+    case .directSharing:
+        return "The plan owner needs Pro to share with more than one person."
+    case .shareLinks:
+        return "The plan owner needs Pro to create or edit share links."
+    }
+}
+
 private enum GeoJSONShareLinkExpiryOption: String, CaseIterable, Identifiable {
     case noExpiry
     case oneDay
@@ -496,6 +581,8 @@ private struct GeoJSONCreateShareLinkView: View {
 
     let documentID: String
     let dataSource: any GeoJSONSharingDataSource
+    let isOwner: Bool
+    let onProFeatureRequired: (GeoJSONSharingProFeature) -> Void
     let onCreated: () async -> Void
 
     @State private var name = ""
@@ -708,7 +795,13 @@ private struct GeoJSONCreateShareLinkView: View {
             )
             await onCreated()
         } catch {
-            errorMessage = "Couldn't create share link."
+            errorMessage = sharingActionFailureMessage(
+                error,
+                isOwner: isOwner,
+                feature: .shareLinks,
+                onProFeatureRequired: onProFeatureRequired,
+                fallbackMessage: "Couldn't create share link."
+            )
         }
     }
 }
@@ -720,6 +813,8 @@ private struct GeoJSONEditShareLinkView: View {
     let documentID: String
     let link: GeoJSONDocumentShareLink
     let dataSource: any GeoJSONSharingDataSource
+    let isOwner: Bool
+    let onProFeatureRequired: (GeoJSONSharingProFeature) -> Void
     let onUpdated: (GeoJSONDocumentShareLink) -> Void
 
     @State private var name: String
@@ -733,11 +828,15 @@ private struct GeoJSONEditShareLinkView: View {
         documentID: String,
         link: GeoJSONDocumentShareLink,
         dataSource: any GeoJSONSharingDataSource,
+        isOwner: Bool,
+        onProFeatureRequired: @escaping (GeoJSONSharingProFeature) -> Void,
         onUpdated: @escaping (GeoJSONDocumentShareLink) -> Void
     ) {
         self.documentID = documentID
         self.link = link
         self.dataSource = dataSource
+        self.isOwner = isOwner
+        self.onProFeatureRequired = onProFeatureRequired
         self.onUpdated = onUpdated
 
         let existingExpiry = shareLinkExpiryDate(link.expiresAt)
@@ -889,7 +988,13 @@ private struct GeoJSONEditShareLinkView: View {
             onUpdated(updated)
             dismiss()
         } catch {
-            errorMessage = "Couldn't update share link."
+            errorMessage = sharingActionFailureMessage(
+                error,
+                isOwner: isOwner,
+                feature: .shareLinks,
+                onProFeatureRequired: onProFeatureRequired,
+                fallbackMessage: "Couldn't update share link."
+            )
         }
     }
 }
@@ -970,6 +1075,8 @@ private struct GeoJSONAddPeopleView: View {
     let excludedUserIDs: Set<String>
     let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
     let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
+    let isOwner: Bool
+    let onProFeatureRequired: (GeoJSONSharingProFeature) -> Void
     let onAdded: () async -> Void
 
     @State private var searchQuery = ""
@@ -1110,7 +1217,13 @@ private struct GeoJSONAddPeopleView: View {
             await onAdded()
             dismiss()
         } catch {
-            errorMessage = "Couldn't add this person."
+            errorMessage = sharingActionFailureMessage(
+                error,
+                isOwner: isOwner,
+                feature: .directSharing,
+                onProFeatureRequired: onProFeatureRequired,
+                fallbackMessage: "Couldn't add this person."
+            )
         }
     }
 }

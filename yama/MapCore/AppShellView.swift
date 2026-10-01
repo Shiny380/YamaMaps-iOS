@@ -234,6 +234,7 @@ private struct MapScreenRouteView: View {
             onLayerOpacityChange: controller.updateActiveLayerOpacity,
             onAllowLayeringChange: controller.updateActiveAllowLayering,
             onLockedLayerTap: controller.presentProFeaturePrompt,
+            onSharingProFeatureRequired: controller.presentProFeaturePrompt,
             onActivityStateChange: controller.changeActivityState,
             onRecordingChanged: { Task { await controller.queueAutomaticActivitySync() } },
             activitySyncStateForRecording: controller.activitySyncState,

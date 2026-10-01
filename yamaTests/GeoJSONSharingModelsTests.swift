@@ -249,6 +249,63 @@ struct GeoJSONSharingModelsTests {
         }
     }
 
+    @Test func sharingEntitlementPolicyGatesOnlyFreeOwnerAtDirectMemberLimit() {
+        #expect(!GeoJSONSharingEntitlementPolicy.requiresProToAddMember(
+            isOwner: true,
+            currentUserHasActivePro: false,
+            directMemberCount: 0
+        ))
+        #expect(GeoJSONSharingEntitlementPolicy.requiresProToAddMember(
+            isOwner: true,
+            currentUserHasActivePro: false,
+            directMemberCount: 1
+        ))
+        #expect(!GeoJSONSharingEntitlementPolicy.requiresProToAddMember(
+            isOwner: true,
+            currentUserHasActivePro: true,
+            directMemberCount: 5
+        ))
+        #expect(!GeoJSONSharingEntitlementPolicy.requiresProToAddMember(
+            isOwner: false,
+            currentUserHasActivePro: false,
+            directMemberCount: 5
+        ))
+    }
+
+    @Test func sharingEntitlementPolicyGatesShareLinksOnlyForFreeOwner() {
+        #expect(GeoJSONSharingEntitlementPolicy.requiresProForShareLinkMutation(
+            isOwner: true,
+            currentUserHasActivePro: false
+        ))
+        #expect(!GeoJSONSharingEntitlementPolicy.requiresProForShareLinkMutation(
+            isOwner: true,
+            currentUserHasActivePro: true
+        ))
+        #expect(!GeoJSONSharingEntitlementPolicy.requiresProForShareLinkMutation(
+            isOwner: false,
+            currentUserHasActivePro: false
+        ))
+    }
+
+    @Test func sharingServerRestrictionReadsBackendCodesFrom403() {
+        let proError = GeoJSONHTTPError.unexpectedResponse(
+            statusCode: 403,
+            responseBody: Data(#"{"code":"pro_required"}"#.utf8)
+        )
+        let memberError = GeoJSONHTTPError.unexpectedResponse(
+            statusCode: 403,
+            responseBody: Data(#"{"error":{"code":"member_limit_reached"}}"#.utf8)
+        )
+        let wrongStatus = GeoJSONHTTPError.unexpectedResponse(
+            statusCode: 409,
+            responseBody: Data(#"{"code":"pro_required"}"#.utf8)
+        )
+
+        #expect(geoJSONSharingServerRestriction(from: proError) == .proRequired)
+        #expect(geoJSONSharingServerRestriction(from: memberError) == .memberLimitReached)
+        #expect(geoJSONSharingServerRestriction(from: wrongStatus) == nil)
+    }
+
     @Test func copyRestrictionDoesNotRemoveEditPermission() {
         let canvas = SavedCanvas(
             id: "doc-copy-restricted",

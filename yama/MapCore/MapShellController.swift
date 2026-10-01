@@ -663,6 +663,16 @@ final class MapShellController: CommunityMapOpenHandling {
         Task { await subscriptionCoordinator?.preparePaywall() }
     }
 
+    func presentProFeaturePrompt(for sharingFeature: GeoJSONSharingProFeature) {
+        switch sharingFeature {
+        case .directSharing:
+            proFeaturePrompt = .directSharing
+        case .shareLinks:
+            proFeaturePrompt = .shareLinks
+        }
+        Task { await subscriptionCoordinator?.preparePaywall() }
+    }
+
     func dismissProFeaturePrompt() {
         proFeaturePrompt = nil
     }

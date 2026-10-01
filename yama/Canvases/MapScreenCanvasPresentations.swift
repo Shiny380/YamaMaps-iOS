@@ -8,6 +8,8 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
     let planRows: [LibraryPlanRow]
     let currentUserID: String
     let sharingDataSource: GeoJSONCloudAPI?
+    let currentUserHasActivePro: Bool
+    let onSharingProFeatureRequired: (GeoJSONSharingProFeature) -> Void
     let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
     let onCloudPlanRestoreRequested: (CloudOnlyPlanRow) async -> SavedCanvas?
     let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
@@ -204,6 +206,20 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 isEditable: coordinator.presentationState.infoEditor.isEditable,
                 sharingContext: sharingContext,
                 sharingDataSource: sharingDataSource,
+                currentUserHasActivePro: currentUserHasActivePro,
+                onSharingProFeatureRequired: { feature in
+                    Task { @MainActor in
+                        do {
+                            try await coordinator.applyCurrentCanvasInfo()
+                        } catch {
+                            coordinator.onShowToast("Failed to update plan info")
+                            return
+                        }
+                        coordinator.dismissCanvasInfoEditor()
+                        await Task.yield()
+                        onSharingProFeatureRequired(feature)
+                    }
+                },
                 onLeftSharedPlan: { await coordinator.handleLeftSharedPlan(targetSavedCanvas) },
                 onSaveSharedCopy: onSaveSharedCopy,
                 onCancel: coordinator.cancelCanvasInfoDismiss,
@@ -254,6 +270,8 @@ extension View {
         planRows: [LibraryPlanRow],
         currentUserID: String,
         sharingDataSource: GeoJSONCloudAPI?,
+        currentUserHasActivePro: Bool,
+        onSharingProFeatureRequired: @escaping (GeoJSONSharingProFeature) -> Void,
         onCloudPlanOpenRequested: @escaping (CloudOnlyPlanRow) async -> Void,
         onCloudPlanRestoreRequested: @escaping (CloudOnlyPlanRow) async -> SavedCanvas?,
         cachedAvatarData: @escaping @MainActor @Sendable (String?) -> Data? = { _ in nil },
@@ -266,6 +284,8 @@ extension View {
                 planRows: planRows,
                 currentUserID: currentUserID,
                 sharingDataSource: sharingDataSource,
+                currentUserHasActivePro: currentUserHasActivePro,
+                onSharingProFeatureRequired: onSharingProFeatureRequired,
                 onCloudPlanOpenRequested: onCloudPlanOpenRequested,
                 onCloudPlanRestoreRequested: onCloudPlanRestoreRequested,
                 cachedAvatarData: cachedAvatarData,
