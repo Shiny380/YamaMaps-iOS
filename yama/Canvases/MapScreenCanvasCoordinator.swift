@@ -368,11 +368,15 @@ final class MapScreenCanvasCoordinator {
     }
 
     func syncCanvasInfoEditorRestoration() {
+        let previousTarget = presentationState.infoEditor.target
+        let previousTitle = presentationState.infoEditor.title
+        let previousNotes = presentationState.infoEditor.notes
+
         guard let restored = restoreCanvasInfoEditor(
             restoreState: makeCanvasInfoEditorRestoreState(
-                target: presentationState.infoEditor.target,
-                title: presentationState.infoEditor.title,
-                notes: presentationState.infoEditor.notes,
+                target: previousTarget,
+                title: previousTitle,
+                notes: previousNotes,
                 isEditable: presentationState.infoEditor.isEditable
             ),
             savedCanvases: context.savedCanvases
@@ -383,10 +387,24 @@ final class MapScreenCanvasCoordinator {
             return
         }
 
+        let rebasedDraft: CanvasInfoDraftValues? = {
+            guard case let .savedCanvas(previousCanvas)? = previousTarget,
+                  case let .savedCanvas(updatedCanvas) = restored.target,
+                  previousCanvas.id == updatedCanvas.id else {
+                return nil
+            }
+            return rebaseSavedCanvasInfoDraft(
+                previousCanvas: previousCanvas,
+                updatedCanvas: updatedCanvas,
+                title: previousTitle,
+                notes: previousNotes
+            )
+        }()
+
         presentationState.infoEditor.isPresenting = true
         presentationState.infoEditor.target = restored.target
-        presentationState.infoEditor.title = restored.title
-        presentationState.infoEditor.notes = restored.notes
+        presentationState.infoEditor.title = rebasedDraft?.title ?? restored.title
+        presentationState.infoEditor.notes = rebasedDraft?.notes ?? restored.notes
         presentationState.infoEditor.isEditable = restored.isEditable
     }
 
