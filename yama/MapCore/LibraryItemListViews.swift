@@ -31,6 +31,7 @@ struct LibraryCanvasRowView: View {
             }
         } menuContent: {
             Button("Export", systemImage: "square.and.arrow.up", action: onExportRequested)
+                .disabled(!row.canvas.canCopyOrExportCloudDocument)
             Button("Info", systemImage: "info.circle", action: onInfoRequested)
             Button("Delete", systemImage: "trash", role: .destructive, action: onDeleteRequested)
         }
