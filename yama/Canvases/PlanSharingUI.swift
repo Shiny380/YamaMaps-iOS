@@ -291,22 +291,8 @@ struct GeoJSONDocumentSharingSection: View {
             Spacer(minLength: 8)
 
             if context.canManage && member.user.userID != context.currentUserID {
-                Menu {
-                    ForEach(GeoJSONDocumentPermission.allCases, id: \.rawValue) { permission in
-                        Button {
-                            Task { await updateMember(member.user.userID, permission: permission) }
-                        } label: {
-                            if permission == member.permission {
-                                Label(permission.label, systemImage: "checkmark")
-                            } else {
-                                Text(permission.label)
-                            }
-                        }
-                    }
-                    Divider()
-                    Button("Remove", role: .destructive) {
-                        Task { await removeMember(member.user.userID) }
-                    }
+                Button {
+                    editingMember = member
                 } label: {
                     if activeUserID == member.user.userID {
                         ProgressView().controlSize(.small)
@@ -316,6 +302,7 @@ struct GeoJSONDocumentSharingSection: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                .disabled(activeUserID != nil)
             } else {
                 Text(member.permission.label)
                     .font(.caption)
@@ -410,12 +397,22 @@ struct GeoJSONDocumentSharingSection: View {
         }
     }
 
-    private func updateMember(_ userID: String, permission: GeoJSONDocumentPermission) async {
+    private func updateMember(
+        _ userID: String,
+        permission: GeoJSONDocumentPermission,
+        restrictions: Set<String>
+    ) async {
         activeUserID = userID
         defer { activeUserID = nil }
         do {
-            try await dataSource.putDocumentMember(documentID: context.documentID, userID: userID, permission: permission)
+            try await dataSource.putDocumentMember(
+                documentID: context.documentID,
+                userID: userID,
+                permission: permission,
+                restrictions: restrictions
+            )
             await loadMembers()
+            editingMember = nil
         } catch {
             errorMessage = "Couldn't update access."
         }
@@ -427,6 +424,7 @@ struct GeoJSONDocumentSharingSection: View {
         do {
             try await dataSource.deleteDocumentMember(documentID: context.documentID, userID: userID)
             await loadMembers()
+            editingMember = nil
         } catch {
             errorMessage = "Couldn't remove this person."
         }
