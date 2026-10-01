@@ -91,6 +91,7 @@ struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
     let name: String
     let version: Int
     let permission: GeoJSONDocumentPermission
+    let restrictions: Set<String>
     let sizeBytes: Int64
     let createdAt: String?
     let updatedAt: String?
@@ -99,7 +100,7 @@ struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
     let centroid: GeoJSONCoordinate?
 
     private enum CodingKeys: String, CodingKey {
-        case documentID, ownerUserID, name, version, permission, sizeBytes
+        case documentID, ownerUserID, name, version, permission, restrictions, sizeBytes
         case createdAt, updatedAt, publishedSlug, bbox, centroid
     }
 
@@ -110,6 +111,7 @@ struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
         name = try container.decode(String.self, forKey: .name)
         version = try container.decode(Int.self, forKey: .version)
         permission = try container.decodeIfPresent(GeoJSONDocumentPermission.self, forKey: .permission) ?? .manager
+        restrictions = try container.decodeIfPresent(Set<String>.self, forKey: .restrictions) ?? []
         sizeBytes = try container.decode(Int64.self, forKey: .sizeBytes)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
         updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
@@ -124,6 +126,7 @@ struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
         name: String,
         version: Int,
         permission: GeoJSONDocumentPermission = .manager,
+        restrictions: Set<String> = [],
         sizeBytes: Int64,
         createdAt: String? = nil,
         updatedAt: String? = nil,
@@ -136,6 +139,7 @@ struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
         self.name = name
         self.version = version
         self.permission = permission
+        self.restrictions = restrictions
         self.sizeBytes = sizeBytes
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -161,6 +165,7 @@ struct GeoJSONPrivateDocumentDetail: Equatable, Sendable {
     let name: String
     let version: Int
     let permission: GeoJSONDocumentPermission
+    let restrictions: Set<String>
     let sizeBytes: Int64
     let bbox: GeoJSONBoundingBox?
     let centroid: GeoJSONCoordinate?
@@ -340,6 +345,7 @@ enum GeoJSONModelParser {
                     name: try requiredString("name", in: object),
                     version: try requiredInt("version", in: object),
                     permission: try requiredEnum("permission", in: object),
+                    restrictions: optionalStringSet("restrictions", in: object),
                     sizeBytes: try requiredInt64("sizeBytes", in: object),
                     createdAt: try requiredString("createdAt", in: object),
                     updatedAt: try requiredString("updatedAt", in: object),
@@ -370,6 +376,7 @@ enum GeoJSONModelParser {
                 name: try requiredString("name", in: object),
                 version: try requiredInt("version", in: object),
                 permission: try requiredEnum("permission", in: object),
+                restrictions: optionalStringSet("restrictions", in: object),
                 sizeBytes: try requiredInt64("sizeBytes", in: object),
                 bbox: GeoJSONBoundingBox(jsonValue: object["bbox"]),
                 centroid: GeoJSONCoordinate(jsonValue: object["centroid"]),
@@ -554,6 +561,14 @@ enum GeoJSONModelParser {
             throw GeoJSONParsingError.invalidObject(label)
         }
         return dictionary
+    }
+
+    private static func optionalStringSet(_ key: String, in object: [String: Any]) -> Set<String> {
+        let values = object[key] as? [String] ?? []
+        return Set(values.compactMap { value in
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        })
     }
 
     private static func requiredArray(_ key: String, in object: [String: Any]) throws -> [Any] {

@@ -1,5 +1,7 @@
 import Foundation
 
+let geoJSONDocumentRestrictionCopy = "copy"
+
 enum GeoJSONDocumentPermission: String, CaseIterable, Codable, Sendable, Hashable {
     case viewer
     case editor
@@ -54,9 +56,26 @@ struct GeoJSONDocumentMemberUser: Equatable, Sendable {
 struct GeoJSONDocumentMember: Equatable, Sendable, Identifiable {
     let user: GeoJSONDocumentMemberUser
     let permission: GeoJSONDocumentPermission
+    let restrictions: Set<String>
     let grantedBy: String?
     let createdAt: String
     let updatedAt: String
+
+    init(
+        user: GeoJSONDocumentMemberUser,
+        permission: GeoJSONDocumentPermission,
+        restrictions: Set<String> = [],
+        grantedBy: String?,
+        createdAt: String,
+        updatedAt: String
+    ) {
+        self.user = user
+        self.permission = permission
+        self.restrictions = restrictions
+        self.grantedBy = grantedBy
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
 
     var id: String { user.userID }
 }
@@ -92,6 +111,7 @@ struct GeoJSONDocumentShareLink: Equatable, Sendable, Identifiable {
     let name: String
     let token: String
     let permission: GeoJSONDocumentPermission
+    let restrictions: Set<String>
     let expiresAt: String?
     let createdBy: String?
     let createdAt: String
@@ -101,6 +121,7 @@ struct GeoJSONDocumentShareLink: Equatable, Sendable, Identifiable {
         name: String,
         token: String,
         permission: GeoJSONDocumentPermission,
+        restrictions: Set<String> = [],
         expiresAt: String?,
         createdBy: String?,
         createdAt: String
@@ -120,6 +141,7 @@ struct GeoJSONDocumentShareLink: Equatable, Sendable, Identifiable {
         self.name = normalizedName
         self.token = normalizedToken
         self.permission = permission
+        self.restrictions = restrictions
         self.expiresAt = expiresAt
         self.createdBy = createdBy
         self.createdAt = createdAt
@@ -158,6 +180,7 @@ enum GeoJSONSharingModelParser {
                 return GeoJSONDocumentMember(
                     user: try memberUser(user),
                     permission: permission,
+                    restrictions: stringSet("restrictions", in: object),
                     grantedBy: optionalString("grantedBy", in: object),
                     createdAt: createdAt,
                     updatedAt: updatedAt
@@ -215,6 +238,7 @@ enum GeoJSONSharingModelParser {
             name: name,
             token: token,
             permission: permission,
+            restrictions: stringSet("restrictions", in: row),
             expiresAt: optionalString("expiresAt", in: row),
             createdBy: optionalString("createdBy", in: row),
             createdAt: createdAt
@@ -239,9 +263,21 @@ enum GeoJSONSharingModelParser {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
+
+    private static func stringSet(_ key: String, in object: [String: Any]) -> Set<String> {
+        let values = object[key] as? [String] ?? []
+        return Set(values.compactMap { value in
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        })
+    }
 }
 
 extension GeoJSONPrivateDocumentListItem {
+    var canCopyOrExport: Bool {
+        !restrictions.contains(geoJSONDocumentRestrictionCopy)
+    }
+
     func isShared(with userID: String?) -> Bool {
         guard let userID, !userID.isEmpty, !ownerUserID.isEmpty else { return false }
         return ownerUserID != userID
@@ -263,6 +299,10 @@ extension SavedCanvas {
 
     var canEditCloudDocument: Bool {
         !isSharedPlan || effectiveCloudPermission.canEditDocument
+    }
+
+    var canCopyOrExportCloudDocument: Bool {
+        !cloud.restrictions.contains(geoJSONDocumentRestrictionCopy)
     }
 
     var isLinkOnlyCloudAccess: Bool {
