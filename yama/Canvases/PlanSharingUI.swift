@@ -478,6 +478,7 @@ private struct GeoJSONCreateShareLinkView: View {
 
     @State private var name = ""
     @State private var permission: GeoJSONDocumentPermission = .viewer
+    @State private var restrictions: Set<String> = []
     @State private var expiry: GeoJSONShareLinkExpiryOption = .noExpiry
     @State private var customExpiryDate =
         Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
@@ -551,6 +552,16 @@ private struct GeoJSONCreateShareLinkView: View {
                         ) {
                             permission = .editor
                         }
+                    }
+
+                    Section("Restrictions") {
+                        Toggle(
+                            "Copy / Export",
+                            isOn: restrictionBinding(
+                                geoJSONDocumentRestrictionCopy,
+                                restrictions: $restrictions
+                            )
+                        )
                     }
 
                     Section("Expiry") {
@@ -663,7 +674,8 @@ private struct GeoJSONCreateShareLinkView: View {
                 documentID: documentID,
                 name: normalizedName,
                 permission: permission,
-                expiresAt: resolvedExpiresAt()
+                expiresAt: resolvedExpiresAt(),
+                restrictions: restrictions
             )
 
             createdURL = try GeoJSONShareLinkRouting.buildURL(
@@ -687,6 +699,7 @@ private struct GeoJSONEditShareLinkView: View {
     let onUpdated: (GeoJSONDocumentShareLink) -> Void
 
     @State private var name: String
+    @State private var restrictions: Set<String>
     @State private var expiry: GeoJSONShareLinkExpiryOption
     @State private var customExpiryDate: Date
     @State private var isSaving = false
@@ -710,6 +723,7 @@ private struct GeoJSONEditShareLinkView: View {
         let fallbackExpiry =
             Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
         _name = State(initialValue: link.name)
+        _restrictions = State(initialValue: link.restrictions)
         _expiry = State(initialValue: existingExpiry == nil ? .noExpiry : .custom)
         _customExpiryDate = State(
             initialValue: max(existingExpiry ?? fallbackExpiry, minimumCustomExpiryDate)
@@ -736,6 +750,17 @@ private struct GeoJSONEditShareLinkView: View {
             Section("Permission") {
                 Text(link.permission.label)
                     .foregroundStyle(.secondary)
+            }
+
+            Section("Restrictions") {
+                Toggle(
+                    "Copy / Export",
+                    isOn: restrictionBinding(
+                        geoJSONDocumentRestrictionCopy,
+                        restrictions: $restrictions
+                    )
+                )
+                .disabled(isSaving)
             }
 
             Section("Expiry") {
@@ -834,7 +859,8 @@ private struct GeoJSONEditShareLinkView: View {
                 documentID: documentID,
                 linkID: link.id,
                 name: normalizedName,
-                expiresAt: resolvedExpiresAt()
+                expiresAt: resolvedExpiresAt(),
+                restrictions: restrictions
             )
             onUpdated(updated)
             dismiss()
@@ -842,6 +868,22 @@ private struct GeoJSONEditShareLinkView: View {
             errorMessage = "Couldn't update share link."
         }
     }
+}
+
+private func restrictionBinding(
+    _ restriction: String,
+    restrictions: Binding<Set<String>>
+) -> Binding<Bool> {
+    Binding(
+        get: { restrictions.wrappedValue.contains(restriction) },
+        set: { isEnabled in
+            if isEnabled {
+                restrictions.wrappedValue.insert(restriction)
+            } else {
+                restrictions.wrappedValue.remove(restriction)
+            }
+        }
+    )
 }
 
 private func shareLinkExpiryDate(_ expiresAt: String?) -> Date? {
