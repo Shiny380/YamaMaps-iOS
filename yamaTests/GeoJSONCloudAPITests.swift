@@ -25,7 +25,12 @@ struct GeoJSONCloudAPITests {
         let detailTransport = CloudAPITestTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data("""
         {
           "documentId": "doc-1",
-          "ownerUserId": "user-1",
+          "owner": {
+            "userId": "user-1",
+            "username": "owner",
+            "displayName": "Owner",
+            "avatarPath": null
+          },
           "name": "Map One",
           "version": 1,
           "permission": "manager",
@@ -72,7 +77,12 @@ struct GeoJSONCloudAPITests {
         let detailTransport = CloudAPITestTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data("""
         {
           "documentId": "doc-1",
-          "ownerUserId": "owner-1",
+          "owner": {
+            "userId": "owner-1",
+            "username": "owner",
+            "displayName": "Plan Owner",
+            "avatarPath": null
+          },
           "name": "Shared",
           "version": 3,
           "permission": "editor",
@@ -111,7 +121,12 @@ struct GeoJSONCloudAPITests {
         let directTransport = CloudAPITestTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data("""
         {
           "documentId": "doc-1",
-          "ownerUserId": "owner-1",
+          "owner": {
+            "userId": "owner-1",
+            "username": "owner",
+            "displayName": "Plan Owner",
+            "avatarPath": null
+          },
           "name": "Shared",
           "version": 3,
           "permission": "viewer",
