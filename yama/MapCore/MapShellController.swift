@@ -1633,6 +1633,24 @@ final class MapShellController: CommunityMapOpenHandling {
 
         let requestedNotes = notes ?? drawingCanvasSession.currentCanvasNotes
         let drawings = drawingCanvasSession.canvasState.snapshotDrawings()
+
+        if case .createCopy = intent {
+            let sourceCanvasID = overwriteCanvasID ?? drawingCanvasSession.currentCanvasSourceID
+            let sourceCanvas = try sourceCanvasID.flatMap { canvasID in
+                try canvasRepository.loadCanvas(
+                    userID: user.id,
+                    regionID: regionID,
+                    canvasID: canvasID
+                )
+            }
+            let canCopyOrExport = sourceCanvas?.canCopyOrExportCloudDocument
+                ?? drawingCanvasSession.currentCloudOnlyPlanSource?.summary.canCopyOrExport
+                ?? true
+            guard canCopyOrExport else {
+                throw GeoJSONSharedPlanError.copyRestricted
+            }
+        }
+
         let savedCanvas: SavedCanvas
         switch intent {
         case .updateCloudOnly(let source):
