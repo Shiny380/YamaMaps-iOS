@@ -929,6 +929,9 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     func saveSharedCanvasCopy(_ canvas: SavedCanvas) async throws -> SavedCanvas {
+        guard canvas.canCopyOrExportCloudDocument else {
+            throw GeoJSONSharedPlanError.copyRestricted
+        }
         let copy: SavedCanvas
         if let geoJSONSyncCoordinator {
             copy = try await geoJSONSyncCoordinator.saveCanvasAndScheduleSync(

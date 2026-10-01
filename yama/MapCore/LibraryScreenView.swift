@@ -499,6 +499,10 @@ struct LibraryScreenView: View {
     }
 
     private func openCanvasExportDialog(_ row: LibraryCanvasRow) {
+        guard row.canvas.canCopyOrExportCloudDocument else {
+            showToast("Copying and exporting are disabled for this shared plan.")
+            return
+        }
         let exportContext = buildSavedCanvasExportContext(row.canvas)
         canvasExportContext = exportContext
         canvasExportFileName = buildDrawingExportFileName(
@@ -743,7 +747,8 @@ struct LibraryScreenView: View {
                 documentID: documentID,
                 ownerUserID: currentCanvas.cloud.ownerUserID ?? currentCanvas.userID,
                 permission: currentCanvas.effectiveCloudPermission,
-                currentUserID: controller.user.id
+                currentUserID: controller.user.id,
+                restrictions: currentCanvas.cloud.restrictions
             )
         }()
         let onLeftSharedPlan: () async -> Void = {
@@ -755,6 +760,10 @@ struct LibraryScreenView: View {
         var onSaveSharedCopy: (() async -> Void)? = nil
         if currentCanvas.isSharedPlan {
             onSaveSharedCopy = {
+                guard currentCanvas.canCopyOrExportCloudDocument else {
+                    showToast("Copying and exporting are disabled for this shared plan.")
+                    return
+                }
                 _ = try? await controller.saveSharedCanvasCopy(currentCanvas)
                 await reloadLibrary()
             }

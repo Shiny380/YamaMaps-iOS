@@ -866,6 +866,7 @@ struct MapScreenView: View {
                 canvasName: $canvasCloseSaveName,
                 showsCloudOnlyOptions: currentCanvasSaveMode().showsCloudOptions,
                 copyOnly: currentCanvasSaveMode().requiresCopy,
+                canCreateCopy: currentCanvasCanCopyOrExport(),
                 cloudOnlyPlanSaveChoice: $canvasCloseCloudOnlyPlanSaveChoice,
                 syncCopyToCloud: $canvasCloseSyncCopyToCloud,
                 onDismiss: dismissCanvasCloseSaveDialog,
@@ -2282,6 +2283,13 @@ struct MapScreenView: View {
         )
     }
 
+    private func currentCanvasCanCopyOrExport() -> Bool {
+        if let savedCanvas = currentSavedCanvasForSave() {
+            return savedCanvas.canCopyOrExportCloudDocument
+        }
+        return drawingCanvasSession.currentCloudOnlyPlanSource?.summary.canCopyOrExport ?? true
+    }
+
     private func handleConfirmUnsavedCanvasSave() {
         let saveDecision = resolveCanvasCloseSaveDecision(
             currentCanvasID: drawingCanvasSession.currentCanvasSourceID,
@@ -2342,6 +2350,10 @@ struct MapScreenView: View {
                     choice: canvasCloseCloudOnlyPlanSaveChoice,
                     syncCopyToCloud: canvasCloseSyncCopyToCloud
                 )
+                if case .createCopy = intent, !currentCanvasCanCopyOrExport() {
+                    showToast("Copying and exporting are disabled for this shared plan.")
+                    return
+                }
                 _ = try await onSaveActiveCanvas(
                     requestedName,
                     drawingCanvasSession.currentCanvasNotes,
