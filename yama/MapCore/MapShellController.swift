@@ -1746,6 +1746,7 @@ final class MapShellController: CommunityMapOpenHandling {
                 permission: savedCanvas.cloud.directPermission
                     ?? savedCanvas.cloud.permission
                     ?? .manager,
+                restrictions: savedCanvas.cloud.restrictions,
                 sizeBytes: savedCanvas.cloud.cloudSizeBytes ?? 0,
                 publishedSlug: savedCanvas.publish.publishedSlug
             ),
