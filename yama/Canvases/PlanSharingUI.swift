@@ -924,6 +924,7 @@ private struct GeoJSONAddPeopleView: View {
     @State private var completedSearchQuery = ""
     @State private var isSearching = false
     @State private var activeUserID: String?
+    @State private var selectedResult: GeoJSONUserSearchResult?
     @State private var errorMessage: String?
 
     var body: some View {
@@ -965,6 +966,28 @@ private struct GeoJSONAddPeopleView: View {
         .task(id: searchQuery) {
             await debouncedSearch()
         }
+        .navigationDestination(
+            isPresented: Binding(
+                get: { selectedResult != nil },
+                set: { if !$0 { selectedResult = nil } }
+            )
+        ) {
+            if let result = selectedResult {
+                GeoJSONMemberAccessView(
+                    title: result.displayName ?? result.username.map { "@($0)" } ?? completedSearchQuery,
+                    initialPermission: .viewer,
+                    initialRestrictions: [],
+                    includeRemove: false,
+                    onSave: { permission, restrictions in
+                        await addMember(
+                            result.userID,
+                            permission: permission,
+                            restrictions: restrictions
+                        )
+                    }
+                )
+            }
+        }
     }
 
     @ViewBuilder
@@ -982,12 +1005,8 @@ private struct GeoJSONAddPeopleView: View {
                 ProfilelessIdentityView(label: completedSearchQuery)
             }
             Spacer(minLength: 8)
-            Menu("Add") {
-                ForEach(GeoJSONDocumentPermission.allCases, id: \.rawValue) { permission in
-                    Button(permission.label) {
-                        Task { await addMember(result.userID, permission: permission) }
-                    }
-                }
+            Button("Add") {
+                selectedResult = result
             }
             .disabled(activeUserID != nil)
         }
@@ -1021,19 +1040,123 @@ private struct GeoJSONAddPeopleView: View {
         }
     }
 
-    private func addMember(_ userID: String, permission: GeoJSONDocumentPermission) async {
+    private func addMember(
+        _ userID: String,
+        permission: GeoJSONDocumentPermission,
+        restrictions: Set<String>
+    ) async {
         activeUserID = userID
         defer { activeUserID = nil }
         do {
             try await dataSource.putDocumentMember(
                 documentID: documentID,
                 userID: userID,
-                permission: permission
+                permission: permission,
+                restrictions: restrictions
             )
             await onAdded()
             dismiss()
         } catch {
             errorMessage = "Couldn't add this person."
+        }
+    }
+}
+
+@MainActor
+private struct GeoJSONMemberAccessView: View {
+    @Environment(.dismiss) private var dismiss
+
+    let title: String
+    let includeRemove: Bool
+    let onSave: (GeoJSONDocumentPermission, Set<String>) async -> Void
+    let onRemove: (() async -> Void)?
+
+    @State private var permission: GeoJSONDocumentPermission
+    @State private var restrictions: Set<String>
+    @State private var isWorking = false
+
+    init(
+        title: String,
+        initialPermission: GeoJSONDocumentPermission,
+        initialRestrictions: Set<String>,
+        includeRemove: Bool,
+        onSave: @escaping (GeoJSONDocumentPermission, Set<String>) async -> Void,
+        onRemove: (() async -> Void)? = nil
+    ) {
+        self.title = title
+        self.includeRemove = includeRemove
+        self.onSave = onSave
+        self.onRemove = onRemove
+        _permission = State(initialValue: initialPermission)
+        _restrictions = State(initialValue: initialRestrictions)
+    }
+
+    var body: some View {
+        Form {
+            Section("Permission") {
+                ForEach(GeoJSONDocumentPermission.allCases, id: .rawValue) { option in
+                    Button {
+                        permission = option
+                    } label: {
+                        HStack {
+                            Text(option.label)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if permission == option {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                    .disabled(isWorking)
+                }
+            }
+
+            Section("Restrictions") {
+                Toggle(
+                    "Copy / Export",
+                    isOn: restrictionBinding(
+                        geoJSONDocumentRestrictionCopy,
+                        restrictions: $restrictions
+                    )
+                )
+                .disabled(isWorking)
+            }
+
+            if includeRemove, let onRemove {
+                Section {
+                    Button("Remove", role: .destructive) {
+                        Task {
+                            isWorking = true
+                            await onRemove()
+                            isWorking = false
+                            dismiss()
+                        }
+                    }
+                    .disabled(isWorking)
+                }
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button {
+                    Task {
+                        isWorking = true
+                        await onSave(permission, restrictions)
+                        isWorking = false
+                        dismiss()
+                    }
+                } label: {
+                    if isWorking {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text("Save")
+                    }
+                }
+                .disabled(isWorking)
+            }
         }
     }
 }
