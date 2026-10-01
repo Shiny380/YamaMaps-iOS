@@ -33,6 +33,7 @@ struct LibraryCanvasRowView: View {
                         .fixedSize(horizontal: true, vertical: true)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         } menuContent: {
             Button("Export", systemImage: "square.and.arrow.up", action: onExportRequested)
                 .disabled(!row.canvas.canCopyOrExportCloudDocument)
@@ -189,6 +190,7 @@ private struct LibraryCloudRowLabel: View {
                         SharedPlanIndicatorView(permission: sharedPermission)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if let timestamp {
                     Text(timestamp)
                         .font(.footnote)
