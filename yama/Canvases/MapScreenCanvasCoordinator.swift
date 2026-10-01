@@ -428,7 +428,8 @@ final class MapScreenCanvasCoordinator {
                 documentID: documentID,
                 ownerUserID: savedCanvas.cloud.ownerUserID ?? savedCanvas.userID,
                 permission: savedCanvas.effectiveCloudPermission,
-                currentUserID: currentUserID
+                currentUserID: currentUserID,
+                restrictions: savedCanvas.cloud.restrictions
             )
         }
         guard let summary = cloudOnlyPlanInfoSource()?.summary else {
