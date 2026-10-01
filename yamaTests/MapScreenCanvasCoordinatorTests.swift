@@ -526,6 +526,101 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(coordinator.presentationState.infoEditor.isPresenting == false)
     }
 
+    @Test func beginPlanningFromCopyRestrictedViewerReusesBlankCanvasFlow() async {
+        let restrictedDrawing = MapDrawing(
+            id: "restricted-line",
+            featureType: .line,
+            points: [
+                GeoPoint(latitude: 0, longitude: 0),
+                GeoPoint(latitude: 0, longitude: 0.001)
+            ]
+        )
+        let restrictedCanvas = SavedCanvas(
+            id: "shared-viewer",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Restricted", notes: ""),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 1,
+            drawings: [restrictedDrawing],
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "shared-doc",
+                cloudVersion: 1,
+                ownerUserID: "owner-1",
+                permission: .viewer,
+                syncStatus: .clean,
+                restrictions: [geoJSONDocumentRestrictionCopy]
+            )
+        )
+        let session = DrawingCanvasSessionState()
+        loadSavedCanvasIntoSession(
+            regionID: restrictedCanvas.regionID,
+            savedCanvas: restrictedCanvas,
+            drawingCanvasSession: session
+        )
+        var beganDrawing = false
+        let coordinator = makeCoordinator(
+            drawingCanvasSession: session,
+            onBeginDrawing: { beganDrawing = true },
+            onRequestCloseDrawing: { $0() }
+        )
+        coordinator.updateContext(.init(
+            selectedTargetRegionID: "region-1",
+            savedCanvases: [restrictedCanvas]
+        ))
+
+        coordinator.beginPlanning()
+        await waitUntil { beganDrawing }
+
+        #expect(session.currentCanvasSourceID == nil)
+        #expect(session.currentCloudOnlyPlanSource == nil)
+        #expect(session.canvasState.drawings.isEmpty)
+        #expect(session.draft(forRegionID: "region-1") == CanvasDraft())
+    }
+
+    @Test func copyRestrictedEditorPickerOpenUsesBrowseThenResumesOriginal() async {
+        let restrictedEditor = SavedCanvas(
+            id: "shared-editor",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Restricted editor", notes: ""),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 1,
+            drawings: [],
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "shared-doc",
+                cloudVersion: 1,
+                ownerUserID: "owner-1",
+                permission: .editor,
+                syncStatus: .clean,
+                restrictions: [geoJSONDocumentRestrictionCopy]
+            )
+        )
+        var beganDrawing = false
+        var presentedBrowse = false
+        let coordinator = makeCoordinator(
+            onBeginDrawing: { beganDrawing = true },
+            onRequestCloseDrawing: { $0() },
+            onLoadSavedCanvas: { _ in },
+            onPresentCanvasView: { presentedBrowse = true }
+        )
+        coordinator.updateContext(.init(
+            selectedTargetRegionID: "region-1",
+            savedCanvases: [restrictedEditor]
+        ))
+
+        coordinator.openSavedCanvas(restrictedEditor)
+        await waitUntil { presentedBrowse }
+
+        #expect(!beganDrawing)
+        #expect(presentedBrowse)
+
+        coordinator.beginPlanning()
+        #expect(beganDrawing)
+    }
+
     @Test func openingSavedCanvasExportClosesCanvasPicker() {
         let coordinator = makeCoordinator()
         let savedCanvas = SavedCanvas(
@@ -582,14 +677,17 @@ struct MapScreenCanvasCoordinatorTests {
         onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void = { _, _ in },
         onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas = { savedCanvas, _, _ in savedCanvas },
         onManagedSavedCanvas: @escaping (SavedCanvas) -> Void = { _ in },
-        onLoadSavedCanvas: @escaping (SavedCanvas) -> Void = { _ in }
+        onBeginDrawing: @escaping () -> Void = {},
+        onRequestCloseDrawing: @escaping (@escaping @MainActor @Sendable () -> Void) -> Void = { _ in },
+        onLoadSavedCanvas: @escaping (SavedCanvas) -> Void = { _ in },
+        onPresentCanvasView: @escaping () -> Void = {}
     ) -> MapScreenCanvasCoordinator {
         MapScreenCanvasCoordinator(
             dependencies: .init(
                 drawingCanvasSession: drawingCanvasSession ?? DrawingCanvasSessionState(),
                 recordingRepository: RecordingGPXRepository(),
-                onBeginDrawing: {},
-                onRequestCloseDrawing: { _ in },
+                onBeginDrawing: onBeginDrawing,
+                onRequestCloseDrawing: onRequestCloseDrawing,
                 onLoadSavedCanvas: onLoadSavedCanvas,
                 onDeleteSavedCanvas: { _, _ in },
                 onSaveActiveCanvas: { _, _, _, _ in nil },
@@ -601,7 +699,8 @@ struct MapScreenCanvasCoordinatorTests {
                 onImportGeoJSONCanvas: { _ in fatalError("unused") },
                 onOpenRegionByID: { _ in .unresolved },
                 onClearDisplayedRoute: {},
-                onActivityStateChange: { _ in }
+                onActivityStateChange: { _ in },
+                onPresentCanvasView: onPresentCanvasView
             )
         )
     }

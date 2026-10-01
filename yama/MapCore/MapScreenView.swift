@@ -303,7 +303,13 @@ struct MapScreenView: View {
                 onImportGeoJSONCanvas: onImportGeoJSONCanvas,
                 onOpenRegionByID: onOpenRegionByID,
                 onClearDisplayedRoute: onClearDisplayedRoute,
-                onActivityStateChange: onActivityStateChange
+                onActivityStateChange: onActivityStateChange,
+                onPresentCanvasView: {
+                    applyCanvasViewPresentation(
+                        setDrawingCanvasVisible: onSetDrawingCanvasVisible,
+                        setActivityState: onActivityStateChange
+                    )
+                }
             )
         ))
     }
@@ -736,7 +742,7 @@ struct MapScreenView: View {
                 onDownloadRegionTap: beginOfflineRegionSelection,
                 onBearingBoxExpandedChange: handleBearingBoxExpandedChange,
                 onLocationTap: handleLocationButtonTap,
-                onPlanTap: onBeginDrawing,
+                onPlanTap: canvasCoordinator.beginPlanning,
                 onRecordTap: handleRecordTap,
                 onRecordingsTap: { onPresentSheet(.recordingPicker) },
                 onRecordingStatusTap: handleRecordingStatusChipTap,

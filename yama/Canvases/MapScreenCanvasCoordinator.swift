@@ -23,6 +23,7 @@ final class MapScreenCanvasCoordinator {
         let onOpenRegionByID: (String) -> RegionOpenByIDResult
         let onClearDisplayedRoute: () -> Void
         let onActivityStateChange: (MapActivityState) -> Void
+        var onPresentCanvasView: () -> Void = {}
     }
 
     struct Context {
@@ -280,6 +281,13 @@ final class MapScreenCanvasCoordinator {
             savedCanvas: currentSavedCanvas(),
             cloudOnlyPlanSource: dependencies.drawingCanvasSession.currentCloudOnlyPlanSource
         )
+    }
+
+    var canEditCurrentCanvas: Bool {
+        if let savedCanvas = currentSavedCanvas() {
+            return savedCanvas.canEditCloudDocument
+        }
+        return dependencies.drawingCanvasSession.currentCloudOnlyPlanSource?.summary.permission.canEditDocument ?? true
     }
 
     var canCopyOrExportCurrentCanvas: Bool {
@@ -889,6 +897,22 @@ final class MapScreenCanvasCoordinator {
     }
 
     func createNewCanvas() {
+        startNewCanvas()
+    }
+
+    func beginPlanning() {
+        if shouldStartBlankPlanForPlanning(
+            canEdit: canEditCurrentCanvas,
+            canCopyOrExport: canCopyOrExportCurrentCanvas
+        ) {
+            startNewCanvas(showStartedToast: true)
+            return
+        }
+
+        dependencies.onBeginDrawing()
+    }
+
+    private func startNewCanvas(showStartedToast: Bool = false) {
         dependencies.onRequestCloseDrawing {
             Task { @MainActor in
                 self.dependencies.onClearDisplayedRoute()
@@ -898,6 +922,9 @@ final class MapScreenCanvasCoordinator {
                 }
                 self.presentationState.isPresentingCanvasPicker = false
                 self.dependencies.onBeginDrawing()
+                if showStartedToast {
+                    self.onShowToast("New plan started")
+                }
             }
         }
     }
@@ -921,7 +948,13 @@ final class MapScreenCanvasCoordinator {
             completeCanvasOpen: {
                 Task { @MainActor in
                     self.onRequestGeometryCameraForDrawings(savedCanvas.drawings)
-                    self.dependencies.onBeginDrawing()
+                    if shouldOpenCopyRestrictedPlanReadOnly(
+                        canCopyOrExport: savedCanvas.canCopyOrExportCloudDocument
+                    ) {
+                        self.dependencies.onPresentCanvasView()
+                    } else {
+                        self.dependencies.onBeginDrawing()
+                    }
                 }
             }
         )

@@ -163,6 +163,17 @@ func handleDrawingActivityCleanup(
     }
 }
 
+func shouldOpenCopyRestrictedPlanReadOnly(canCopyOrExport: Bool) -> Bool {
+    !canCopyOrExport
+}
+
+func shouldStartBlankPlanForPlanning(
+    canEdit: Bool,
+    canCopyOrExport: Bool
+) -> Bool {
+    !canEdit && !canCopyOrExport
+}
+
 func requestNewCanvasWithCloseCheck(
     regionID: String?,
     requestCanvasCloseIfDirty: (@escaping @MainActor @Sendable () -> Void) -> Void,
