@@ -516,7 +516,7 @@ private struct SavedCanvasSyncSectionView: View {
             }
             if syncState.conflictPrompt != nil {
                 SavedCanvasSectionActionButton(
-                    "Review sync options",
+                    syncState.badge == .outOfDate ? "Sync" : "Review sync options",
                     isEnabled: activeAction == nil,
                     action: onResolveSyncRequested
                 )

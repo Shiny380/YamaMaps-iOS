@@ -2084,6 +2084,49 @@ final class MapShellController: CommunityMapOpenHandling {
     func requestLibraryCanvasOpen(_ savedCanvas: SavedCanvas) {
         libraryNotice = nil
 
+        if savedCanvas.cloud.syncStatus == .outOfDate {
+            Task { [weak self] in
+                await self?.applyAvailableUpdateAndOpen(savedCanvas)
+            }
+            return
+        }
+
+        requestResolvedLibraryCanvasOpen(savedCanvas)
+    }
+
+    private func applyAvailableUpdateAndOpen(_ savedCanvas: SavedCanvas) async {
+        guard let geoJSONSyncCoordinator else {
+            libraryNotice = "Couldn't update this plan right now."
+            return
+        }
+
+        do {
+            guard let updated = try await geoJSONSyncCoordinator.applyAvailableUpdate(
+                userID: user.id,
+                regionID: savedCanvas.regionID,
+                canvasID: savedCanvas.id
+            ) else {
+                libraryNotice = "Couldn't update this plan."
+                return
+            }
+
+            refreshSavedCanvasesForSelectedRegion()
+            await refreshLibraryContent()
+
+            guard updated.cloud.syncStatus == .clean else {
+                libraryNotice = updated.cloud.syncStatus == .conflict
+                    ? "This plan changed locally and in the cloud. Resolve the conflict before opening."
+                    : "Couldn't update this plan. Review its sync status and try again."
+                return
+            }
+
+            requestResolvedLibraryCanvasOpen(updated)
+        } catch {
+            libraryNotice = "Couldn't update this plan. Check your connection and try again."
+        }
+    }
+
+    private func requestResolvedLibraryCanvasOpen(_ savedCanvas: SavedCanvas) {
         let currentRegionID = drawingCanvasSession.loadedCanvasRegionID
         let currentSavedCanvases = currentRegionID.flatMap { try? canvasRepository.loadCanvases(userID: user.id, regionID: $0) } ?? []
         let requestToken = nextLibraryRequestToken

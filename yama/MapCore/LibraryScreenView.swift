@@ -600,6 +600,12 @@ struct LibraryScreenView: View {
     }
 
     private func requestConflictResolution(_ savedCanvas: SavedCanvas) {
+        if savedCanvas.cloud.syncStatus == .outOfDate {
+            Task {
+                await resolveCanvasConflict(savedCanvas, action: .syncLocal)
+            }
+            return
+        }
         guard let prompt = buildLibraryCanvasSyncUIState(canvas: savedCanvas).conflictPrompt else {
             return
         }
@@ -641,7 +647,14 @@ struct LibraryScreenView: View {
         do {
             let updatedCanvas = try await canvasManagementActions.resolveSyncConflict(savedCanvas, action)
             canvasInfoEditor.apply(updatedCanvas)
-            showSyncToast(buildLibraryConflictResolutionSuccessMessage(action: action), isSuccess: true)
+            if action == .syncLocal, updatedCanvas.cloud.syncStatus == .conflict {
+                showSyncToast(
+                    "This plan changed locally and in the cloud. Review the conflict before syncing.",
+                    isSuccess: false
+                )
+            } else {
+                showSyncToast(buildLibraryConflictResolutionSuccessMessage(action: action), isSuccess: true)
+            }
         } catch {
             showSyncToast(resolveLibraryActionErrorMessage(error, fallback: "Couldn't resolve sync right now."), isSuccess: false)
         }

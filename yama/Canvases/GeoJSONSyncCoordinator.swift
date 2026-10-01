@@ -154,12 +154,11 @@ func toGeoJSONSyncConflictPrompt(savedCanvas: SavedCanvas) -> GeoJSONSyncConflic
     switch savedCanvas.cloud.syncStatus {
     case .outOfDate:
         GeoJSONSyncConflictPrompt(
-            title: "Cloud version changed",
-            message: "A newer cloud version is available for this plan. Replace this local copy, or keep this version as a separate local plan before syncing the cloud version here.",
+            title: "Update available",
+            message: "A newer cloud version is available for this plan. Sync to update this local copy.",
             actions: [
-                GeoJSONSyncPromptAction(action: .syncLocal, label: "Sync local"),
-                GeoJSONSyncPromptAction(action: .copyAndSync, label: "Copy and sync")
-            ].filter { $0.action != .copyAndSync || savedCanvas.canCopyOrExportCloudDocument }
+                GeoJSONSyncPromptAction(action: .syncLocal, label: "Sync")
+            ]
         )
     case .conflict:
         GeoJSONSyncConflictPrompt(
@@ -846,6 +845,52 @@ final class GeoJSONSyncCoordinator {
         return try await syncCanvas(userID: userID, regionID: regionID, canvasID: canvasID)
     }
 
+    func applyAvailableUpdate(
+        userID: String,
+        regionID: String,
+        canvasID: String
+    ) async throws -> SavedCanvas? {
+        guard let canvas = try canvasStore.loadCanvas(
+            userID: userID,
+            regionID: regionID,
+            canvasID: canvasID
+        ) else {
+            return nil
+        }
+        return try await applyAvailableUpdate(canvas)
+    }
+
+    private func applyAvailableUpdate(_ canvas: SavedCanvas) async throws -> SavedCanvas {
+        guard canvas.cloud.syncEnabled,
+              canvas.cloud.syncStatus == .outOfDate else {
+            return canvas
+        }
+        guard canvas.cloud.cloudDocumentID?.trimmedNonEmpty != nil else {
+            return canvas
+        }
+
+        let access = try await resolveCurrentRemoteAccess(canvas)
+        guard let remote = access.remote else {
+            if canvas.cloud.shareToken?.trimmedNonEmpty != nil {
+                try removeRevokedShareLinkCanvas(canvas)
+                throw GeoJSONShareLinkUnavailableError()
+            }
+            return try persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
+        }
+        let accessCanvas = access.canvas
+
+        if accessCanvas.cloud.cloudSyncDirty {
+            return try persistAndReturn(markConflict(accessCanvas, remote: remote))
+        }
+
+        if let localVersion = accessCanvas.cloud.cloudVersion,
+           remote.version <= localVersion {
+            return try persistAndReturn(markClean(accessCanvas, remote: remote))
+        }
+
+        return try await overwriteLocalWithRemote(canvas: accessCanvas, remote: remote)
+    }
+
     func resolveConflict(
         userID: String,
         regionID: String,
@@ -854,6 +899,9 @@ final class GeoJSONSyncCoordinator {
     ) async throws -> SavedCanvas? {
         guard let canvas = try canvasStore.loadCanvas(userID: userID, regionID: regionID, canvasID: canvasID) else {
             return nil
+        }
+        if action == .syncLocal {
+            return try await applyAvailableUpdate(canvas)
         }
         guard canvas.cloud.cloudDocumentID?.trimmedNonEmpty != nil else {
             return canvas
@@ -870,7 +918,9 @@ final class GeoJSONSyncCoordinator {
         let accessCanvas = access.canvas
 
         switch action {
-        case .syncLocal, .overwriteLocal:
+        case .syncLocal:
+            return accessCanvas
+        case .overwriteLocal:
             return try await overwriteLocalWithRemote(canvas: accessCanvas, remote: remote)
         case .copyAndSync:
             guard remote.canCopyOrExport else {

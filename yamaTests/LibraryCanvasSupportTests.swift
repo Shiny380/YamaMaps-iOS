@@ -228,6 +228,9 @@ struct LibraryCanvasSupportTests {
         let dirty = buildLibraryCanvasSyncUIState(
             canvas: savedCanvas(id: "c", regionID: "r", updatedAt: 1, cloud: SavedCanvasCloudState(syncEnabled: true, syncStatus: .dirty))
         )
+        let outOfDate = buildLibraryCanvasSyncUIState(
+            canvas: savedCanvas(id: "update", regionID: "r", updatedAt: 1, cloud: SavedCanvasCloudState(syncEnabled: true, cloudDocumentID: "doc-update", cloudVersion: 1, cloudSyncDirty: false, syncStatus: .outOfDate))
+        )
         let conflict = buildLibraryCanvasSyncUIState(
             canvas: savedCanvas(id: "d", regionID: "r", updatedAt: 1, cloud: SavedCanvasCloudState(syncEnabled: true, cloudDocumentID: "doc", cloudVersion: 2, cloudSyncDirty: true, syncStatus: .conflict))
         )
@@ -239,6 +242,8 @@ struct LibraryCanvasSupportTests {
         #expect(remoteMissing.label == "Cloud copy removed")
         #expect(remoteMissing.chip.kind == .failed)
         #expect(dirty.retryAvailable)
+        #expect(outOfDate.label == "Update available")
+        #expect(outOfDate.conflictPrompt?.actions.map(\.label) == ["Sync"])
         #expect(conflict.badge == LibraryCanvasSyncBadge.conflict)
         #expect(conflict.conflictPrompt != nil)
     }

@@ -304,6 +304,75 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "doc-dirty")?.cloud.cloudSizeBytes == 3_072)
     }
 
+    @Test func outOfDatePromptOffersOnlySync() throws {
+        let canvas = sampleCanvas(
+            id: "doc-update",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "doc-update",
+                cloudVersion: 1,
+                cloudSyncDirty: false,
+                syncStatus: .outOfDate
+            )
+        )
+
+        let prompt = try #require(toGeoJSONSyncConflictPrompt(savedCanvas: canvas))
+
+        #expect(prompt.title == "Update available")
+        #expect(prompt.actions.map(\.label) == ["Sync"])
+        #expect(prompt.actions.map(\.action) == [.syncLocal])
+    }
+
+    @Test func applyAvailableUpdateDownloadsRemoteAndMarksCanvasClean() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "doc-update",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "doc-update",
+                cloudVersion: 1,
+                cloudSyncDirty: false,
+                syncStatus: .outOfDate
+            )
+        ))
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            listResponse: GeoJSONPrivateDocumentListResponse(documents: [
+                GeoJSONPrivateDocumentListItem(
+                    documentID: "doc-update",
+                    name: "Remote",
+                    version: 2,
+                    sizeBytes: 2_048,
+                    publishedSlug: nil
+                )
+            ]),
+            downloads: [
+                "doc-update": sampleGeoJSON(
+                    regionID: "region-1",
+                    canvasName: "Updated remote",
+                    featureID: "remote-feature"
+                )
+            ]
+        )
+        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api)
+
+        let updated = try #require(
+            try await coordinator.applyAvailableUpdate(
+                userID: "user-1",
+                regionID: "region-1",
+                canvasID: "doc-update"
+            )
+        )
+
+        #expect(updated.name == "Updated remote")
+        #expect(updated.drawings.map(\.id) == ["remote-feature"])
+        #expect(updated.cloud.cloudVersion == 2)
+        #expect(!updated.cloud.cloudSyncDirty)
+        #expect(updated.cloud.syncStatus == .clean)
+        #expect(api.requestedDownloadTokens.count == 1)
+        #expect(api.requestedDownloadTokens[0].0 == "doc-update")
+        #expect(api.requestedDownloadTokens[0].1 == nil)
+    }
+
     @Test func disableSyncForPublishedDocClearsCloudAndPublishState() async throws {
         let store = InMemorySavedCanvasStore()
         try store.saveCanvas(sampleCanvas(
