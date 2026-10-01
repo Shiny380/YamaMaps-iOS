@@ -67,10 +67,18 @@ struct PlanOwnershipFilterView: View {
 
 struct SharedPlanIndicatorView: View {
     let permission: GeoJSONDocumentPermission
+    var isLinkAccess = false
 
     var body: some View {
-        Label(permission.label, systemImage: "person.2.fill")
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
+        HStack(spacing: 3) {
+            Image(systemName: isLinkAccess ? "link" : "person.2.fill")
+            Text(permission.label)
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            "\(permission.label), \(isLinkAccess ? "shared via link" : "shared directly")"
+        )
     }
 }

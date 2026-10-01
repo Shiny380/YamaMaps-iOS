@@ -171,8 +171,15 @@ struct CanvasInfoSheetView: View {
                                 .foregroundStyle(.secondary)
                         }
                         if let onSaveSharedCopy {
-                            Button("Save a copy", systemImage: "doc.on.doc") {
+                            Button {
                                 Task { await onSaveSharedCopy() }
+                            } label: {
+                                Label("Save a copy", systemImage: "doc.on.doc")
+                                    .foregroundStyle(
+                                        currentCanvas.canCopyOrExportCloudDocument
+                                            ? Color.accentColor
+                                            : Color.secondary
+                                    )
                             }
                             .disabled(!currentCanvas.canCopyOrExportCloudDocument)
                         }

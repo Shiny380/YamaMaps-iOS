@@ -18,7 +18,10 @@ struct LibraryCanvasRowView: View {
             HStack(spacing: 6) {
                 LibrarySyncStatusChipView(chip: row.sync.chip)
                 if row.canvas.isSharedPlan {
-                    SharedPlanIndicatorView(permission: row.canvas.effectiveCloudPermission)
+                    SharedPlanIndicatorView(
+                        permission: row.canvas.effectiveCloudPermission,
+                        isLinkAccess: row.canvas.isLinkOnlyCloudAccess
+                    )
                 }
                 if row.showsPublishedBadge {
                     LibraryCanvasPublishedBadgeView()
@@ -254,12 +257,17 @@ struct LibrarySyncStatusChipView: View {
     let chip: LibrarySyncStatusChip
 
     var body: some View {
-        Label(chip.label, systemImage: iconName)
-            .font(.system(size: 11, weight: .semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .foregroundStyle(foregroundStyle)
-            .background(backgroundStyle, in: Capsule())
+        HStack(spacing: 3) {
+            Image(systemName: iconName)
+            Text(chip.label)
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .foregroundStyle(foregroundStyle)
+        .background(backgroundStyle, in: Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(chip.label)
     }
 
     private var iconName: String {

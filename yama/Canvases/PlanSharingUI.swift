@@ -85,8 +85,13 @@ struct GeoJSONDocumentSharingSection: View {
 
                 if context.isShared {
                     if let onSaveCopy {
-                        Button("Save a copy", systemImage: "doc.on.doc") {
+                        Button {
                             Task { await onSaveCopy() }
+                        } label: {
+                            Label("Save a copy", systemImage: "doc.on.doc")
+                                .foregroundStyle(
+                                    context.canCopyOrExport ? Color.accentColor : Color.secondary
+                                )
                         }
                         .disabled(!context.canCopyOrExport)
                     }
@@ -128,7 +133,7 @@ struct GeoJSONDocumentSharingSection: View {
                                     token: link.token
                                 ) {
                                     Button {
-                                        UIPasteboard.general.string = url.absoluteString
+                                        copyShareLink(url)
                                     } label: {
                                         Label("Copy link", systemImage: "doc.on.doc")
                                     }
@@ -507,7 +512,7 @@ private struct GeoJSONCreateShareLinkView: View {
                         }
 
                         Button {
-                            UIPasteboard.general.string = createdURL.absoluteString
+                            copyShareLink(createdURL)
                         } label: {
                             Label("Copy link", systemImage: "doc.on.doc")
                         }
@@ -892,6 +897,11 @@ private struct RestrictionCheckboxRow: View {
         .disabled(!isEnabled)
         .accessibilityValue(isChecked ? "Checked" : "Unchecked")
     }
+}
+
+private func copyShareLink(_ url: URL) {
+    UIPasteboard.general.string = url.absoluteString
+    UINotificationFeedbackGenerator().notificationOccurred(.success)
 }
 
 private func restrictionBinding(
