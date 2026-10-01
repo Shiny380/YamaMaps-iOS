@@ -176,6 +176,48 @@ struct DrawingUITests {
         )
     }
 
+    @Test func rebaseSavedCanvasInfoDraftUpdatesPristineDraft() {
+        let previous = sampleSavedCanvas(name: "Old title", notes: "Old notes")
+        let updated = sampleSavedCanvas(name: "New title", notes: "New notes")
+
+        let rebased = rebaseSavedCanvasInfoDraft(
+            previousCanvas: previous,
+            updatedCanvas: updated,
+            title: "Old title",
+            notes: "Old notes"
+        )
+
+        #expect(rebased == CanvasInfoDraftValues(title: "New title", notes: "New notes"))
+    }
+
+    @Test func rebaseSavedCanvasInfoDraftPreservesUserEdits() {
+        let previous = sampleSavedCanvas(name: "Old title", notes: "Old notes")
+        let updated = sampleSavedCanvas(name: "Cloud title", notes: "Cloud notes")
+
+        let rebased = rebaseSavedCanvasInfoDraft(
+            previousCanvas: previous,
+            updatedCanvas: updated,
+            title: "My edit",
+            notes: "My unsaved notes"
+        )
+
+        #expect(rebased == CanvasInfoDraftValues(title: "My edit", notes: "My unsaved notes"))
+    }
+
+    @Test func rebaseSavedCanvasInfoDraftUsesExistingWhitespaceNormalization() {
+        let previous = sampleSavedCanvas(name: "Old title", notes: "Old notes")
+        let updated = sampleSavedCanvas(name: "New title", notes: "New notes")
+
+        let rebased = rebaseSavedCanvasInfoDraft(
+            previousCanvas: previous,
+            updatedCanvas: updated,
+            title: "  Old title  ",
+            notes: "  Old notes  "
+        )
+
+        #expect(rebased == CanvasInfoDraftValues(title: "New title", notes: "New notes"))
+    }
+
     @Test func canvasInfoConfirmLabelUsesCloseForDraftEditor() {
         #expect(
             canvasInfoConfirmLabel(

@@ -83,11 +83,23 @@ private struct LibraryCanvasInfoEditorState {
     }
 
     mutating func apply(_ savedCanvas: SavedCanvas, overwriteDraftValues: Bool = false) {
+        let previousCanvas = self.savedCanvas
         self.savedCanvas = savedCanvas
-        if overwriteDraftValues {
+
+        if overwriteDraftValues || previousCanvas == nil {
             title = savedCanvas.name
             notes = savedCanvas.notes
+            return
         }
+
+        let rebasedDraft = rebaseSavedCanvasInfoDraft(
+            previousCanvas: previousCanvas!,
+            updatedCanvas: savedCanvas,
+            title: title,
+            notes: notes
+        )
+        title = rebasedDraft.title
+        notes = rebasedDraft.notes
     }
 
     mutating func dismiss() {

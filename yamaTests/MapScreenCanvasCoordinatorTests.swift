@@ -472,14 +472,23 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(session.currentCanvasInfo?.notes == "Keep")
     }
 
-    @Test func applyManagedCanvasNotifiesOwnerAndRefreshesInfoTarget() {
+    @Test func applyManagedCanvasNotifiesOwnerAndRebasesPristineInfoDraft() {
         let savedCanvas = SavedCanvas(
             id: "canvas-1",
             userID: "user-1",
             regionID: "region-1",
-            info: CanvasInfo(title: "Saved", notes: "Notes"),
+            info: CanvasInfo(title: "Saved", notes: "Old notes"),
             createdAtEpochMilliseconds: 1,
             updatedAtEpochMilliseconds: 2,
+            drawings: []
+        )
+        let updatedCanvas = SavedCanvas(
+            id: savedCanvas.id,
+            userID: savedCanvas.userID,
+            regionID: savedCanvas.regionID,
+            info: CanvasInfo(title: "Cloud title", notes: "Cloud notes"),
+            createdAtEpochMilliseconds: savedCanvas.createdAtEpochMilliseconds,
+            updatedAtEpochMilliseconds: 3,
             drawings: []
         )
         var managedCanvas: SavedCanvas?
@@ -487,10 +496,44 @@ struct MapScreenCanvasCoordinatorTests {
         coordinator.updateContext(.init(savedCanvases: [savedCanvas]))
         coordinator.openSavedCanvasInfo(savedCanvas)
 
-        coordinator.applyManagedCanvas(savedCanvas)
+        coordinator.applyManagedCanvas(updatedCanvas)
 
-        #expect(managedCanvas == savedCanvas)
-        #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(savedCanvas))
+        #expect(managedCanvas == updatedCanvas)
+        #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(updatedCanvas))
+        #expect(coordinator.presentationState.infoEditor.title == "Cloud title")
+        #expect(coordinator.presentationState.infoEditor.notes == "Cloud notes")
+    }
+
+    @Test func applyManagedCanvasPreservesDirtyInfoDraft() {
+        let savedCanvas = SavedCanvas(
+            id: "canvas-1",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Saved", notes: "Old notes"),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 2,
+            drawings: []
+        )
+        let updatedCanvas = SavedCanvas(
+            id: savedCanvas.id,
+            userID: savedCanvas.userID,
+            regionID: savedCanvas.regionID,
+            info: CanvasInfo(title: "Cloud title", notes: "Cloud notes"),
+            createdAtEpochMilliseconds: savedCanvas.createdAtEpochMilliseconds,
+            updatedAtEpochMilliseconds: 3,
+            drawings: []
+        )
+        let coordinator = makeCoordinator()
+        coordinator.updateContext(.init(savedCanvases: [savedCanvas]))
+        coordinator.openSavedCanvasInfo(savedCanvas)
+        coordinator.presentationState.infoEditor.title = "My edit"
+        coordinator.presentationState.infoEditor.notes = "My unsaved notes"
+
+        coordinator.applyManagedCanvas(updatedCanvas)
+
+        #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(updatedCanvas))
+        #expect(coordinator.presentationState.infoEditor.title == "My edit")
+        #expect(coordinator.presentationState.infoEditor.notes == "My unsaved notes")
     }
 
     @Test func requestCanvasInfoDismissAppliesSavedCanvasChangesAndClosesSheet() async {

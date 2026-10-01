@@ -533,7 +533,15 @@ final class MapScreenCanvasCoordinator {
         }
         if case let .savedCanvas(currentCanvas)? = presentationState.infoEditor.target,
            currentCanvas.id == savedCanvas.id {
+            let rebasedDraft = rebaseSavedCanvasInfoDraft(
+                previousCanvas: currentCanvas,
+                updatedCanvas: savedCanvas,
+                title: presentationState.infoEditor.title,
+                notes: presentationState.infoEditor.notes
+            )
             presentationState.infoEditor.target = .savedCanvas(savedCanvas)
+            presentationState.infoEditor.title = rebasedDraft.title
+            presentationState.infoEditor.notes = rebasedDraft.notes
         }
     }
 

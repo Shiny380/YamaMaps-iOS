@@ -144,6 +144,29 @@ func hasCanvasInfoChanges(
     }
 }
 
+struct CanvasInfoDraftValues: Equatable {
+    let title: String
+    let notes: String
+}
+
+func rebaseSavedCanvasInfoDraft(
+    previousCanvas: SavedCanvas,
+    updatedCanvas: SavedCanvas,
+    title: String,
+    notes: String
+) -> CanvasInfoDraftValues {
+    let hasDraftChanges = hasCanvasInfoChanges(
+        target: .savedCanvas(previousCanvas),
+        currentCanvasName: nil,
+        currentCanvasNotes: "",
+        title: title,
+        notes: notes
+    )
+    return hasDraftChanges
+        ? CanvasInfoDraftValues(title: title, notes: notes)
+        : CanvasInfoDraftValues(title: updatedCanvas.name, notes: updatedCanvas.notes)
+}
+
 func canvasInfoConfirmLabel(
     target: CanvasInfoEditorTarget?,
     currentCanvasName: String?,
