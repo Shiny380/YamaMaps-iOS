@@ -892,14 +892,9 @@ final class MapScreenCanvasCoordinator {
     func createNewCanvas() {
         requestNewCanvasWithCloseCheck(
             regionID: context.selectedTargetRegionID,
+            drawingCanvasSession: dependencies.drawingCanvasSession,
             requestCanvasCloseIfDirty: dependencies.onRequestCloseDrawing,
             clearTrackedLine: dependencies.onClearDisplayedRoute,
-            clearActiveCanvas: {
-                self.dependencies.drawingCanvasSession.clearActiveCanvas(resetHistory: true)
-            },
-            setRegionDraft: { regionID, draft in
-                self.dependencies.drawingCanvasSession.setDraft(draft, forRegionID: regionID)
-            },
             dismissPicker: {
                 self.presentationState.isPresentingCanvasPicker = false
             },

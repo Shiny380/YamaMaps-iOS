@@ -139,25 +139,30 @@ struct CanvasCloseSupportTests {
     }
 
     @Test func requestNewCanvasWithCloseCheckRunsNewCanvasFlowAfterConfirmation() {
+        let session = DrawingCanvasSessionState()
+        session.currentCanvasSourceID = "shared-1"
+        session.currentCanvasInfo = CanvasInfo(title: "Restricted", notes: "")
+        session.canvasState.loadCanvas(savedDrawings: [sampleDrawing(id: "restricted")])
         var pendingAction: (() -> Void)?
-        var cleared = false
-        var updatedRegionID: String?
+        var trackedLineCleared = false
         var dismissed = false
         var entered = false
 
         requestNewCanvasWithCloseCheck(
             regionID: "region-1",
+            drawingCanvasSession: session,
             requestCanvasCloseIfDirty: { pendingAction = $0 },
-            clearTrackedLine: { cleared = true },
-            clearActiveCanvas: { cleared = true },
-            setRegionDraft: { regionID, _ in updatedRegionID = regionID },
+            clearTrackedLine: { trackedLineCleared = true },
             dismissPicker: { dismissed = true },
             enterDrawSession: { entered = true }
         )
         pendingAction?()
 
-        #expect(cleared)
-        #expect(updatedRegionID == "region-1")
+        #expect(trackedLineCleared)
+        #expect(session.currentCanvasSourceID == nil)
+        #expect(session.currentCloudOnlyPlanSource == nil)
+        #expect(session.canvasState.drawings.isEmpty)
+        #expect(session.draft(forRegionID: "region-1") == CanvasDraft())
         #expect(dismissed)
         #expect(entered)
     }

@@ -163,12 +163,12 @@ func handleDrawingActivityCleanup(
     }
 }
 
+@MainActor
 func requestNewCanvasWithCloseCheck(
     regionID: String?,
+    drawingCanvasSession: DrawingCanvasSessionState,
     requestCanvasCloseIfDirty: (@escaping @MainActor @Sendable () -> Void) -> Void,
     clearTrackedLine: @escaping () -> Void,
-    clearActiveCanvas: @escaping () -> Void,
-    setRegionDraft: @escaping (String, CanvasDraft) -> Void,
     dismissPicker: @escaping () -> Void,
     enterDrawSession: @escaping () -> Void
 ) {
@@ -178,8 +178,8 @@ func requestNewCanvasWithCloseCheck(
 
     requestCanvasCloseIfDirty {
         clearTrackedLine()
-        clearActiveCanvas()
-        setRegionDraft(regionID, CanvasDraft())
+        drawingCanvasSession.clearActiveCanvas(resetHistory: true)
+        drawingCanvasSession.setDraft(CanvasDraft(), forRegionID: regionID)
         dismissPicker()
         enterDrawSession()
     }
