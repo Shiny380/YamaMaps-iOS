@@ -137,6 +137,7 @@ struct GeoJSONCloudAPITests {
                   "name":"Listed link",
                   "token":"token-listed",
                   "permission":"viewer",
+                  "restrictions":["copy"],
                   "expiresAt":null,
                   "createdBy":"user-1",
                   "createdAt":"2026-09-25T00:00:00Z"
@@ -153,6 +154,7 @@ struct GeoJSONCloudAPITests {
               "id":"link-1",
               "name":"Created link",
               "permission":"editor",
+              "restrictions":["copy"],
               "expiresAt":null,
               "createdBy":"user-1",
               "createdAt":"2026-09-25T00:00:00Z",
@@ -168,6 +170,7 @@ struct GeoJSONCloudAPITests {
               "id":"link-1",
               "name":"Family",
               "permission":"editor",
+              "restrictions":[],
               "expiresAt":null,
               "createdBy":"user-1",
               "createdAt":"2026-09-25T00:00:00Z",
@@ -186,13 +189,15 @@ struct GeoJSONCloudAPITests {
             documentID: "doc-1",
             name: "  Created link  ",
             permission: .editor,
-            expiresAt: nil
+            expiresAt: nil,
+            restrictions: [geoJSONDocumentRestrictionCopy]
         )
         let patched = try await makeAPI(transport: patchShareLinkTransport).patchDocumentShareLink(
             documentID: "doc-1",
             linkID: "link-1",
             name: "Family",
-            expiresAt: nil
+            expiresAt: nil,
+            restrictions: []
         )
         try await makeAPI(transport: revokeTransport).revokeDocumentShareLink(
             documentID: "doc-1",
@@ -204,26 +209,52 @@ struct GeoJSONCloudAPITests {
         #expect(listed.count == 1)
         #expect(listed[0].name == "Listed link")
         #expect(listed[0].token == "token-listed")
+        #expect(listed[0].restrictions == [geoJSONDocumentRestrictionCopy])
         #expect(createTransport.requests[0].method == .post)
         #expect(createTransport.requests[0].url.absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links")
         let createBody = try #require(createTransport.requests[0].body)
         let createJSON = try #require(JSONSerialization.jsonObject(with: createBody) as? [String: Any])
         #expect(createJSON["name"] as? String == "Created link")
         #expect(createJSON["permission"] as? String == "editor")
+        #expect(createJSON["restrictions"] as? [String] == ["copy"])
         #expect(createJSON["expiresAt"] is NSNull)
         #expect(created.name == "Created link")
         #expect(created.token == "token-created")
+        #expect(created.restrictions == [geoJSONDocumentRestrictionCopy])
 
         #expect(patchShareLinkTransport.requests[0].method == .patch)
         #expect(patchShareLinkTransport.requests[0].url.absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links/link-1")
         let patchBody = try #require(patchShareLinkTransport.requests[0].body)
         let patchJSON = try #require(JSONSerialization.jsonObject(with: patchBody) as? [String: Any])
         #expect(patchJSON["name"] as? String == "Family")
+        #expect(patchJSON["restrictions"] as? [String] == [])
         #expect(patchJSON["expiresAt"] is NSNull)
         #expect(patched.name == "Family")
+        #expect(patched.restrictions.isEmpty)
 
         #expect(revokeTransport.requests[0].method == .delete)
         #expect(revokeTransport.requests[0].url.absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links/link-1")
+    }
+
+    @Test func memberUpdateSendsRestrictions() async throws {
+        let transport = CloudAPITestTransport(response: HTTPResponse(
+            statusCode: 204,
+            headers: [:],
+            body: Data()
+        ))
+
+        try await makeAPI(transport: transport).putDocumentMember(
+            documentID: "doc-1",
+            userID: "member-1",
+            permission: .viewer,
+            restrictions: [geoJSONDocumentRestrictionCopy]
+        )
+
+        #expect(transport.requests[0].method == .put)
+        let body = try #require(transport.requests[0].body)
+        let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(json["permission"] as? String == "viewer")
+        #expect(json["restrictions"] as? [String] == ["copy"])
     }
 
     @Test func shareLinkPatchCanSetFutureExpiry() async throws {
