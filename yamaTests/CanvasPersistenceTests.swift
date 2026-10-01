@@ -65,6 +65,12 @@ struct CanvasPersistenceTests {
                     cloudVersion: 4,
                     cloudSizeBytes: 2048,
                     ownerUserID: "owner-1",
+                    owner: GeoJSONDocumentMemberUser(
+                        userID: "owner-1",
+                        username: "dan",
+                        displayName: "Daniel",
+                        avatarPath: "owner-1/avatar.webp"
+                    ),
                     permission: .editor,
                     restrictions: ["copy", "future-capability"],
                     shareToken: "share-token",
@@ -105,6 +111,10 @@ struct CanvasPersistenceTests {
         let canvas = try #require(try decodeSavedCanvases(encoded).first)
         #expect(canvas.cloud.syncEnabled)
         #expect(canvas.cloud.cloudDocumentID == "doc-1")
+        #expect(canvas.cloud.ownerUserID == "owner-1")
+        #expect(canvas.cloud.owner?.username == "dan")
+        #expect(canvas.cloud.owner?.displayName == "Daniel")
+        #expect(canvas.cloud.owner?.avatarPath == "owner-1/avatar.webp")
         #expect(canvas.cloud.shareToken == "share-token")
         #expect(canvas.cloud.directPermission == .viewer)
         #expect(canvas.cloud.permission == .editor)

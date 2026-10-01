@@ -977,6 +977,8 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(opened.id == "local-existing")
         #expect(opened.cloud.shareToken == "new-token")
         #expect(opened.effectiveCloudPermission == .editor)
+        #expect(opened.cloud.owner?.displayName == "Plan Owner")
+        #expect(opened.cloud.owner?.avatarPath == "owner-1/avatar.webp")
         #expect(try store.loadAllCanvases(userID: "user-1").count == 1)
     }
 
@@ -988,7 +990,12 @@ struct GeoJSONSyncCoordinatorTests {
     ) -> GeoJSONPrivateDocumentDetail {
         GeoJSONPrivateDocumentDetail(
             documentID: documentID,
-            ownerUserID: "owner-1",
+            owner: GeoJSONDocumentMemberUser(
+                userID: "owner-1",
+                username: "owner",
+                displayName: "Plan Owner",
+                avatarPath: "owner-1/avatar.webp"
+            ),
             name: "Shared",
             version: version,
             permission: permission,

@@ -76,7 +76,12 @@ struct GeoJSONCloudModelsTests {
         let response = try GeoJSONModelParser.parsePrivateDocumentDetail(Data("""
         {
           "documentId": "doc-1",
-          "ownerUserId": "user-2",
+          "owner": {
+            "userId": "user-2",
+            "username": "mountain_user",
+            "displayName": "Mountain User",
+            "avatarPath": "user-2/avatar.webp"
+          },
           "name": "Map One",
           "version": 3,
           "permission": "viewer",
@@ -95,7 +100,10 @@ struct GeoJSONCloudModelsTests {
         """.utf8))
 
         #expect(response.documentID == "doc-1")
-        #expect(response.ownerUserID == "user-2")
+        #expect(response.owner.userID == "user-2")
+        #expect(response.owner.username == "mountain_user")
+        #expect(response.owner.displayName == "Mountain User")
+        #expect(response.owner.avatarPath == "user-2/avatar.webp")
         #expect(response.permission == .viewer)
         #expect(response.restrictions == [geoJSONDocumentRestrictionCopy])
         #expect(response.bbox == GeoJSONBoundingBox(minLongitude: 149.0, minLatitude: -35.0, maxLongitude: 149.5, maxLatitude: -34.5))
