@@ -597,6 +597,8 @@ struct PublicProfileSheetView: View {
 
         if let cached = repository.cachedAvatarData(path: path) {
             avatarData = cached
+        } else {
+            avatarData = nil
         }
 
         do {
