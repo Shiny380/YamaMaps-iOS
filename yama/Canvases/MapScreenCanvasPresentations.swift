@@ -81,6 +81,7 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                     canvasName: $coordinator.presentationState.canvasSaveName,
                     showsCloudOnlyOptions: coordinator.canvasSaveMode.showsCloudOptions,
                     copyOnly: coordinator.canvasSaveMode.requiresCopy,
+                    canCreateCopy: coordinator.canCopyOrExportCurrentCanvas,
                     cloudOnlyPlanSaveChoice: $coordinator.presentationState.cloudOnlyPlanSaveChoice,
                     syncCopyToCloud: $coordinator.presentationState.syncCopyToCloud,
                     onDismiss: coordinator.dismissCanvasSaveDialog,
@@ -151,7 +152,8 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                     documentID: documentID,
                     ownerUserID: canvas.cloud.ownerUserID ?? canvas.userID,
                     permission: canvas.effectiveCloudPermission,
-                    currentUserID: currentUserID
+                    currentUserID: currentUserID,
+                    restrictions: canvas.cloud.restrictions
                 )
             }
             return coordinator.sharingContext(currentUserID: currentUserID)

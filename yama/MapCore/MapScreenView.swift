@@ -2823,6 +2823,8 @@ private struct MapScreenChromeView: View {
                 selectedDrawing: selectedDrawing,
                 trackedLineTarget: trackedLineTarget
             ),
+            canSave: canvasCoordinator.canSaveCurrentCanvas,
+            canCopyOrExport: canvasCoordinator.canCopyOrExportCurrentCanvas,
             onToolSelected: { drawingCanvasState.setTool($0) },
             onColorSelected: { drawingCanvasState.setColor($0) },
             onOpenCanvasPicker: onOpenCanvasPicker,

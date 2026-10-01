@@ -282,6 +282,17 @@ final class MapScreenCanvasCoordinator {
         )
     }
 
+    var canCopyOrExportCurrentCanvas: Bool {
+        if let savedCanvas = currentSavedCanvas() {
+            return savedCanvas.canCopyOrExportCloudDocument
+        }
+        return dependencies.drawingCanvasSession.currentCloudOnlyPlanSource?.summary.canCopyOrExport ?? true
+    }
+
+    var canSaveCurrentCanvas: Bool {
+        !canvasSaveMode.requiresCopy || canCopyOrExportCurrentCanvas
+    }
+
     func dismissCanvasSaveDialog() {
         presentationState.isPresentingCanvasSaveDialog = false
     }
@@ -299,6 +310,10 @@ final class MapScreenCanvasCoordinator {
                     choice: presentationState.cloudOnlyPlanSaveChoice,
                     syncCopyToCloud: presentationState.syncCopyToCloud
                 )
+                if case .createCopy = intent, !canCopyOrExportCurrentCanvas {
+                    onShowToast("Copying and exporting are disabled for this shared plan.")
+                    return
+                }
                 _ = try await dependencies.onSaveActiveCanvas(
                     requestedName,
                     dependencies.drawingCanvasSession.currentCanvasNotes,
@@ -423,19 +438,28 @@ final class MapScreenCanvasCoordinator {
             documentID: summary.documentID,
             ownerUserID: summary.ownerUserID,
             permission: summary.permission,
-            currentUserID: currentUserID
+            currentUserID: currentUserID,
+            restrictions: summary.restrictions
         )
     }
 
     func saveSharedPlanCopy(_ targetCanvas: SavedCanvas? = nil) async {
         do {
             if let savedCanvas = targetCanvas ?? currentSavedCanvas() {
+                guard savedCanvas.canCopyOrExportCloudDocument else {
+                    onShowToast("Copying and exporting are disabled for this shared plan.")
+                    return
+                }
                 let copy = try await dependencies.onSaveSharedCanvasCopy(savedCanvas)
                 applyManagedCanvas(copy)
                 onShowToast("Saved a copy.")
                 return
             }
-            guard cloudOnlyPlanInfoSource() != nil else {
+            guard let cloudOnlySource = cloudOnlyPlanInfoSource() else {
+                return
+            }
+            guard cloudOnlySource.summary.canCopyOrExport else {
+                onShowToast("Copying and exporting are disabled for this shared plan.")
                 return
             }
             let saved = try await dependencies.onSaveActiveCanvas(
@@ -758,6 +782,10 @@ final class MapScreenCanvasCoordinator {
     }
 
     func openCanvasExport() {
+        guard canCopyOrExportCurrentCanvas else {
+            onShowToast("Copying and exporting are disabled for this shared plan.")
+            return
+        }
         let context = buildDrawingSessionCanvasExportContext(
             drawings: drawingCanvasState.snapshotDrawings(),
             regionID: context.selectedTargetRegionID,
@@ -771,6 +799,10 @@ final class MapScreenCanvasCoordinator {
     }
 
     func openSavedCanvasExport(_ savedCanvas: SavedCanvas) {
+        guard savedCanvas.canCopyOrExportCloudDocument else {
+            onShowToast("Copying and exporting are disabled for this shared plan.")
+            return
+        }
         presentationState.isPresentingCanvasPicker = false
         let context = buildSavedCanvasExportContext(savedCanvas)
         presentCanvasExport(context: context, preferredScope: .entireCanvas)

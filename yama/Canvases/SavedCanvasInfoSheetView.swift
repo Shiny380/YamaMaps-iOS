@@ -174,6 +174,7 @@ struct CanvasInfoSheetView: View {
                             Button("Save a copy", systemImage: "doc.on.doc") {
                                 Task { await onSaveSharedCopy() }
                             }
+                            .disabled(!currentCanvas.canCopyOrExportCloudDocument)
                         }
                     }
                 } else if let sharingContext, let sharingDataSource {

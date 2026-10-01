@@ -361,6 +361,8 @@ struct DrawingPaletteView: View {
     let canvasState: DrawingCanvasState
     let selectedPoiDistanceDisplay: String?
     let isTrackingSelectedLine: Bool
+    var canSave = true
+    var canCopyOrExport = true
     let onToolSelected: (DrawingToolMode) -> Void
     let onColorSelected: (DrawingColor) -> Void
     let onOpenCanvasPicker: () -> Void
@@ -409,10 +411,14 @@ struct DrawingPaletteView: View {
                 isEnabled: selectedDrawing != nil,
                 action: onDeleteSelectedDrawing
             ),
-            DrawingPaletteActionSpec(kind: .save, isEnabled: canvasState.hasCanvasContent, action: onSave),
+            DrawingPaletteActionSpec(
+                kind: .save,
+                isEnabled: canvasState.hasCanvasContent && canSave,
+                action: onSave
+            ),
             DrawingPaletteActionSpec(
                 kind: .export,
-                isEnabled: canExportCommittedDrawings(
+                isEnabled: canCopyOrExport && canExportCommittedDrawings(
                     hasCommittedDrawings: canvasState.hasDrawings,
                     hasActiveStroke: canvasState.hasActiveStroke
                 ),
@@ -721,6 +727,7 @@ struct CanvasSaveDialogView: View {
     @Binding var canvasName: String
     let showsCloudOnlyOptions: Bool
     var copyOnly = false
+    var canCreateCopy = true
     @Binding var cloudOnlyPlanSaveChoice: CloudOnlyPlanSaveChoice
     @Binding var syncCopyToCloud: Bool
     let onDismiss: () -> Void
@@ -739,9 +746,13 @@ struct CanvasSaveDialogView: View {
                 if showsCloudOnlyOptions {
                     Section("Save destination") {
                         if copyOnly {
-                            Text("Saving creates a separate copy of this shared plan.")
-                                .foregroundStyle(.secondary)
-                        } else {
+                            Text(
+                                canCreateCopy
+                                    ? "Saving creates a separate copy of this shared plan."
+                                    : "Copying/exporting is restricted for this shared plan."
+                            )
+                            .foregroundStyle(.secondary)
+                        } else if canCreateCopy {
                             Picker("Save destination", selection: $cloudOnlyPlanSaveChoice) {
                                 ForEach(CloudOnlyPlanSaveChoice.allCases) { choice in
                                     Text(choice.label).tag(choice)
@@ -750,9 +761,14 @@ struct CanvasSaveDialogView: View {
                             .labelsHidden()
                             .pickerStyle(.segmented)
                             .accessibilityLabel("Save destination")
+                        } else {
+                            LabeledContent("Save destination", value: CloudOnlyPlanSaveChoice.updateCloud.label)
+                            Text("Create local copy is unavailable.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
                         }
 
-                        if copyOnly || cloudOnlyPlanSaveChoice == .createCopy {
+                        if canCreateCopy && (copyOnly || cloudOnlyPlanSaveChoice == .createCopy) {
                             Toggle("Sync to cloud", isOn: $syncCopyToCloud)
                         }
                     }
@@ -764,6 +780,10 @@ struct CanvasSaveDialogView: View {
                 isNameFocused = false
             }
             .onAppear {
+                if !canCreateCopy {
+                    cloudOnlyPlanSaveChoice = .updateCloud
+                    syncCopyToCloud = false
+                }
                 isNameFocused = true
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -779,7 +799,10 @@ struct CanvasSaveDialogView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: onConfirm)
-                        .disabled(canvasName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(
+                            canvasName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                (copyOnly && !canCreateCopy)
+                        )
                 }
             }
         }
