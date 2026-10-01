@@ -625,7 +625,7 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(!beganDrawing)
         #expect(presentedBrowse)
         #expect(session.currentCanvasSourceID == restrictedEditor.id)
-        #expect(coordinator.canEditCurrentCanvas)
+        #expect(!coordinator.canvasSaveMode.requiresCopy)
         #expect(!coordinator.canCopyOrExportCurrentCanvas)
 
         coordinator.beginPlanning()

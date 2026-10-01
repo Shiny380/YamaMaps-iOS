@@ -138,19 +138,6 @@ struct CanvasCloseSupportTests {
         #expect(prefill == "Ridge")
     }
 
-    @Test func copyRestrictedPlanOpensReadOnly() {
-        #expect(shouldOpenCopyRestrictedPlanReadOnly(canCopyOrExport: false))
-        #expect(!shouldOpenCopyRestrictedPlanReadOnly(canCopyOrExport: true))
-    }
-
-    @Test func copyRestrictedEditorKeepsCurrentPlanWhenEnteringPlanning() {
-        #expect(!shouldStartBlankPlanForPlanning(canEdit: true, canCopyOrExport: false))
-    }
-
-    @Test func copyRestrictedViewerStartsBlankPlanWhenEnteringPlanning() {
-        #expect(shouldStartBlankPlanForPlanning(canEdit: false, canCopyOrExport: false))
-    }
-
     @Test func requestNewCanvasWithCloseCheckRunsNewCanvasFlowAfterConfirmation() {
         var pendingAction: (() -> Void)?
         var cleared = false

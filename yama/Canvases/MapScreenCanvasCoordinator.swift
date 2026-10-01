@@ -283,13 +283,6 @@ final class MapScreenCanvasCoordinator {
         )
     }
 
-    var canEditCurrentCanvas: Bool {
-        if let savedCanvas = currentSavedCanvas() {
-            return savedCanvas.canEditCloudDocument
-        }
-        return dependencies.drawingCanvasSession.currentCloudOnlyPlanSource?.summary.permission.canEditDocument ?? true
-    }
-
     var canCopyOrExportCurrentCanvas: Bool {
         if let savedCanvas = currentSavedCanvas() {
             return savedCanvas.canCopyOrExportCloudDocument
@@ -897,36 +890,30 @@ final class MapScreenCanvasCoordinator {
     }
 
     func createNewCanvas() {
-        startNewCanvas()
+        requestNewCanvasWithCloseCheck(
+            regionID: context.selectedTargetRegionID,
+            requestCanvasCloseIfDirty: dependencies.onRequestCloseDrawing,
+            clearTrackedLine: dependencies.onClearDisplayedRoute,
+            clearActiveCanvas: {
+                self.dependencies.drawingCanvasSession.clearActiveCanvas(resetHistory: true)
+            },
+            setRegionDraft: { regionID, draft in
+                self.dependencies.drawingCanvasSession.setDraft(draft, forRegionID: regionID)
+            },
+            dismissPicker: {
+                self.presentationState.isPresentingCanvasPicker = false
+            },
+            enterDrawSession: dependencies.onBeginDrawing
+        )
     }
 
     func beginPlanning() {
-        if shouldStartBlankPlanForPlanning(
-            canEdit: canEditCurrentCanvas,
-            canCopyOrExport: canCopyOrExportCurrentCanvas
-        ) {
-            startNewCanvas(showStartedToast: true)
+        if canvasSaveMode.requiresCopy && !canCopyOrExportCurrentCanvas {
+            createNewCanvas()
             return
         }
 
         dependencies.onBeginDrawing()
-    }
-
-    private func startNewCanvas(showStartedToast: Bool = false) {
-        dependencies.onRequestCloseDrawing {
-            Task { @MainActor in
-                self.dependencies.onClearDisplayedRoute()
-                self.dependencies.drawingCanvasSession.clearActiveCanvas(resetHistory: true)
-                if let selectedTargetRegionID = self.context.selectedTargetRegionID {
-                    self.dependencies.drawingCanvasSession.setDraft(CanvasDraft(), forRegionID: selectedTargetRegionID)
-                }
-                self.presentationState.isPresentingCanvasPicker = false
-                self.dependencies.onBeginDrawing()
-                if showStartedToast {
-                    self.onShowToast("New plan started")
-                }
-            }
-        }
     }
 
     func reopenCurrentDraftCanvas() {
@@ -948,9 +935,7 @@ final class MapScreenCanvasCoordinator {
             completeCanvasOpen: {
                 Task { @MainActor in
                     self.onRequestGeometryCameraForDrawings(savedCanvas.drawings)
-                    if shouldOpenCopyRestrictedPlanReadOnly(
-                        canCopyOrExport: savedCanvas.canCopyOrExportCloudDocument
-                    ) {
+                    if !savedCanvas.canCopyOrExportCloudDocument {
                         self.dependencies.onPresentCanvasView()
                     } else {
                         self.dependencies.onBeginDrawing()
