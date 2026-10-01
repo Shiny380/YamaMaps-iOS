@@ -555,9 +555,9 @@ private struct GeoJSONCreateShareLinkView: View {
                     }
 
                     Section("Restrictions") {
-                        Toggle(
-                            "Copy / Export",
-                            isOn: restrictionBinding(
+                        RestrictionCheckboxRow(
+                            title: "Copy / Export",
+                            isChecked: restrictionBinding(
                                 geoJSONDocumentRestrictionCopy,
                                 restrictions: $restrictions
                             )
@@ -753,14 +753,14 @@ private struct GeoJSONEditShareLinkView: View {
             }
 
             Section("Restrictions") {
-                Toggle(
-                    "Copy / Export",
-                    isOn: restrictionBinding(
+                RestrictionCheckboxRow(
+                    title: "Copy / Export",
+                    isChecked: restrictionBinding(
                         geoJSONDocumentRestrictionCopy,
                         restrictions: $restrictions
-                    )
+                    ),
+                    isEnabled: !isSaving
                 )
-                .disabled(isSaving)
             }
 
             Section("Expiry") {
@@ -867,6 +867,30 @@ private struct GeoJSONEditShareLinkView: View {
         } catch {
             errorMessage = "Couldn't update share link."
         }
+    }
+}
+
+private struct RestrictionCheckboxRow: View {
+    let title: String
+    @Binding var isChecked: Bool
+    var isEnabled = true
+
+    var body: some View {
+        Button {
+            isChecked.toggle()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: isChecked ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(isEnabled ? Color.accentColor : Color.secondary)
+                Text(title)
+                    .foregroundStyle(isEnabled ? Color.primary : Color.secondary)
+                Spacer()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityValue(isChecked ? "Checked" : "Unchecked")
     }
 }
 
@@ -1113,14 +1137,14 @@ private struct GeoJSONMemberAccessView: View {
             }
 
             Section("Restrictions") {
-                Toggle(
-                    "Copy / Export",
-                    isOn: restrictionBinding(
+                RestrictionCheckboxRow(
+                    title: "Copy / Export",
+                    isChecked: restrictionBinding(
                         geoJSONDocumentRestrictionCopy,
                         restrictions: $restrictions
-                    )
+                    ),
+                    isEnabled: !isWorking
                 )
-                .disabled(isWorking)
             }
 
             if includeRemove, let onRemove {
