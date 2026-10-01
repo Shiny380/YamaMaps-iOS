@@ -598,12 +598,20 @@ struct MapScreenCanvasCoordinatorTests {
                 restrictions: [geoJSONDocumentRestrictionCopy]
             )
         )
+        let session = DrawingCanvasSessionState()
         var beganDrawing = false
         var presentedBrowse = false
         let coordinator = makeCoordinator(
+            drawingCanvasSession: session,
             onBeginDrawing: { beganDrawing = true },
             onRequestCloseDrawing: { $0() },
-            onLoadSavedCanvas: { _ in },
+            onLoadSavedCanvas: { canvas in
+                loadSavedCanvasIntoSession(
+                    regionID: canvas.regionID,
+                    savedCanvas: canvas,
+                    drawingCanvasSession: session
+                )
+            },
             onPresentCanvasView: { presentedBrowse = true }
         )
         coordinator.updateContext(.init(
@@ -616,9 +624,13 @@ struct MapScreenCanvasCoordinatorTests {
 
         #expect(!beganDrawing)
         #expect(presentedBrowse)
+        #expect(session.currentCanvasSourceID == restrictedEditor.id)
+        #expect(coordinator.canEditCurrentCanvas)
+        #expect(!coordinator.canCopyOrExportCurrentCanvas)
 
         coordinator.beginPlanning()
         #expect(beganDrawing)
+        #expect(session.currentCanvasSourceID == restrictedEditor.id)
     }
 
     @Test func openingSavedCanvasExportClosesCanvasPicker() {
