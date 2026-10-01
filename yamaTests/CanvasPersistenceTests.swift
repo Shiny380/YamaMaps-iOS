@@ -66,6 +66,7 @@ struct CanvasPersistenceTests {
                     cloudSizeBytes: 2048,
                     ownerUserID: "owner-1",
                     permission: .editor,
+                    restrictions: ["copy", "future-capability"],
                     shareToken: "share-token",
                     directPermission: .viewer,
                     cloudSyncDirty: true,
@@ -107,6 +108,7 @@ struct CanvasPersistenceTests {
         #expect(canvas.cloud.shareToken == "share-token")
         #expect(canvas.cloud.directPermission == .viewer)
         #expect(canvas.cloud.permission == .editor)
+        #expect(canvas.cloud.restrictions == ["copy", "future-capability"])
         #expect(canvas.cloud.syncStatus == .dirty)
         #expect(canvas.publish.publishedSlug == "ridge-line")
         #expect(canvas.publish.publishedBoundingBox?.toList() == [148.0, -35.0, 149.0, -34.0])

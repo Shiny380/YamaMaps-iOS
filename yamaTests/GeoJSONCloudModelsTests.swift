@@ -42,6 +42,7 @@ struct GeoJSONCloudModelsTests {
               "name": "Map One",
               "version": 3,
               "permission": "manager",
+              "restrictions": ["copy", "future-capability"],
               "sizeBytes": 123,
               "createdAt": "2026-06-15T00:00:00Z",
               "updatedAt": "2026-06-16T00:00:00Z",
@@ -60,6 +61,7 @@ struct GeoJSONCloudModelsTests {
                 name: "Map One",
                 version: 3,
                 permission: .manager,
+                restrictions: ["copy", "future-capability"],
                 sizeBytes: 123,
                 createdAt: "2026-06-15T00:00:00Z",
                 updatedAt: "2026-06-16T00:00:00Z",
@@ -78,6 +80,7 @@ struct GeoJSONCloudModelsTests {
           "name": "Map One",
           "version": 3,
           "permission": "viewer",
+          "restrictions": ["copy"],
           "sizeBytes": 123,
           "bbox": [149.0, -35.0, 149.5, -34.5],
           "centroid": [149.2, -34.9],
@@ -94,6 +97,7 @@ struct GeoJSONCloudModelsTests {
         #expect(response.documentID == "doc-1")
         #expect(response.ownerUserID == "user-2")
         #expect(response.permission == .viewer)
+        #expect(response.restrictions == [geoJSONDocumentRestrictionCopy])
         #expect(response.bbox == GeoJSONBoundingBox(minLongitude: 149.0, minLatitude: -35.0, maxLongitude: 149.5, maxLatitude: -34.5))
         #expect(response.centroid == GeoJSONCoordinate(longitude: 149.2, latitude: -34.9))
         #expect(response.geoJSON == "{\"type\":\"FeatureCollection\",\"features\":[]}")
