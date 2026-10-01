@@ -162,6 +162,13 @@ struct CanvasInfoSheetView: View {
 
                 if currentCanvas.isLinkOnlyCloudAccess {
                     Section("Sharing") {
+                        if let owner = currentCanvas.cloud.owner {
+                            GeoJSONOwnerIdentityRow(
+                                owner: owner,
+                                cachedAvatarData: cachedAvatarData,
+                                refreshAvatarData: refreshAvatarData
+                            )
+                        }
                         LabeledContent("Access") {
                             Text("Shared via link")
                                 .foregroundStyle(.secondary)

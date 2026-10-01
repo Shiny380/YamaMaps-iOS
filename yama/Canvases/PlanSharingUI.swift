@@ -1,6 +1,54 @@
 import SwiftUI
 import UIKit
 
+@MainActor
+struct GeoJSONOwnerIdentityRow: View {
+    let owner: GeoJSONDocumentMemberUser
+    let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
+    let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            GeoJSONSharingIdentityView(
+                user: owner,
+                secondaryText: owner.username.map { "@\($0)" },
+                cachedAvatarData: cachedAvatarData,
+                refreshAvatarData: refreshAvatarData
+            )
+            Spacer(minLength: 8)
+            Text("Owner")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+@MainActor
+private struct GeoJSONSharingIdentityView: View {
+    let user: GeoJSONDocumentMemberUser
+    let secondaryText: String?
+    let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
+    let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
+
+    @ViewBuilder
+    var body: some View {
+        if user.hasProfile {
+            PublishedAuthorIdentityView(
+                author: user.publishedAuthor,
+                secondaryText: secondaryText,
+                avatarSize: 40,
+                cachedAvatarData: cachedAvatarData,
+                refreshAvatarData: refreshAvatarData
+            )
+        } else {
+            ProfilelessIdentityView(
+                label: user.email ?? "Yama user",
+                secondaryText: secondaryText
+            )
+        }
+    }
+}
+
 struct GeoJSONDocumentSharingContext: Equatable, Sendable {
     let documentID: String
     let ownerUserID: String
@@ -53,9 +101,10 @@ struct GeoJSONDocumentSharingSection: View {
                 }
             } else if let response {
                 if !context.isOwner {
-                    identityRow(
-                        user: response.owner,
-                        trailing: "Owner"
+                    GeoJSONOwnerIdentityRow(
+                        owner: response.owner,
+                        cachedAvatarData: cachedAvatarData,
+                        refreshAvatarData: refreshAvatarData
                     )
                 }
 
@@ -287,11 +336,13 @@ struct GeoJSONDocumentSharingSection: View {
     @ViewBuilder
     private func memberRow(_ member: GeoJSONDocumentMember) -> some View {
         HStack(spacing: 10) {
-            sharingIdentity(
+            GeoJSONSharingIdentityView(
                 user: member.user,
                 secondaryText: member.user.userID == context.currentUserID
                     ? "You · \(member.permission.label)"
-                    : member.user.username.map { "@\($0)" }
+                    : member.user.username.map { "@\($0)" },
+                cachedAvatarData: cachedAvatarData,
+                refreshAvatarData: refreshAvatarData
             )
             Spacer(minLength: 8)
 
@@ -313,40 +364,6 @@ struct GeoJSONDocumentSharingSection: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-        }
-    }
-
-    private func identityRow(user: GeoJSONDocumentMemberUser, trailing: String) -> some View {
-        HStack(spacing: 10) {
-            sharingIdentity(
-                user: user,
-                secondaryText: user.username.map { "@\($0)" }
-            )
-            Spacer(minLength: 8)
-            Text(trailing)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    @ViewBuilder
-    private func sharingIdentity(
-        user: GeoJSONDocumentMemberUser,
-        secondaryText: String?
-    ) -> some View {
-        if user.hasProfile {
-            PublishedAuthorIdentityView(
-                author: user.publishedAuthor,
-                secondaryText: secondaryText,
-                avatarSize: 40,
-                cachedAvatarData: cachedAvatarData,
-                refreshAvatarData: refreshAvatarData
-            )
-        } else {
-            ProfilelessIdentityView(
-                label: user.email ?? "Yama user",
-                secondaryText: secondaryText
-            )
         }
     }
 
