@@ -505,16 +505,18 @@ private struct GeoJSONCreateShareLinkView: View {
                     }
 
                     Section {
-                        Button {
+                        Button(
+                            "Share link",
+                            systemImage: "square.and.arrow.up"
+                        ) {
                             shareSheetItem = GeoJSONShareSheetItem(url: createdURL)
-                        } label: {
-                            Label("Share link", systemImage: "square.and.arrow.up")
                         }
 
-                        Button {
+                        Button(
+                            "Copy link",
+                            systemImage: "doc.on.doc"
+                        ) {
                             copyShareLink(createdURL)
-                        } label: {
-                            Label("Copy link", systemImage: "doc.on.doc")
                         }
                     }
                 }

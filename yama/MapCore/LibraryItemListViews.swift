@@ -15,7 +15,7 @@ struct LibraryCanvasRowView: View {
             actionsAccessibilityLabel: "Canvas actions",
             onTapRequested: onOpenRequested
         ) {
-            HStack(spacing: 6) {
+            LibraryBadgeFlowLayout {
                 LibrarySyncStatusChipView(chip: row.sync.chip)
                 if row.canvas.isSharedPlan {
                     SharedPlanIndicatorView(
@@ -28,8 +28,9 @@ struct LibraryCanvasRowView: View {
                 }
                 if isCurrent {
                     Text("Current")
-                        .font(.caption2.weight(.semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color.accentColor)
+                        .fixedSize(horizontal: true, vertical: true)
                 }
             }
         } menuContent: {
@@ -182,9 +183,11 @@ private struct LibraryCloudRowLabel: View {
         HStack {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).foregroundStyle(.primary)
-                LibrarySyncStatusChipView(chip: LibraryActivitySyncUIState.cloudOnly.chip)
-                if let sharedPermission {
-                    SharedPlanIndicatorView(permission: sharedPermission)
+                LibraryBadgeFlowLayout {
+                    LibrarySyncStatusChipView(chip: LibraryActivitySyncUIState.cloudOnly.chip)
+                    if let sharedPermission {
+                        SharedPlanIndicatorView(permission: sharedPermission)
+                    }
                 }
                 if let timestamp {
                     Text(timestamp)
@@ -253,6 +256,76 @@ struct LibraryItemRowView<Badges: View, MenuContent: View>: View {
     }
 }
 
+private struct LibraryBadgeFlowLayout: Layout {
+    var horizontalSpacing: CGFloat = 5
+    var verticalSpacing: CGFloat = 4
+
+    func sizeThatFits(
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var measuredWidth: CGFloat = 0
+        var measuredHeight: CGFloat = 0
+        var rowWidth: CGFloat = 0
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            let nextWidth = rowWidth == 0
+                ? size.width
+                : rowWidth + horizontalSpacing + size.width
+
+            if rowWidth > 0 && nextWidth > maxWidth {
+                measuredWidth = max(measuredWidth, rowWidth)
+                measuredHeight += rowHeight + verticalSpacing
+                rowWidth = size.width
+                rowHeight = size.height
+            } else {
+                rowWidth = nextWidth
+                rowHeight = max(rowHeight, size.height)
+            }
+        }
+
+        measuredWidth = max(measuredWidth, rowWidth)
+        measuredHeight += rowHeight
+
+        return CGSize(
+            width: maxWidth.isFinite ? min(measuredWidth, maxWidth) : measuredWidth,
+            height: measuredHeight
+        )
+    }
+
+    func placeSubviews(
+        in bounds: CGRect,
+        proposal _: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += rowHeight + verticalSpacing
+                rowHeight = 0
+            }
+
+            subview.place(
+                at: CGPoint(x: x, y: y),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: size.width, height: size.height)
+            )
+            x += size.width + horizontalSpacing
+            rowHeight = max(rowHeight, size.height)
+        }
+    }
+}
+
 struct LibrarySyncStatusChipView: View {
     let chip: LibrarySyncStatusChip
 
@@ -262,9 +335,10 @@ struct LibrarySyncStatusChipView: View {
             Text(chip.label)
         }
         .font(.system(size: 11, weight: .semibold))
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
         .foregroundStyle(foregroundStyle)
+        .fixedSize(horizontal: true, vertical: true)
         .background(backgroundStyle, in: Capsule())
         .accessibilityElement(children: .combine)
         .accessibilityLabel(chip.label)
@@ -313,10 +387,11 @@ struct LibrarySyncStatusChipView: View {
 struct LibraryCanvasPublishedBadgeView: View {
     var body: some View {
         Text("Published")
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .font(.system(size: 11, weight: .semibold))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
             .foregroundStyle(.white)
+            .fixedSize(horizontal: true, vertical: true)
             .background(Color(red: 126 / 255, green: 87 / 255, blue: 194 / 255), in: Capsule())
     }
 }

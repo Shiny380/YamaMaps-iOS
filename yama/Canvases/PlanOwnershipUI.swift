@@ -74,8 +74,9 @@ struct SharedPlanIndicatorView: View {
             Image(systemName: isLinkAccess ? "link" : "person.2.fill")
             Text(permission.label)
         }
-        .font(.caption2.weight(.semibold))
+        .font(.system(size: 11, weight: .semibold))
         .foregroundStyle(.secondary)
+        .fixedSize(horizontal: true, vertical: true)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             "\(permission.label), \(isLinkAccess ? "shared via link" : "shared directly")"
