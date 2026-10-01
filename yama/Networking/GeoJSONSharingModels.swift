@@ -20,7 +20,7 @@ enum GeoJSONDocumentPermission: String, CaseIterable, Codable, Sendable, Hashabl
     var canManagePublication: Bool { self == .manager }
 }
 
-struct GeoJSONDocumentMemberUser: Equatable, Sendable {
+struct GeoJSONDocumentMemberUser: Codable, Equatable, Sendable {
     let userID: String
     let username: String?
     let displayName: String?
@@ -168,7 +168,7 @@ enum GeoJSONSharingModelParser {
         }
 
         return GeoJSONDocumentMembersResponse(
-            owner: try memberUser(ownerObject),
+            owner: try documentUser(ownerObject),
             members: try memberObjects.map { object in
                 guard let user = object["user"] as? [String: Any],
                       let permissionRaw = object["permission"] as? String,
@@ -178,7 +178,7 @@ enum GeoJSONSharingModelParser {
                     throw GeoJSONSharingParsingError.invalidResponse("document member")
                 }
                 return GeoJSONDocumentMember(
-                    user: try memberUser(user),
+                    user: try documentUser(user),
                     permission: permission,
                     restrictions: stringSet("restrictions", in: object),
                     grantedBy: optionalString("grantedBy", in: object),
@@ -245,7 +245,7 @@ enum GeoJSONSharingModelParser {
         )
     }
 
-    private static func memberUser(_ object: [String: Any]) throws -> GeoJSONDocumentMemberUser {
+    static func documentUser(_ object: [String: Any]) throws -> GeoJSONDocumentMemberUser {
         guard let userID = object["userId"] as? String else {
             throw GeoJSONSharingParsingError.invalidResponse("document member user")
         }

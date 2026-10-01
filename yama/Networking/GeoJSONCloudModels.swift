@@ -88,6 +88,7 @@ struct GeoJSONCoordinate: Equatable, Sendable, Codable {
 struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
     let documentID: String
     let ownerUserID: String
+    let owner: GeoJSONDocumentMemberUser?
     let name: String
     let version: Int
     let permission: GeoJSONDocumentPermission
@@ -100,7 +101,7 @@ struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
     let centroid: GeoJSONCoordinate?
 
     private enum CodingKeys: String, CodingKey {
-        case documentID, ownerUserID, name, version, permission, restrictions, sizeBytes
+        case documentID, ownerUserID, owner, name, version, permission, restrictions, sizeBytes
         case createdAt, updatedAt, publishedSlug, bbox, centroid
     }
 
@@ -108,6 +109,7 @@ struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         documentID = try container.decode(String.self, forKey: .documentID)
         ownerUserID = try container.decodeIfPresent(String.self, forKey: .ownerUserID) ?? ""
+        owner = try container.decodeIfPresent(GeoJSONDocumentMemberUser.self, forKey: .owner)
         name = try container.decode(String.self, forKey: .name)
         version = try container.decode(Int.self, forKey: .version)
         permission = try container.decodeIfPresent(GeoJSONDocumentPermission.self, forKey: .permission) ?? .manager
@@ -123,6 +125,7 @@ struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
     init(
         documentID: String,
         ownerUserID: String = "",
+        owner: GeoJSONDocumentMemberUser? = nil,
         name: String,
         version: Int,
         permission: GeoJSONDocumentPermission = .manager,
@@ -136,6 +139,7 @@ struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
     ) {
         self.documentID = documentID
         self.ownerUserID = ownerUserID
+        self.owner = owner
         self.name = name
         self.version = version
         self.permission = permission
@@ -161,7 +165,7 @@ struct GeoJSONPrivateDocumentUpsertResponse: Equatable, Sendable {
 
 struct GeoJSONPrivateDocumentDetail: Equatable, Sendable {
     let documentID: String
-    let ownerUserID: String
+    let owner: GeoJSONDocumentMemberUser
     let name: String
     let version: Int
     let permission: GeoJSONDocumentPermission
@@ -176,7 +180,7 @@ struct GeoJSONPrivateDocumentDetail: Equatable, Sendable {
 
     init(
         documentID: String,
-        ownerUserID: String,
+        owner: GeoJSONDocumentMemberUser,
         name: String,
         version: Int,
         permission: GeoJSONDocumentPermission,
@@ -190,7 +194,7 @@ struct GeoJSONPrivateDocumentDetail: Equatable, Sendable {
         geoJSON: String
     ) {
         self.documentID = documentID
-        self.ownerUserID = ownerUserID
+        self.owner = owner
         self.name = name
         self.version = version
         self.permission = permission
@@ -203,6 +207,8 @@ struct GeoJSONPrivateDocumentDetail: Equatable, Sendable {
         self.publishedSlug = publishedSlug
         self.geoJSON = geoJSON
     }
+
+    var ownerUserID: String { owner.userID }
 }
 
 struct GeoJSONPublishMetadata: Equatable, Sendable {
@@ -400,9 +406,12 @@ enum GeoJSONModelParser {
 
     static func parsePrivateDocumentDetail(_ data: Data) throws -> GeoJSONPrivateDocumentDetail {
         try parseObject(data, label: "private document detail") { object in
-            GeoJSONPrivateDocumentDetail(
+            guard let ownerObject = object["owner"] as? [String: Any] else {
+                throw GeoJSONParsingError.missingField("owner")
+            }
+            return GeoJSONPrivateDocumentDetail(
                 documentID: try requiredString("documentId", in: object),
-                ownerUserID: try requiredString("ownerUserId", in: object),
+                owner: try GeoJSONSharingModelParser.documentUser(ownerObject),
                 name: try requiredString("name", in: object),
                 version: try requiredInt("version", in: object),
                 permission: try requiredEnum("permission", in: object),
