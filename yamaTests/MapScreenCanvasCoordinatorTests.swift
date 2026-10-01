@@ -526,7 +526,7 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(coordinator.presentationState.infoEditor.isPresenting == false)
     }
 
-    @Test func beginPlanningFromCopyRestrictedViewerReusesBlankCanvasFlow() async {
+    @Test func reopeningCopyRestrictedViewerDraftReusesBlankCanvasFlow() async {
         let restrictedDrawing = MapDrawing(
             id: "restricted-line",
             featureType: .line,
@@ -570,7 +570,7 @@ struct MapScreenCanvasCoordinatorTests {
             savedCanvases: [restrictedCanvas]
         ))
 
-        coordinator.beginPlanning()
+        coordinator.reopenCurrentDraftCanvas()
         await waitUntil { beganDrawing }
 
         #expect(session.currentCanvasSourceID == nil)

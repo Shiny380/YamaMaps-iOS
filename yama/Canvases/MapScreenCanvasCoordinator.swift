@@ -913,7 +913,7 @@ final class MapScreenCanvasCoordinator {
 
     func reopenCurrentDraftCanvas() {
         presentationState.isPresentingCanvasPicker = false
-        dependencies.onBeginDrawing()
+        beginPlanning()
     }
 
     func openSavedCanvas(_ savedCanvas: SavedCanvas) {
