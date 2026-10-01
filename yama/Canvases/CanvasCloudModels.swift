@@ -94,6 +94,7 @@ struct SavedCanvasCloudState: Equatable, Sendable, Codable {
     let cloudVersion: Int?
     let cloudSizeBytes: Int64?
     let ownerUserID: String?
+    let owner: GeoJSONDocumentMemberUser?
     /// Effective permission after combining direct ownership/membership and any share token.
     let permission: GeoJSONDocumentPermission?
     /// Effective capability restrictions for the current access path.
@@ -118,6 +119,7 @@ struct SavedCanvasCloudState: Equatable, Sendable, Codable {
         cloudVersion: Int? = nil,
         cloudSizeBytes: Int64? = nil,
         ownerUserID: String? = nil,
+        owner: GeoJSONDocumentMemberUser? = nil,
         permission: GeoJSONDocumentPermission? = nil,
         restrictions: Set<String> = [],
         shareToken: String? = nil,
@@ -137,6 +139,7 @@ struct SavedCanvasCloudState: Equatable, Sendable, Codable {
         self.cloudVersion = cloudVersion
         self.cloudSizeBytes = cloudSizeBytes
         self.ownerUserID = ownerUserID
+        self.owner = owner
         self.permission = permission
         self.restrictions = restrictions
         self.shareToken = shareToken

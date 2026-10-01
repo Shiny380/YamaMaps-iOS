@@ -41,6 +41,14 @@ struct GeoJSONDocumentMemberUser: Codable, Equatable, Sendable {
         self.email = email
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case userID = "userId"
+        case username
+        case displayName
+        case avatarPath
+        case email
+    }
+
     var hasProfile: Bool { username != nil }
 
     var publishedAuthor: GeoJSONPublishedAuthor {
