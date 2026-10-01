@@ -185,6 +185,7 @@ struct ProfileScreenView: View {
                         profile: profile,
                         avatarData: model.displayedAvatarData,
                         avatarFallbackText: model.avatarFallbackText,
+                        accountEmail: model.user.email,
                         onAvatarTap: model.displayedAvatarData == nil
                             ? nil
                             : { isAvatarPreviewPresented = true },
@@ -212,23 +213,46 @@ struct ProfileScreenView: View {
                 await model.refresh()
             }
         } else if model.isProfileKnown {
-            ContentUnavailableView {
-                Label("No profile yet", systemImage: "person.crop.circle.badge.plus")
-            } description: {
-                Text(
-                    "Create a profile so other Yama users can find you and share plans with you. Profiles are optional."
-                )
-            } actions: {
+            ScrollView {
                 VStack(spacing: 12) {
+                    ProfileAvatarView(
+                        data: nil,
+                        fallbackText: model.avatarFallbackText,
+                        size: 96
+                    )
+
+                    if let displayName = model.user.displayName?.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !displayName.isEmpty {
+                        Text(displayName)
+                            .font(.title2.bold())
+                    }
+
+                    if let email = model.user.email?.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !email.isEmpty {
+                        Text(email)
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Text("No public profile")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 4)
+
                     if isOffline {
                         ProfileOfflineNotice()
                     }
+
                     Button("Create profile") {
                         model.beginCreate()
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(isOffline)
+                    .padding(.top, 4)
                 }
+                .padding(24)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             }
         } else {
             ContentUnavailableView {
@@ -416,6 +440,7 @@ private struct ProfileDetailsView: View {
     let profile: UserProfile
     let avatarData: Data?
     let avatarFallbackText: String
+    let accountEmail: String?
     let onAvatarTap: (() -> Void)?
     let onWebsiteTap: (String) -> Void
 
@@ -454,6 +479,13 @@ private struct ProfileDetailsView: View {
                                 : .title2
                         )
                         .foregroundStyle(.secondary)
+
+                    if let email = accountEmail?.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !email.isEmpty {
+                        Text(email)
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -506,6 +538,7 @@ struct PublicProfileSheetView: View {
                             avatarFallbackText: profile.displayName?.isEmpty == false
                                 ? (profile.displayName ?? profile.username)
                                 : profile.username,
+                            accountEmail: nil,
                             onAvatarTap: avatarData == nil
                                 ? nil
                                 : { isAvatarPreviewPresented = true },
