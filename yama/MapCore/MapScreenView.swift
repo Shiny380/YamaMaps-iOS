@@ -684,7 +684,8 @@ struct MapScreenView: View {
         )
     }
 
-    var body: some View {
+    @ViewBuilder
+    private var mapContent: some View {
         ZStack {
             MapScreenSurfaceView(
                 input: liveInput,
@@ -803,7 +804,11 @@ struct MapScreenView: View {
                 onToast: showToast
             )
         }
-        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var presentedMapContent: some View {
+        mapContent
+            .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: isShowingLayerSheet) {
             MapSceneLayerSheetView(
                 state: layerSheetState,
@@ -938,7 +943,11 @@ struct MapScreenView: View {
         } message: {
             Text("This feature is coming soon!\n\nPlan together with real-time collaborative editing.\n\nIf you're excited to try this, send some feedback in the settings page.")
         }
-        .mapScreenCanvasPresentations(
+    }
+
+    private var effectedMapContent: some View {
+        presentedMapContent
+            .mapScreenCanvasPresentations(
             coordinator: canvasCoordinator,
             actionDockSide: input.uiState.actionDockSide,
             planRows: mapPlanRows,
@@ -969,6 +978,10 @@ struct MapScreenView: View {
                 return lastKnownLocation.map { PoiDistanceLocationFix($0) }
             }
         )
+    }
+
+    var body: some View {
+        effectedMapContent
         .task {
             isBearingBoxExpanded = input.bearingBoxState.isExpanded
             canvasCoordinator.onShowToast = showToast
