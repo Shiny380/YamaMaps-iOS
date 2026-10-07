@@ -100,6 +100,11 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 set: { if !$0 { coordinator.requestCanvasInfoDismiss() } }
             )) {
                 canvasInfoSheet(coordinator.currentCanvasInfoSheetCanvas(), coordinator: coordinator)
+                    .presentationDetents(
+                        coordinator.presentationState.infoEditor.prefersCompactPresentation
+                            ? [.medium, .large]
+                            : [.large]
+                    )
             }
             .sheet(isPresented: isShowingDrawingStatsSheet) {
                 DrawingStatsSheetView(

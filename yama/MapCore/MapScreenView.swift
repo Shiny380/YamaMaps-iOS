@@ -1225,6 +1225,16 @@ struct MapScreenView: View {
                         setDrawingCanvasVisible: onSetDrawingCanvasVisible,
                         setActivityState: onActivityStateChange
                     )
+                    if shouldAutoOpenExternalPlanInfo(
+                        notes: savedCanvas.notes,
+                        ownerUserID: savedCanvas.cloud.ownerUserID,
+                        currentUserID: currentUserID
+                    ) {
+                        canvasCoordinator.openSavedCanvasInfo(
+                            savedCanvas,
+                            prefersCompactPresentation: true
+                        )
+                    }
                     onConsumeResolvedOpenAction()
                 }
             )
@@ -1274,6 +1284,13 @@ struct MapScreenView: View {
                     setActivityState: onActivityStateChange
                 )
                 onPresentSheet(nil)
+                if shouldAutoOpenExternalPlanInfo(
+                    notes: communityCanvas.notes,
+                    ownerUserID: communityCanvas.author?.userID,
+                    currentUserID: currentUserID
+                ) {
+                    canvasCoordinator.openCanvasInfoEditor(prefersCompactPresentation: true)
+                }
                 onConsumeResolvedOpenAction()
             }
             return
@@ -1292,6 +1309,13 @@ struct MapScreenView: View {
                     setActivityState: onActivityStateChange
                 )
                 onPresentSheet(nil)
+                if shouldAutoOpenExternalPlanInfo(
+                    notes: payload.notes,
+                    ownerUserID: payload.summary.ownerUserID,
+                    currentUserID: currentUserID
+                ) {
+                    canvasCoordinator.openCanvasInfoEditor(prefersCompactPresentation: true)
+                }
                 onConsumeResolvedOpenAction()
             }
             return

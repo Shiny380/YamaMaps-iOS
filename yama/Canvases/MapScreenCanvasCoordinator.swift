@@ -1,6 +1,21 @@
 import Foundation
 import Observation
 
+func shouldAutoOpenExternalPlanInfo(
+    notes: String,
+    ownerUserID: String?,
+    currentUserID: String?
+) -> Bool {
+    guard !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+          let ownerUserID = ownerUserID?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !ownerUserID.isEmpty,
+          let currentUserID = currentUserID?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !currentUserID.isEmpty else {
+        return false
+    }
+    return ownerUserID != currentUserID
+}
+
 @MainActor
 @Observable
 final class MapScreenCanvasCoordinator {
@@ -58,24 +73,32 @@ final class MapScreenCanvasCoordinator {
         var title = ""
         var notes = ""
         var isEditable = true
+        var prefersCompactPresentation = false
 
         mutating func openDraft(
             currentCanvasName: String?,
             currentCanvasNotes: String,
-            isEditable: Bool = true
+            isEditable: Bool = true,
+            prefersCompactPresentation: Bool = false
         ) {
             target = .draft
             title = currentCanvasName ?? ""
             notes = currentCanvasNotes
             self.isEditable = isEditable
+            self.prefersCompactPresentation = prefersCompactPresentation
             isPresenting = true
         }
 
-        mutating func openSavedCanvas(_ savedCanvas: SavedCanvas, isEditable: Bool = true) {
+        mutating func openSavedCanvas(
+            _ savedCanvas: SavedCanvas,
+            isEditable: Bool = true,
+            prefersCompactPresentation: Bool = false
+        ) {
             target = .savedCanvas(savedCanvas)
             title = savedCanvas.name
             notes = savedCanvas.notes
             self.isEditable = isEditable
+            self.prefersCompactPresentation = prefersCompactPresentation
             isPresenting = true
         }
 
@@ -85,6 +108,7 @@ final class MapScreenCanvasCoordinator {
             title = ""
             notes = ""
             isEditable = true
+            prefersCompactPresentation = false
         }
     }
 
@@ -329,17 +353,19 @@ final class MapScreenCanvasCoordinator {
         }
     }
 
-    func openCanvasInfoEditor() {
+    func openCanvasInfoEditor(prefersCompactPresentation: Bool = false) {
         if let savedCanvas = currentSavedCanvas() {
             presentationState.infoEditor.openSavedCanvas(
                 savedCanvas,
-                isEditable: savedCanvas.canEditCloudDocument
+                isEditable: savedCanvas.canEditCloudDocument,
+                prefersCompactPresentation: prefersCompactPresentation
             )
         } else {
             presentationState.infoEditor.openDraft(
                 currentCanvasName: dependencies.drawingCanvasSession.currentCanvasName,
                 currentCanvasNotes: dependencies.drawingCanvasSession.currentCanvasNotes,
-                isEditable: dependencies.drawingCanvasSession.currentCloudOnlyPlanSource?.summary.permission.canEditDocument ?? true
+                isEditable: dependencies.drawingCanvasSession.currentCloudOnlyPlanSource?.summary.permission.canEditDocument ?? true,
+                prefersCompactPresentation: prefersCompactPresentation
             )
         }
     }
@@ -1013,13 +1039,30 @@ final class MapScreenCanvasCoordinator {
                     } else {
                         self.dependencies.onBeginDrawing()
                     }
+                    if shouldAutoOpenExternalPlanInfo(
+                        notes: savedCanvas.notes,
+                        ownerUserID: savedCanvas.cloud.ownerUserID,
+                        currentUserID: savedCanvas.userID
+                    ) {
+                        self.openSavedCanvasInfo(
+                            savedCanvas,
+                            prefersCompactPresentation: true
+                        )
+                    }
                 }
             }
         )
     }
 
-    func openSavedCanvasInfo(_ savedCanvas: SavedCanvas) {
-        presentationState.infoEditor.openSavedCanvas(savedCanvas)
+    func openSavedCanvasInfo(
+        _ savedCanvas: SavedCanvas,
+        prefersCompactPresentation: Bool = false
+    ) {
+        presentationState.infoEditor.openSavedCanvas(
+            savedCanvas,
+            isEditable: savedCanvas.canEditCloudDocument,
+            prefersCompactPresentation: prefersCompactPresentation
+        )
     }
 
     func deleteSavedCanvas(_ savedCanvas: SavedCanvas, deleteCloudCopy: Bool) async {

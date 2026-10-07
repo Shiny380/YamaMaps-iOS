@@ -15,6 +15,47 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(events == ["visible:true", "state:default"])
     }
 
+    @Test func externalPlanInfoAutoOpenRequiresNotesAndDifferentOwner() {
+        #expect(shouldAutoOpenExternalPlanInfo(
+            notes: "Meet at the upper car park.",
+            ownerUserID: "owner",
+            currentUserID: "viewer"
+        ))
+        #expect(!shouldAutoOpenExternalPlanInfo(
+            notes: "Meet at the upper car park.",
+            ownerUserID: "owner",
+            currentUserID: "owner"
+        ))
+        #expect(!shouldAutoOpenExternalPlanInfo(
+            notes: "   ",
+            ownerUserID: "owner",
+            currentUserID: "viewer"
+        ))
+        #expect(!shouldAutoOpenExternalPlanInfo(
+            notes: "Important",
+            ownerUserID: nil,
+            currentUserID: "viewer"
+        ))
+    }
+
+    @Test func compactInfoPresentationResetsOnDismiss() {
+        var state = MapScreenCanvasCoordinator.CanvasInfoEditorState()
+        state.openDraft(
+            currentCanvasName: "Shared plan",
+            currentCanvasNotes: "Important",
+            isEditable: false,
+            prefersCompactPresentation: true
+        )
+
+        #expect(state.isPresenting)
+        #expect(state.prefersCompactPresentation)
+
+        state.dismiss()
+
+        #expect(!state.isPresenting)
+        #expect(!state.prefersCompactPresentation)
+    }
+
     @Test func canvasInfoAvailabilityGroupsCloudNoticeAndPublishMessage() async {
         var restoreRequested = false
         let availability = CanvasInfoSheetAvailability(
