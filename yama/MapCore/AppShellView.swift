@@ -263,7 +263,6 @@ private struct MapScreenRouteView: View {
             onRestoreRemoteActivity: controller.restoreRemoteActivity,
             onSaveCloudOnlyActivity: controller.saveCloudOnlyActivity,
             onSaveActiveCanvas: controller.saveActiveCanvas,
-            onSaveSharedCanvasCopy: controller.saveSharedCanvasCopy,
             onCreateCanvasCopy: controller.createCanvasCopy,
             onRefreshPlanSharing: controller.refreshPlanSharingState,
             onApplyDraftCanvasInfo: controller.applyDraftCanvasInfo,

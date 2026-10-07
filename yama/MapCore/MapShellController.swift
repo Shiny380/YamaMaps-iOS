@@ -959,6 +959,9 @@ final class MapShellController: CommunityMapOpenHandling {
                 enableSync: enableSync
             )
         } else {
+            guard !enableSync else {
+                throw SavedCanvasManagementUnavailableError()
+            }
             copy = try canvasRepository.saveCanvas(
                 userID: user.id,
                 regionID: canvas.regionID,
@@ -971,14 +974,6 @@ final class MapShellController: CommunityMapOpenHandling {
         refreshSavedCanvasesForSelectedRegion()
         await refreshLibraryContent()
         return copy
-    }
-
-    func saveSharedCanvasCopy(_ canvas: SavedCanvas) async throws -> SavedCanvas {
-        try await createCanvasCopy(
-            canvas,
-            name: canvas.name,
-            enableSync: false
-        )
     }
 
     func refreshPlanSharingState() async {

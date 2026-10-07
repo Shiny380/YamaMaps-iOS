@@ -4,7 +4,7 @@ struct LibraryCanvasRowView: View {
     let row: LibraryCanvasRow
     let onOpenRequested: () -> Void
     let onExportRequested: () -> Void
-    var onCopyRequested: (SavedCanvas, String, Bool) -> Void = { _, _, _ in }
+    var onCopyRequested: ((SavedCanvas, String, Bool) -> Void)? = nil
     let onInfoRequested: () -> Void
     let onDeleteRequested: () -> Void
     var isCurrent = false
@@ -39,10 +39,12 @@ struct LibraryCanvasRowView: View {
         } menuContent: {
             Button("Export", systemImage: "square.and.arrow.up", action: onExportRequested)
                 .disabled(!row.canvas.canCopyOrExportCloudDocument)
-            Button("Create Copy", systemImage: "doc.on.doc") {
-                isPresentingCopy = true
+            if onCopyRequested != nil {
+                Button("Create Copy", systemImage: "doc.on.doc") {
+                    isPresentingCopy = true
+                }
+                .disabled(!row.canvas.canCopyOrExportCloudDocument)
             }
-            .disabled(!row.canvas.canCopyOrExportCloudDocument)
             Button("Info", systemImage: "info.circle", action: onInfoRequested)
             Button("Delete", systemImage: "trash", role: .destructive, action: onDeleteRequested)
         }
@@ -52,7 +54,7 @@ struct LibraryCanvasRowView: View {
                 onDismiss: { isPresentingCopy = false },
                 onConfirm: { name, enableSync in
                     isPresentingCopy = false
-                    onCopyRequested(row.canvas, name, enableSync)
+                    onCopyRequested?(row.canvas, name, enableSync)
                 }
             )
             .presentationDetents([.height(260), .medium])

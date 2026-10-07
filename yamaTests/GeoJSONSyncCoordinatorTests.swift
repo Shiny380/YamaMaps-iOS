@@ -218,7 +218,7 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(!copied.cloud.syncEnabled)
         #expect(copied.cloud.cloudDocumentID == nil)
         #expect(!copied.publish.isPublished)
-        #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "source-plan") != nil)
+        #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "source-plan") == source)
         #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "copy-plan") != nil)
     }
 

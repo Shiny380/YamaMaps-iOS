@@ -207,9 +207,13 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
         let persistedCopyTarget = coordinator.context.savedCanvases.first {
             $0.id == displayedCanvas().id
         }
-        var onSaveSharedCopy: (() async -> Void)? = nil
-        if persistedCopyTarget == nil && displayedCanvas().isSharedPlan {
-            onSaveSharedCopy = { await coordinator.saveSharedPlanCopy(targetSavedCanvas) }
+        let onSaveSharedCopy: (() async -> Void)? = if
+            persistedCopyTarget == nil,
+            coordinator.cloudOnlyPlanInfoSource()?.summary.isShared(with: currentUserID) == true
+        {
+            { await coordinator.saveCloudOnlySharedPlanCopy() }
+        } else {
+            nil
         }
         return AnyView(
             CanvasInfoSheetView(

@@ -27,8 +27,9 @@ final class MapScreenCanvasCoordinator {
         let onLoadSavedCanvas: (SavedCanvas) -> Void
         let onDeleteSavedCanvas: (SavedCanvas, Bool) async throws -> Void
         let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?, _ intent: CanvasSaveIntent) async throws -> SavedCanvas?
-        var onSaveSharedCanvasCopy: (SavedCanvas) async throws -> SavedCanvas = { $0 }
-        var onCreateCanvasCopy: (SavedCanvas, String, Bool) async throws -> SavedCanvas = { source, _, _ in source }
+        var onCreateCanvasCopy: (SavedCanvas, String, Bool) async throws -> SavedCanvas = { _, _, _ in
+            throw SavedCanvasManagementUnavailableError()
+        }
         var onRefreshPlanSharing: () async -> Void = {}
         let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
         let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
@@ -517,18 +518,8 @@ final class MapScreenCanvasCoordinator {
         }
     }
 
-    func saveSharedPlanCopy(_ targetCanvas: SavedCanvas? = nil) async {
+    func saveCloudOnlySharedPlanCopy() async {
         do {
-            if let savedCanvas = targetCanvas ?? currentSavedCanvas() {
-                guard savedCanvas.canCopyOrExportCloudDocument else {
-                    onShowToast("Copying and exporting are disabled for this shared plan.")
-                    return
-                }
-                let copy = try await dependencies.onSaveSharedCanvasCopy(savedCanvas)
-                applyManagedCanvas(copy)
-                onShowToast("Saved a copy.")
-                return
-            }
             guard let cloudOnlySource = cloudOnlyPlanInfoSource() else {
                 return
             }

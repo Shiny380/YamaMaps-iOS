@@ -653,7 +653,7 @@ struct CanvasPickerSheetView: View {
     let onImport: () -> Void
     let onCanvasSelected: (SavedCanvas) -> Void
     let onCanvasExportRequested: (SavedCanvas) -> Void
-    var onCanvasCopyRequested: (SavedCanvas, String, Bool) -> Void = { _, _, _ in }
+    var onCanvasCopyRequested: ((SavedCanvas, String, Bool) -> Void)? = nil
     let onCanvasInfoRequested: (SavedCanvas) -> Void
     let onCanvasDeleteRequested: (SavedCanvas, Bool) async -> Void
     let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
@@ -693,9 +693,7 @@ struct CanvasPickerSheetView: View {
                                     row: local,
                                     onOpenRequested: { onCanvasSelected(local.canvas) },
                                     onExportRequested: { onCanvasExportRequested(local.canvas) },
-                                    onCopyRequested: { canvas, name, enableSync in
-                                        onCanvasCopyRequested(canvas, name, enableSync)
-                                    },
+                                    onCopyRequested: onCanvasCopyRequested,
                                     onInfoRequested: {
                                         selectedCanvasInfo = local.canvas
                                         onCanvasInfoRequested(local.canvas)

@@ -13,7 +13,7 @@ struct LibraryScreenContentView: View {
     let onRefreshRequested: () async -> Void
     let onCanvasOpenRequested: (LibraryCanvasRow) -> Void
     let onCanvasExportRequested: (LibraryCanvasRow) -> Void
-    var onCanvasCopyRequested: (LibraryCanvasRow, String, Bool) -> Void = { _, _, _ in }
+    var onCanvasCopyRequested: ((LibraryCanvasRow, String, Bool) -> Void)? = nil
     let onCanvasInfoRequested: (LibraryCanvasRow) -> Void
     let onCanvasDeleteRequested: (LibraryCanvasRow) -> Void
     let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
@@ -148,7 +148,7 @@ private struct LibraryCanvasGroupListView: View {
     let currentUserID: String
     let onOpenRequested: (LibraryCanvasRow) -> Void
     let onExportRequested: (LibraryCanvasRow) -> Void
-    var onCopyRequested: (LibraryCanvasRow, String, Bool) -> Void = { _, _, _ in }
+    var onCopyRequested: ((LibraryCanvasRow, String, Bool) -> Void)? = nil
     let onInfoRequested: (LibraryCanvasRow) -> Void
     let onDeleteRequested: (LibraryCanvasRow) -> Void
     let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
@@ -166,8 +166,10 @@ private struct LibraryCanvasGroupListView: View {
                                 row: local,
                                 onOpenRequested: { onOpenRequested(local) },
                                 onExportRequested: { onExportRequested(local) },
-                                onCopyRequested: { _, name, enableSync in
-                                    onCopyRequested(local, name, enableSync)
+                                onCopyRequested: onCopyRequested.map { callback in
+                                    { _, name, enableSync in
+                                        callback(local, name, enableSync)
+                                    }
                                 },
                                 onInfoRequested: { onInfoRequested(local) },
                                 onDeleteRequested: { onDeleteRequested(local) }
