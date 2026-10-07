@@ -223,6 +223,8 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                 title: $coordinator.presentationState.infoEditor.title,
                 notes: $coordinator.presentationState.infoEditor.notes,
                 requiresNonBlankTitle: coordinator.presentationState.infoEditor.target?.requiresNonBlankTitle == true,
+                infoHasChanges: coordinator.currentCanvasInfoHasChanges(),
+                infoConfirmLabel: coordinator.currentCanvasInfoConfirmLabel(),
                 stats: coordinator.currentCanvasInfoStats(),
                 isEditable: coordinator.presentationState.infoEditor.isEditable,
                 sharingContext: sharingContext,

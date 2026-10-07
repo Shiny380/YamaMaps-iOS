@@ -763,7 +763,7 @@ struct MapScreenView: View {
                 onSetDisplayedRouteVisible: onSetDisplayedRouteVisible,
                 onOpenCanvasPicker: canvasCoordinator.openCanvasPicker,
                 onOpenCanvasInfo: {
-                    canvasCoordinator.openCanvasInfoEditor()
+                    canvasCoordinator.openCanvasInfoFromMap()
                 },
                 onOpenCanvasInfoFromMap: canvasCoordinator.openCanvasInfoFromMap,
                 onSaveCanvas: canvasCoordinator.openCanvasSaveDialog,

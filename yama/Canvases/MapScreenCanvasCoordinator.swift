@@ -366,14 +366,24 @@ final class MapScreenCanvasCoordinator {
             presentationState.infoEditor.openDraft(
                 currentCanvasName: dependencies.drawingCanvasSession.currentCanvasName,
                 currentCanvasNotes: dependencies.drawingCanvasSession.currentCanvasNotes,
-                isEditable: dependencies.drawingCanvasSession.currentCloudOnlyPlanSource?.summary.permission.canEditDocument ?? true,
+                isEditable: currentCanvasInfoIsEditable(),
                 prefersCompactPresentation: prefersCompactPresentation
             )
         }
     }
 
     func openCanvasInfoFromMap() {
-        openCanvasInfoEditor()
+        presentationState.infoEditor.openDraft(
+            currentCanvasName: dependencies.drawingCanvasSession.currentCanvasName,
+            currentCanvasNotes: dependencies.drawingCanvasSession.currentCanvasNotes,
+            isEditable: currentCanvasInfoIsEditable()
+        )
+    }
+
+    private func currentCanvasInfoIsEditable() -> Bool {
+        currentSavedCanvas()?.canEditCloudDocument
+            ?? dependencies.drawingCanvasSession.currentCloudOnlyPlanSource?.summary.permission.canEditDocument
+            ?? true
     }
 
     private func currentSavedCanvas() -> SavedCanvas? {
@@ -740,6 +750,16 @@ final class MapScreenCanvasCoordinator {
             return false
         }
         return hasCanvasInfoChanges(
+            target: presentationState.infoEditor.target,
+            currentCanvasName: dependencies.drawingCanvasSession.currentCanvasName,
+            currentCanvasNotes: dependencies.drawingCanvasSession.currentCanvasNotes,
+            title: presentationState.infoEditor.title,
+            notes: presentationState.infoEditor.notes
+        )
+    }
+
+    func currentCanvasInfoConfirmLabel() -> String {
+        canvasInfoConfirmLabel(
             target: presentationState.infoEditor.target,
             currentCanvasName: dependencies.drawingCanvasSession.currentCanvasName,
             currentCanvasNotes: dependencies.drawingCanvasSession.currentCanvasNotes,

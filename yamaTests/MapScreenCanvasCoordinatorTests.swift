@@ -438,6 +438,38 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(savedCanvas))
     }
 
+    @Test func openCanvasInfoFromMapTreatsSavedSourceAsActiveDraft() {
+        let savedCanvas = SavedCanvas(
+            id: "canvas-1",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Saved", notes: "Notes"),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 2,
+            drawings: []
+        )
+        var session = DrawingCanvasSessionState()
+        session.currentCanvasSourceID = savedCanvas.id
+        session.currentCanvasInfo = savedCanvas.info
+        let coordinator = makeCoordinator(drawingCanvasSession: session) { title, notes in
+            session.currentCanvasInfo = CanvasInfo(title: title, notes: notes)
+        }
+        coordinator.updateContext(.init(savedCanvases: [savedCanvas]))
+
+        coordinator.openCanvasInfoFromMap()
+        coordinator.presentationState.infoEditor.title = "Draft title"
+        coordinator.presentationState.infoEditor.notes = "Draft notes"
+
+        #expect(coordinator.presentationState.infoEditor.target == .draft)
+        #expect(coordinator.currentCanvasInfoHasChanges())
+        #expect(coordinator.currentCanvasInfoConfirmLabel() == "Close")
+
+        coordinator.requestCanvasInfoDismiss()
+
+        #expect(!coordinator.presentationState.infoEditor.isPresenting)
+        #expect(session.currentCanvasInfo == CanvasInfo(title: "Draft title", notes: "Draft notes"))
+    }
+
     @Test func openSavedPlanSheetRefreshesWhenCloudStateChanges() {
         let pendingCanvas = SavedCanvas(
             id: "canvas-1",
@@ -463,7 +495,7 @@ struct MapScreenCanvasCoordinatorTests {
         session.currentCanvasSourceID = pendingCanvas.id
         let coordinator = makeCoordinator(drawingCanvasSession: session)
         coordinator.updateContext(.init(savedCanvases: [pendingCanvas]))
-        coordinator.openCanvasInfoFromMap()
+        coordinator.openCanvasInfoEditor()
 
         coordinator.updateContext(.init(savedCanvases: [syncedCanvas]))
 

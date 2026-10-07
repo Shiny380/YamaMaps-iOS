@@ -33,6 +33,8 @@ struct CanvasInfoSheetView: View {
     @Binding var title: String
     @Binding var notes: String
     let requiresNonBlankTitle: Bool
+    var infoHasChanges: Bool? = nil
+    var infoConfirmLabel: String? = nil
     let stats: [CanvasInfoStatItem]
     var isEditable = true
     var sharingContext: GeoJSONDocumentSharingContext? = nil
@@ -85,10 +87,17 @@ struct CanvasInfoSheetView: View {
     }
 
     private var hasChanges: Bool {
-        isEditable && (
+        if let infoHasChanges {
+            return infoHasChanges
+        }
+        return isEditable && (
             currentCanvas.name.trimmingCharacters(in: .whitespacesAndNewlines) != title.trimmingCharacters(in: .whitespacesAndNewlines) ||
                 currentCanvas.notes.trimmingCharacters(in: .whitespacesAndNewlines) != notes.trimmingCharacters(in: .whitespacesAndNewlines)
         )
+    }
+
+    private var resolvedInfoConfirmLabel: String {
+        infoConfirmLabel ?? "Apply"
     }
 
     private var publishStatusMessage: String? {
@@ -277,7 +286,7 @@ struct CanvasInfoSheetView: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    if hasChanges {
+                    if hasChanges && resolvedInfoConfirmLabel == "Apply" {
                         Button {
                             Task { await applyInfoChanges() }
                         } label: {
@@ -285,10 +294,13 @@ struct CanvasInfoSheetView: View {
                                 ProgressView()
                                     .controlSize(.small)
                             } else {
-                                Text("Apply")
+                                Text(resolvedInfoConfirmLabel)
                             }
                         }
                         .disabled(isTitleMissing || isApplyingInfoChanges)
+                    } else if hasChanges {
+                        Button(resolvedInfoConfirmLabel, action: onDismiss)
+                            .disabled(isTitleMissing)
                     } else {
                         Button("Done", action: onDismiss)
                     }
