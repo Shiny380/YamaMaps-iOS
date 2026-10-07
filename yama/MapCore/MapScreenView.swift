@@ -762,7 +762,9 @@ struct MapScreenView: View {
                 onSetDrawingCanvasVisible: onSetDrawingCanvasVisible,
                 onSetDisplayedRouteVisible: onSetDisplayedRouteVisible,
                 onOpenCanvasPicker: canvasCoordinator.openCanvasPicker,
-                onOpenCanvasInfo: canvasCoordinator.openCanvasInfoEditor,
+                onOpenCanvasInfo: {
+                    canvasCoordinator.openCanvasInfoEditor()
+                },
                 onOpenCanvasInfoFromMap: canvasCoordinator.openCanvasInfoFromMap,
                 onSaveCanvas: canvasCoordinator.openCanvasSaveDialog,
                 onExportCanvas: canvasCoordinator.openCanvasExport,
