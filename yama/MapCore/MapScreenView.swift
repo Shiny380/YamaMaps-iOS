@@ -1306,7 +1306,9 @@ struct MapScreenView: View {
                     authorUserID: communityCanvas.author?.userID,
                     currentUserID: currentUserID
                 ) {
-                    canvasCoordinator.openCanvasInfoEditor(prefersCompactPresentation: true)
+                    Task { @MainActor in
+                        canvasCoordinator.openCanvasInfoEditor(prefersCompactPresentation: true)
+                    }
                 }
                 onConsumeResolvedOpenAction()
             }
