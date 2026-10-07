@@ -942,27 +942,28 @@ final class MapShellController: CommunityMapOpenHandling {
         return restored
     }
 
-    func saveSharedCanvasCopy(_ canvas: SavedCanvas) async throws -> SavedCanvas {
+    func createCanvasCopy(
+        _ canvas: SavedCanvas,
+        name: String,
+        enableSync: Bool
+    ) async throws -> SavedCanvas {
         guard canvas.canCopyOrExportCloudDocument else {
             throw GeoJSONSharedPlanError.copyRestricted
         }
         let copy: SavedCanvas
         if let geoJSONSyncCoordinator {
-            copy = try await geoJSONSyncCoordinator.saveCanvasAndScheduleSync(
+            copy = try geoJSONSyncCoordinator.createCanvasCopyAndScheduleSync(
                 userID: user.id,
-                regionID: canvas.regionID,
-                canvasID: nil,
-                name: canvas.name,
-                notes: canvas.notes,
-                drawings: canvas.drawings,
-                syncNewCanvas: false
+                source: canvas,
+                name: name,
+                enableSync: enableSync
             )
         } else {
             copy = try canvasRepository.saveCanvas(
                 userID: user.id,
                 regionID: canvas.regionID,
                 canvasID: nil,
-                name: canvas.name,
+                name: name,
                 notes: canvas.notes,
                 drawings: canvas.drawings
             )
@@ -970,6 +971,14 @@ final class MapShellController: CommunityMapOpenHandling {
         refreshSavedCanvasesForSelectedRegion()
         await refreshLibraryContent()
         return copy
+    }
+
+    func saveSharedCanvasCopy(_ canvas: SavedCanvas) async throws -> SavedCanvas {
+        try await createCanvasCopy(
+            canvas,
+            name: canvas.name,
+            enableSync: false
+        )
     }
 
     func refreshPlanSharingState() async {

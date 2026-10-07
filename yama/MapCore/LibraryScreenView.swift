@@ -270,6 +270,15 @@ struct LibraryScreenView: View {
             },
             onCanvasOpenRequested: openCanvas,
             onCanvasExportRequested: openCanvasExportDialog,
+            onCanvasCopyRequested: { row, name, enableSync in
+                Task {
+                    await createCanvasCopy(
+                        row.canvas,
+                        name: name,
+                        enableSync: enableSync
+                    )
+                }
+            },
             onCanvasInfoRequested: openCanvasInfoEditor,
             onCanvasDeleteRequested: deleteCanvas,
             onCloudPlanOpenRequested: openCloudPlan,
@@ -745,6 +754,28 @@ struct LibraryScreenView: View {
         }
     }
 
+    private func createCanvasCopy(
+        _ canvas: SavedCanvas,
+        name: String,
+        enableSync: Bool
+    ) async {
+        do {
+            _ = try await controller.createCanvasCopy(
+                canvas,
+                name: name,
+                enableSync: enableSync
+            )
+            showToast("Plan copy created.")
+        } catch {
+            showToast(
+                resolveLibraryActionErrorMessage(
+                    error,
+                    fallback: "Couldn't create a copy."
+                )
+            )
+        }
+    }
+
     private func libraryRecordingInfoSheet(_ editor: RecordingInfoEditorSession) -> some View {
         RecordingInfoEditorView(
             confirmLabel: recordingInfoConfirmLabel(editor: editor, title: recordingInfoTitle, notes: recordingInfoNotes),
@@ -782,17 +813,6 @@ struct LibraryScreenView: View {
             await controller.refreshPlanSharingState()
             await reloadLibrary()
         }
-        var onSaveSharedCopy: (() async -> Void)? = nil
-        if currentCanvas.isSharedPlan {
-            onSaveSharedCopy = {
-                guard currentCanvas.canCopyOrExportCloudDocument else {
-                    showToast("Copying and exporting are disabled for this shared plan.")
-                    return
-                }
-                _ = try? await controller.saveSharedCanvasCopy(currentCanvas)
-                await reloadLibrary()
-            }
-        }
         return CanvasInfoSheetView(
             canvas: { canvasInfoEditor.savedCanvas ?? savedCanvas },
             title: $canvasInfoEditor.title,
@@ -820,7 +840,15 @@ struct LibraryScreenView: View {
                 }
             },
             onLeftSharedPlan: onLeftSharedPlan,
-            onSaveSharedCopy: onSaveSharedCopy,
+            onCreateCopy: { name, enableSync in
+                Task {
+                    await createCanvasCopy(
+                        currentCanvas,
+                        name: name,
+                        enableSync: enableSync
+                    )
+                }
+            },
             onCancel: cancelCanvasInfoDismiss,
             onDismiss: requestCanvasInfoDismiss,
             onApplyChanges: { try await applyCanvasInfoChanges() },

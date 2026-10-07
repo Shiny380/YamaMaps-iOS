@@ -173,6 +173,97 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(api.updatedDocumentIDs == ["cloud-plan"])
     }
 
+    @Test func creatingCanvasCopyDropsCloudAndPublishMetadata() throws {
+        let store = InMemorySavedCanvasStore()
+        let source = SavedCanvas(
+            id: "source-plan",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Original", notes: "Keep these notes"),
+            createdAtEpochMilliseconds: 1_000,
+            updatedAtEpochMilliseconds: 1_000,
+            drawings: [],
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "cloud-source",
+                cloudVersion: 4,
+                ownerUserID: "user-1",
+                syncStatus: .clean
+            ),
+            publish: SavedCanvasPublishState(
+                publishedDocumentID: "published-1",
+                publishedSlug: "original-plan",
+                publishedTitle: "Published original"
+            )
+        )
+        try store.saveCanvas(source)
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: FakeGeoJSONPrivateCloudDataSource(),
+            scheduleTask: { _ in },
+            nowProvider: { 2_000 },
+            uuidProvider: { "copy-plan" }
+        )
+
+        let copied = try coordinator.createCanvasCopyAndScheduleSync(
+            userID: "user-1",
+            source: source,
+            name: "Original - Copy",
+            enableSync: false
+        )
+
+        #expect(copied.id == "copy-plan")
+        #expect(copied.name == "Original - Copy")
+        #expect(copied.notes == "Keep these notes")
+        #expect(!copied.cloud.syncEnabled)
+        #expect(copied.cloud.cloudDocumentID == nil)
+        #expect(!copied.publish.isPublished)
+        #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "source-plan") != nil)
+        #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "copy-plan") != nil)
+    }
+
+    @Test func creatingCanvasCopyCanEnableFreshSync() throws {
+        let store = InMemorySavedCanvasStore()
+        let source = SavedCanvas(
+            id: "source-plan",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Original", notes: "notes"),
+            createdAtEpochMilliseconds: 1_000,
+            updatedAtEpochMilliseconds: 1_000,
+            drawings: [],
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "cloud-source",
+                cloudVersion: 4,
+                ownerUserID: "user-1",
+                syncStatus: .clean
+            ),
+            publish: SavedCanvasPublishState(publishedDocumentID: "published-1")
+        )
+        try store.saveCanvas(source)
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: FakeGeoJSONPrivateCloudDataSource(),
+            scheduleTask: { _ in },
+            nowProvider: { 2_000 },
+            uuidProvider: { "copy-plan" }
+        )
+
+        let copied = try coordinator.createCanvasCopyAndScheduleSync(
+            userID: "user-1",
+            source: source,
+            name: "Original - Copy",
+            enableSync: true
+        )
+
+        #expect(copied.cloud.syncEnabled)
+        #expect(copied.cloud.cloudDocumentID == nil)
+        #expect(copied.cloud.cloudSyncDirty)
+        #expect(copied.cloud.syncStatus == .dirty)
+        #expect(!copied.publish.isPublished)
+    }
+
     @Test func savingNewCanvasWithSyncCreatesNewCloudDocument() async throws {
         let store = InMemorySavedCanvasStore()
         let api = FakeGeoJSONPrivateCloudDataSource()

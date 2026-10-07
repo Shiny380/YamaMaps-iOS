@@ -70,6 +70,7 @@ struct MapScreenView: View {
     let onSaveCloudOnlyActivity: (CloudOnlyActivitySource, String, String) async throws -> SavedRouteRecording
     let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?, _ intent: CanvasSaveIntent) async throws -> SavedCanvas?
     let onSaveSharedCanvasCopy: (SavedCanvas) async throws -> SavedCanvas
+    let onCreateCanvasCopy: (SavedCanvas, String, Bool) async throws -> SavedCanvas
     let onRefreshPlanSharing: () async -> Void
     let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
     let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
@@ -194,6 +195,7 @@ struct MapScreenView: View {
         onSaveCloudOnlyActivity: @escaping (CloudOnlyActivitySource, String, String) async throws -> SavedRouteRecording,
         onSaveActiveCanvas: @escaping (_ name: String, _ notes: String?, _ overwriteCanvasID: String?, _ intent: CanvasSaveIntent) async throws -> SavedCanvas?,
         onSaveSharedCanvasCopy: @escaping (SavedCanvas) async throws -> SavedCanvas = { $0 },
+        onCreateCanvasCopy: @escaping (SavedCanvas, String, Bool) async throws -> SavedCanvas = { source, _, _ in source },
         onRefreshPlanSharing: @escaping () async -> Void = {},
         onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void,
         onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas,
@@ -260,6 +262,7 @@ struct MapScreenView: View {
         self.onSaveCloudOnlyActivity = onSaveCloudOnlyActivity
         self.onSaveActiveCanvas = onSaveActiveCanvas
         self.onSaveSharedCanvasCopy = onSaveSharedCanvasCopy
+        self.onCreateCanvasCopy = onCreateCanvasCopy
         self.onRefreshPlanSharing = onRefreshPlanSharing
         self.onApplyDraftCanvasInfo = onApplyDraftCanvasInfo
         self.onUpdateSavedCanvasInfo = onUpdateSavedCanvasInfo
@@ -293,6 +296,7 @@ struct MapScreenView: View {
                 onDeleteSavedCanvas: onDeleteSavedCanvas,
                 onSaveActiveCanvas: onSaveActiveCanvas,
                 onSaveSharedCanvasCopy: onSaveSharedCanvasCopy,
+                onCreateCanvasCopy: onCreateCanvasCopy,
                 onRefreshPlanSharing: onRefreshPlanSharing,
                 onApplyDraftCanvasInfo: onApplyDraftCanvasInfo,
                 onUpdateSavedCanvasInfo: onUpdateSavedCanvasInfo,

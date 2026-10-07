@@ -4,9 +4,11 @@ struct LibraryCanvasRowView: View {
     let row: LibraryCanvasRow
     let onOpenRequested: () -> Void
     let onExportRequested: () -> Void
+    var onCopyRequested: (SavedCanvas, String, Bool) -> Void = { _, _, _ in }
     let onInfoRequested: () -> Void
     let onDeleteRequested: () -> Void
     var isCurrent = false
+    @State private var isPresentingCopy = false
 
     var body: some View {
         LibraryItemRowView(
@@ -37,8 +39,24 @@ struct LibraryCanvasRowView: View {
         } menuContent: {
             Button("Export", systemImage: "square.and.arrow.up", action: onExportRequested)
                 .disabled(!row.canvas.canCopyOrExportCloudDocument)
+            Button("Create Copy", systemImage: "doc.on.doc") {
+                isPresentingCopy = true
+            }
+            .disabled(!row.canvas.canCopyOrExportCloudDocument)
             Button("Info", systemImage: "info.circle", action: onInfoRequested)
             Button("Delete", systemImage: "trash", role: .destructive, action: onDeleteRequested)
+        }
+        .sheet(isPresented: $isPresentingCopy) {
+            CanvasCopyDialogView(
+                sourceName: row.canvas.name,
+                onDismiss: { isPresentingCopy = false },
+                onConfirm: { name, enableSync in
+                    isPresentingCopy = false
+                    onCopyRequested(row.canvas, name, enableSync)
+                }
+            )
+            .presentationDetents([.height(260), .medium])
+            .presentationDragIndicator(.visible)
         }
     }
 }

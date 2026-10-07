@@ -40,6 +40,7 @@ struct CanvasInfoSheetView: View {
     var currentUserHasActivePro = false
     var onSharingProFeatureRequired: (GeoJSONSharingProFeature) -> Void = { _ in }
     var onLeftSharedPlan: () async -> Void = {}
+    var onCreateCopy: ((_ name: String, _ enableSync: Bool) -> Void)? = nil
     var onSaveSharedCopy: (() async -> Void)? = nil
     let onCancel: () -> Void
     let onDismiss: () -> Void
@@ -65,6 +66,7 @@ struct CanvasInfoSheetView: View {
     @State private var publishErrorMessage: String?
     @State private var isPresentingDisableSyncConfirmation = false
     @State private var isPresentingPublishDialog = false
+    @State private var isPresentingCopyDialog = false
     @State private var isEditingPublishMetadata = false
     @State private var editablePublishedTitle = ""
     @State private var editablePublishedDescription = ""
@@ -138,6 +140,17 @@ struct CanvasInfoSheetView: View {
                 )
 
                 CanvasInfoStatsSectionView(stats: stats)
+
+                if onCreateCopy != nil {
+                    Section("Actions") {
+                        Button {
+                            isPresentingCopyDialog = true
+                        } label: {
+                            Label("Create Copy", systemImage: "doc.on.doc")
+                        }
+                        .disabled(!currentCanvas.canCopyOrExportCloudDocument)
+                    }
+                }
 
                 if let cloudNotice = availability.cloudNotice {
                     Section("Cloud") {
@@ -235,6 +248,18 @@ struct CanvasInfoSheetView: View {
                         onPublishRequested: { isPresentingPublishDialog = true }
                     )
                 }
+            }
+            .sheet(isPresented: $isPresentingCopyDialog) {
+                CanvasCopyDialogView(
+                    sourceName: currentCanvas.name,
+                    onDismiss: { isPresentingCopyDialog = false },
+                    onConfirm: { name, enableSync in
+                        isPresentingCopyDialog = false
+                        onCreateCopy?(name, enableSync)
+                    }
+                )
+                .presentationDetents([.height(260), .medium])
+                .presentationDragIndicator(.visible)
             }
             .navigationTitle("Canvas info")
             .navigationBarTitleDisplayMode(.inline)

@@ -203,7 +203,12 @@ func canvasSaveDialogTitle() -> String {
 }
 
 func canvasSaveDialogSupportingText() -> String {
-    "A name is required. Saving with a different name creates a new canvas."
+    "A name is required."
+}
+
+func defaultCanvasCopyName(_ originalName: String) -> String {
+    let baseName = originalName.trimmingCharacters(in: .whitespacesAndNewlines)
+    return "\(baseName.isEmpty ? "Untitled" : baseName) - Copy"
 }
 
 func canvasInfoTitleFieldLabel() -> String {
@@ -648,6 +653,7 @@ struct CanvasPickerSheetView: View {
     let onImport: () -> Void
     let onCanvasSelected: (SavedCanvas) -> Void
     let onCanvasExportRequested: (SavedCanvas) -> Void
+    var onCanvasCopyRequested: (SavedCanvas, String, Bool) -> Void = { _, _, _ in }
     let onCanvasInfoRequested: (SavedCanvas) -> Void
     let onCanvasDeleteRequested: (SavedCanvas, Bool) async -> Void
     let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
@@ -687,6 +693,9 @@ struct CanvasPickerSheetView: View {
                                     row: local,
                                     onOpenRequested: { onCanvasSelected(local.canvas) },
                                     onExportRequested: { onCanvasExportRequested(local.canvas) },
+                                    onCopyRequested: { canvas, name, enableSync in
+                                        onCanvasCopyRequested(canvas, name, enableSync)
+                                    },
                                     onInfoRequested: {
                                         selectedCanvasInfo = local.canvas
                                         onCanvasInfoRequested(local.canvas)
@@ -741,6 +750,75 @@ struct CanvasPickerSheetView: View {
         )) {
             if let selectedCanvasInfo {
                 canvasInfoSheet(selectedCanvasInfo)
+            }
+        }
+    }
+}
+
+struct CanvasCopyDialogView: View {
+    let sourceName: String
+    let onDismiss: () -> Void
+    let onConfirm: (_ name: String, _ enableSync: Bool) -> Void
+
+    @State private var name: String
+    @State private var enableSync = false
+    @State private var nameSelection: TextSelection?
+    @FocusState private var isNameFocused: Bool
+
+    init(
+        sourceName: String,
+        onDismiss: @escaping () -> Void,
+        onConfirm: @escaping (_ name: String, _ enableSync: Bool) -> Void
+    ) {
+        self.sourceName = sourceName
+        self.onDismiss = onDismiss
+        self.onConfirm = onConfirm
+        _name = State(initialValue: defaultCanvasCopyName(sourceName))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Plan name", text: $name, selection: $nameSelection)
+                        .focused($isNameFocused)
+                        .textInputAutocapitalization(.sentences)
+                }
+                Section {
+                    Toggle("Enable Sync", isOn: $enableSync)
+                } footer: {
+                    Text("Create a separate cloud plan after creation.")
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Create Copy")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                isNameFocused = true
+            }
+            .onChange(of: isNameFocused) { _, isFocused in
+                guard isFocused else { return }
+                nameSelection = TextSelection(range: name.startIndex..<name.endIndex)
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        isNameFocused = false
+                    }
+                }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: onDismiss)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Create Copy") {
+                        onConfirm(
+                            name.trimmingCharacters(in: .whitespacesAndNewlines),
+                            enableSync
+                        )
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
             }
         }
     }

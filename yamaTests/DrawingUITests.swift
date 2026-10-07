@@ -285,7 +285,8 @@ struct DrawingUITests {
         #expect(canvasPickerOpenWIPLabel() == "Open current WIP")
         #expect(canvasPickerEmptyMessage() == "No saved canvases for this region yet.")
         #expect(canvasSaveDialogTitle() == "Save canvas")
-        #expect(canvasSaveDialogSupportingText() == "A name is required. Saving with a different name creates a new canvas.")
+        #expect(canvasSaveDialogSupportingText() == "A name is required.")
+        #expect(defaultCanvasCopyName("  Field notes  ") == "Field notes - Copy")
         #expect(canvasInfoTitleFieldLabel() == "Title")
         #expect(canvasInfoRequiredTitleMessage() == "Title is required for saved canvases.")
     }

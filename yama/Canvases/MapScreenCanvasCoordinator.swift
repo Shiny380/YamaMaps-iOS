@@ -28,6 +28,7 @@ final class MapScreenCanvasCoordinator {
         let onDeleteSavedCanvas: (SavedCanvas, Bool) async throws -> Void
         let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?, _ intent: CanvasSaveIntent) async throws -> SavedCanvas?
         var onSaveSharedCanvasCopy: (SavedCanvas) async throws -> SavedCanvas = { $0 }
+        var onCreateCanvasCopy: (SavedCanvas, String, Bool) async throws -> SavedCanvas = { source, _, _ in source }
         var onRefreshPlanSharing: () async -> Void = {}
         let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
         let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
@@ -487,6 +488,33 @@ final class MapScreenCanvasCoordinator {
             currentUserID: currentUserID,
             restrictions: summary.restrictions
         )
+    }
+
+    func createSavedCanvasCopy(
+        _ source: SavedCanvas,
+        name: String,
+        enableSync: Bool
+    ) {
+        guard source.canCopyOrExportCloudDocument else {
+            onShowToast("Copying and exporting are disabled for this shared plan.")
+            return
+        }
+        Task {
+            do {
+                let copy = try await dependencies.onCreateCanvasCopy(source, name, enableSync)
+                if !context.savedCanvases.contains(where: { $0.id == copy.id }) {
+                    context.savedCanvases.append(copy)
+                }
+                onShowToast("Plan copy created.")
+            } catch {
+                onShowToast(
+                    resolveSavedCanvasActionErrorMessage(
+                        error,
+                        fallback: "Couldn't create a copy right now."
+                    )
+                )
+            }
+        }
     }
 
     func saveSharedPlanCopy(_ targetCanvas: SavedCanvas? = nil) async {

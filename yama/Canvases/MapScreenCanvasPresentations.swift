@@ -32,6 +32,13 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                     onImport: coordinator.openCanvasImportPicker,
                     onCanvasSelected: coordinator.openSavedCanvas,
                     onCanvasExportRequested: coordinator.openSavedCanvasExport,
+                    onCanvasCopyRequested: { canvas, name, enableSync in
+                        coordinator.createSavedCanvasCopy(
+                            canvas,
+                            name: name,
+                            enableSync: enableSync
+                        )
+                    },
                     onCanvasInfoRequested: coordinator.openSavedCanvasInfo,
                     onCanvasDeleteRequested: coordinator.deleteSavedCanvas,
                     onCloudPlanOpenRequested: onCloudPlanOpenRequested,
@@ -197,8 +204,11 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
         } else {
             cloudNotice = nil
         }
+        let persistedCopyTarget = coordinator.context.savedCanvases.first {
+            $0.id == displayedCanvas().id
+        }
         var onSaveSharedCopy: (() async -> Void)? = nil
-        if displayedCanvas().isSharedPlan {
+        if persistedCopyTarget == nil && displayedCanvas().isSharedPlan {
             onSaveSharedCopy = { await coordinator.saveSharedPlanCopy(targetSavedCanvas) }
         }
         return AnyView(
@@ -226,6 +236,15 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                     }
                 },
                 onLeftSharedPlan: { await coordinator.handleLeftSharedPlan(targetSavedCanvas) },
+                onCreateCopy: persistedCopyTarget.map { source in
+                    { name, enableSync in
+                        coordinator.createSavedCanvasCopy(
+                            source,
+                            name: name,
+                            enableSync: enableSync
+                        )
+                    }
+                },
                 onSaveSharedCopy: onSaveSharedCopy,
                 onCancel: coordinator.cancelCanvasInfoDismiss,
                 onDismiss: coordinator.requestCanvasInfoDismiss,

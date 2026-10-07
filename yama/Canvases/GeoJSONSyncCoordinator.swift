@@ -638,6 +638,40 @@ final class GeoJSONSyncCoordinator {
         return restored
     }
 
+    func createCanvasCopyAndScheduleSync(
+        userID: String,
+        source: SavedCanvas,
+        name: String,
+        enableSync: Bool
+    ) throws -> SavedCanvas {
+        guard source.canCopyOrExportCloudDocument else {
+            throw GeoJSONSharedPlanError.copyRestricted
+        }
+        let now = nowProvider()
+        let copied = SavedCanvas(
+            id: uuidProvider(),
+            userID: userID,
+            regionID: source.regionID,
+            info: CanvasInfo(title: name, notes: source.notes),
+            createdAtEpochMilliseconds: now,
+            updatedAtEpochMilliseconds: now,
+            drawings: source.drawings,
+            cloud: enableSync
+                ? SavedCanvasCloudState(
+                    syncEnabled: true,
+                    cloudSyncDirty: true,
+                    syncStatus: .dirty
+                )
+                : SavedCanvasCloudState(),
+            publish: SavedCanvasPublishState()
+        )
+        try persistCanvas(copied)
+        if copied.cloud.syncEnabled {
+            scheduleSync(userID: userID, regionID: copied.regionID, canvasID: copied.id)
+        }
+        return copied
+    }
+
     func saveCanvasAndScheduleSync(
         userID: String,
         regionID: String,
