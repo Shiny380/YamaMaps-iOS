@@ -72,6 +72,90 @@ struct MapStyleRuntimeParserTests {
         #expect(runtime.tileSources["unused-vector"] == nil)
     }
 
+    @Test func parsesOptionalCustomSourceLabelsWithFormatterFallback() throws {
+        let styleJSON = #"""
+        {
+          "sources": {
+            "terrain-rgb": {
+              "type": "raster-dem"
+            },
+            "mapbox-satellite": {
+              "type": "raster"
+            },
+            "base_map": {
+              "type": "vector"
+            }
+          },
+          "source-labels": {
+            "terrain-rgb": "Terrain",
+            "mapbox-satellite": "Satellite"
+          },
+          "layer-groups": {
+            "satellite": {
+              "label": "Satellite",
+              "layers": ["satellite-layer"]
+            },
+            "base": {
+              "label": "Base",
+              "layers": ["base-layer"]
+            }
+          },
+          "layers": [
+            {
+              "id": "satellite-layer",
+              "source": "mapbox-satellite"
+            },
+            {
+              "id": "base-layer",
+              "source": "base_map"
+            }
+          ]
+        }
+        """#
+
+        let runtime = try parseStyleRuntime(styleJSON: styleJSON)
+
+        #expect(runtime.tileSources["terrain-rgb"]?.label == "Terrain")
+        #expect(runtime.tileSources["mapbox-satellite"]?.label == "Satellite")
+        #expect(runtime.tileSources["base_map"]?.label == "Base Map")
+    }
+
+    @Test func sourceLabelsObjectIsOptionalAndInvalidValuesFallBack() throws {
+        let styleWithoutLabels = #"""
+        {
+          "sources": {
+            "terrain-rgb": {
+              "type": "raster-dem"
+            }
+          },
+          "layers": []
+        }
+        """#
+        let styleWithInvalidLabels = #"""
+        {
+          "sources": {
+            "terrain-rgb": {
+              "type": "raster-dem"
+            },
+            "mapbox-satellite": {
+              "type": "raster-dem"
+            }
+          },
+          "source-labels": {
+            "terrain-rgb": "   ",
+            "mapbox-satellite": 123
+          },
+          "layers": []
+        }
+        """#
+
+        let noLabelsRuntime = try parseStyleRuntime(styleJSON: styleWithoutLabels)
+        #expect(noLabelsRuntime.tileSources["terrain-rgb"]?.label == "Terrain Rgb")
+        let invalidRuntime = try parseStyleRuntime(styleJSON: styleWithInvalidLabels)
+        #expect(invalidRuntime.tileSources["terrain-rgb"]?.label == "Terrain Rgb")
+        #expect(invalidRuntime.tileSources["mapbox-satellite"]?.label == "Mapbox Satellite")
+    }
+
     @Test func rasterSourceWithMultipleLayersThrows() {
         let styleJSON = #"""
         {
