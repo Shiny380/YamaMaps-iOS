@@ -39,7 +39,9 @@ struct MapScreenCanvasPresentationsModifier: ViewModifier {
                             enableSync: enableSync
                         )
                     },
-                    onCanvasInfoRequested: coordinator.openSavedCanvasInfo,
+                    onCanvasInfoRequested: { canvas in
+                        coordinator.openSavedCanvasInfo(canvas)
+                    },
                     onCanvasDeleteRequested: coordinator.deleteSavedCanvas,
                     onCloudPlanOpenRequested: onCloudPlanOpenRequested,
                     onCloudPlanRestoreRequested: { row in
