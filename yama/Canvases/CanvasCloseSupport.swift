@@ -28,15 +28,7 @@ func resolveCanvasCloseSaveDecision(
     let requestedName = normalizedCurrentName.isEmpty ? fallbackSavedName : normalizedCurrentName
     let shouldOverwriteCurrent = currentCanvasID != nil &&
         !requestedName.isEmpty &&
-        savedCanvas != nil &&
-        (
-            normalizedCurrentName.isEmpty ||
-                resolveCanvasIDForSave(
-                    currentCanvasID: currentCanvasID,
-                    currentCanvasName: savedCanvas?.name,
-                    requestedName: requestedName
-                ) != nil
-        )
+        savedCanvas != nil
 
     return CanvasCloseSaveDecision(
         shouldOverwriteCurrent: shouldOverwriteCurrent,

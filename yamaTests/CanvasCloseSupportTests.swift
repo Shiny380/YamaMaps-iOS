@@ -125,7 +125,7 @@ struct CanvasCloseSupportTests {
 
         #expect(unchanged == CanvasCloseSaveDecision(shouldOverwriteCurrent: true, requestedName: "Ridge"))
         #expect(blankDraftName == CanvasCloseSaveDecision(shouldOverwriteCurrent: true, requestedName: "Ridge"))
-        #expect(renamed == CanvasCloseSaveDecision(shouldOverwriteCurrent: false, requestedName: "New name"))
+        #expect(renamed == CanvasCloseSaveDecision(shouldOverwriteCurrent: true, requestedName: "New name"))
     }
 
     @Test func resolveCanvasCloseDialogPrefillNameFallsBackToSavedName() {
