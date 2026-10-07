@@ -27,6 +27,24 @@ struct CommunityCanvasOpenPayload: Equatable, Sendable, Codable {
     var author: GeoJSONPublishedAuthor? = nil
 }
 
+func shouldAutoOpenCommunityPlanInfo(
+    notes: String,
+    authorUserID: String?,
+    currentUserID: String?
+) -> Bool {
+    guard !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+          let currentUserID = currentUserID?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !currentUserID.isEmpty else {
+        return false
+    }
+
+    guard let authorUserID = authorUserID?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !authorUserID.isEmpty else {
+        return true
+    }
+    return authorUserID != currentUserID
+}
+
 func resolvePendingCommunityMapOpenAction(
     request: PendingCommunityMapOpenRequest?,
     activeCanvasRegionID: String?

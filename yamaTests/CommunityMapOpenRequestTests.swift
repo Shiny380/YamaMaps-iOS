@@ -3,6 +3,39 @@ import Testing
 
 @MainActor
 struct CommunityMapOpenRequestTests {
+    @Test func communityPlanInfoAutoOpenTreatsMissingAuthorAsExternal() {
+        #expect(shouldAutoOpenCommunityPlanInfo(
+            notes: "Important notes",
+            authorUserID: nil,
+            currentUserID: "viewer"
+        ))
+        #expect(shouldAutoOpenCommunityPlanInfo(
+            notes: "Important notes",
+            authorUserID: "   ",
+            currentUserID: "viewer"
+        ))
+        #expect(shouldAutoOpenCommunityPlanInfo(
+            notes: "Important notes",
+            authorUserID: "owner",
+            currentUserID: "viewer"
+        ))
+        #expect(!shouldAutoOpenCommunityPlanInfo(
+            notes: "Important notes",
+            authorUserID: "owner",
+            currentUserID: "owner"
+        ))
+        #expect(!shouldAutoOpenCommunityPlanInfo(
+            notes: "   ",
+            authorUserID: nil,
+            currentUserID: "viewer"
+        ))
+        #expect(!shouldAutoOpenCommunityPlanInfo(
+            notes: "Important notes",
+            authorUserID: nil,
+            currentUserID: nil
+        ))
+    }
+
     @Test func resolvePendingCommunityMapOpenActionWaitsForTargetRegion() throws {
         let request = PendingCommunityMapOpenRequest(
             requestToken: 1,

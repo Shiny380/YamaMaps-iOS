@@ -1301,9 +1301,9 @@ struct MapScreenView: View {
                     setActivityState: onActivityStateChange
                 )
                 onPresentSheet(nil)
-                if shouldAutoOpenExternalPlanInfo(
+                if shouldAutoOpenCommunityPlanInfo(
                     notes: communityCanvas.notes,
-                    ownerUserID: communityCanvas.author?.userID,
+                    authorUserID: communityCanvas.author?.userID,
                     currentUserID: currentUserID
                 ) {
                     canvasCoordinator.openCanvasInfoEditor(prefersCompactPresentation: true)
