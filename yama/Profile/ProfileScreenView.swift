@@ -6,7 +6,7 @@ import UIKit
 struct ProfileScreenView: View {
     @Bindable var model: ProfileScreenModel
     let isOffline: Bool
-    let onOpenSettings: () -> Void = {}
+    let onOpenSettings: () -> Void
 
     @Environment(\.openURL) private var openURL
     @State private var selectedPhotoItem: PhotosPickerItem?
