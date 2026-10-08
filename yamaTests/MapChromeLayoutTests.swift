@@ -96,7 +96,7 @@ struct MapChromeLayoutTests {
         #expect(style.backgroundOpacity == 1)
     }
 
-    @Test func mapBackButtonUsesOppositeBottomCornerForRightDock() {
+    @Test func mapBackButtonHidesBesideWideRightDockAccessory() {
         #expect(
             resolveMapBackButtonPlacement(
                 actionDockSide: .bottomRight,
@@ -104,7 +104,7 @@ struct MapChromeLayoutTests {
                 isActionDockExpanded: false,
                 showsActionArea: true,
                 hasWideActionAccessory: true
-            ) == .bottomLeading
+            ) == .hidden
         )
     }
 
