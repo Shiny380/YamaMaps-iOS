@@ -12,7 +12,7 @@ extension MainMenuTab {
         case .regions:
             MainMenuTabPresentation(
                 title: "Regions",
-                systemImage: "map",
+                systemImage: "globe.badge.magnifyingglass",
                 placeholderMessage: nil
             )
         case .library:
