@@ -21,6 +21,12 @@ extension MainMenuTab {
                 systemImage: "books.vertical",
                 placeholderMessage: nil
             )
+        case .map:
+            MainMenuTabPresentation(
+                title: "Map",
+                systemImage: "map.fill",
+                placeholderMessage: nil
+            )
         case .community:
             MainMenuTabPresentation(
                 title: "Community",

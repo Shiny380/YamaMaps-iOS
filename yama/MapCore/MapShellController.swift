@@ -178,7 +178,7 @@ final class MapShellController: CommunityMapOpenHandling {
             userID: user.id,
             currentRegionFilter: resolveCurrentCommunityRegionFilter()
         )
-        if selectedMainMenuTab == .community {
+        if effectiveNonMapTab == .community {
             communityLoadTask?.cancel()
             communityLoadTask = Task { [weak model] in
                 await model?.ensureLoaded()
@@ -205,6 +205,12 @@ final class MapShellController: CommunityMapOpenHandling {
     private(set) var activeShellRoute: AppShellRoute = .mainMenu
     private(set) var selectedMainMenuTab: MainMenuTab = .regions
     private(set) var mapReturnTab: MainMenuTab = .regions
+    private var effectiveNonMapTab: MainMenuTab {
+        guard selectedMainMenuTab == .map else {
+            return selectedMainMenuTab
+        }
+        return mapReturnTab == .map ? .regions : mapReturnTab
+    }
     private(set) var selectedRegionsTab: RegionsTab = .online
     private(set) var selectedTarget: SelectedMapTarget?
     private(set) var regionNavigationNonce: Int = 0
@@ -724,7 +730,7 @@ final class MapShellController: CommunityMapOpenHandling {
         }
 
         if shouldSyncCommunityContext {
-            scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
+            scheduleCommunityContextSync(loadIfNeeded: effectiveNonMapTab == .community)
         }
     }
 
@@ -761,8 +767,13 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     func showMainMenu() {
-        tutorialCoordinator.dismissForRouteChange()
-        activeShellRoute = .mainMenu
+        let destination: MainMenuTab
+        if selectedMainMenuTab == .map {
+            destination = mapReturnTab == .map ? .regions : mapReturnTab
+        } else {
+            destination = selectedMainMenuTab
+        }
+        selectMainMenuTab(destination)
     }
 
     func startMainMenuTutorial() {
@@ -770,13 +781,11 @@ final class MapShellController: CommunityMapOpenHandling {
     }
 
     func returnToMainMenuFromMap() {
-        selectMainMenuTab(mapReturnTab)
         showMainMenu()
     }
 
     func showMapScreen() {
-        activeShellRoute = .map
-        tutorialCoordinator.startIfEligible(TutorialDefinitions.mapBasics, route: .map)
+        selectMainMenuTab(.map)
     }
 
     func openOnlineRegionFromRegions(_ region: NavRegion) {
@@ -784,7 +793,6 @@ final class MapShellController: CommunityMapOpenHandling {
               let target = SelectedOnlineMapTarget(regionID: region.id) else {
             return
         }
-        setMapReturnTab(selectedMainMenuTab)
         selectTarget(.online(target))
         showMapScreen()
     }
@@ -794,14 +802,13 @@ final class MapShellController: CommunityMapOpenHandling {
               let target = region.selectedTarget else {
             return
         }
-        setMapReturnTab(selectedMainMenuTab)
         selectTarget(.offline(target))
         showMapScreen()
     }
 
     func refreshOfflineRegions() async {
         offlineRegions = await currentOfflineRegions()
-        scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
+        scheduleCommunityContextSync(loadIfNeeded: effectiveNonMapTab == .community)
     }
 
     func loadLibraryContentIfNeeded() async {
@@ -1222,7 +1229,7 @@ final class MapShellController: CommunityMapOpenHandling {
             }
             for await regions in observeOfflineRegions() {
                 self.offlineRegions = regions
-                self.scheduleCommunityContextSync(loadIfNeeded: self.selectedMainMenuTab == .community)
+                self.scheduleCommunityContextSync(loadIfNeeded: self.effectiveNonMapTab == .community)
             }
         }
     }
@@ -1243,7 +1250,7 @@ final class MapShellController: CommunityMapOpenHandling {
 
         do {
             offlineRegions = try await createOfflineRegion(request)
-            scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
+            scheduleCommunityContextSync(loadIfNeeded: effectiveNonMapTab == .community)
         } catch {
             errorMessage = Self.offlineRegionCreateFailureMessage
         }
@@ -1297,7 +1304,7 @@ final class MapShellController: CommunityMapOpenHandling {
     func renameOfflineRegionFromRegions(_ region: OfflineRegionListItem, requestedName: String) async -> Bool {
         do {
             offlineRegions = try await renameOfflineRegion(region, requestedName)
-            scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
+            scheduleCommunityContextSync(loadIfNeeded: effectiveNonMapTab == .community)
             return true
         } catch {
             errorMessage = "Failed to rename offline region"
@@ -1308,7 +1315,7 @@ final class MapShellController: CommunityMapOpenHandling {
     func deleteOfflineRegionFromRegions(_ region: OfflineRegionListItem) async {
         do {
             offlineRegions = try await deleteOfflineRegion(region)
-            scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
+            scheduleCommunityContextSync(loadIfNeeded: effectiveNonMapTab == .community)
             if case let .offline(target) = selectedTarget, target.offlineRegionID == region.id {
                 selectTarget(nil)
             }
@@ -1423,26 +1430,46 @@ final class MapShellController: CommunityMapOpenHandling {
         } else {
             refreshSavedCanvasesForSelectedRegion()
         }
-        scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
+        scheduleCommunityContextSync(loadIfNeeded: effectiveNonMapTab == .community)
         runSceneOpenEffects()
         persistSessionSnapshot()
     }
 
     func selectMainMenuTab(_ tab: MainMenuTab) {
-        guard selectedMainMenuTab != tab else {
-            return
+        let previousTab = selectedMainMenuTab
+        let nextRoute: AppShellRoute = tab == .map ? .map : .mainMenu
+        let didChangeTab = previousTab != tab
+        let didChangeRoute = activeShellRoute != nextRoute
+
+        if tab == .map, previousTab != .map {
+            mapReturnTab = previousTab
         }
+
         selectedMainMenuTab = tab
-        if tab == .regions {
-            startMainMenuTutorial()
-        } else if tab == .community {
-            scheduleCommunityContextSync(loadIfNeeded: true)
+        activeShellRoute = nextRoute
+
+        if didChangeRoute {
+            tutorialCoordinator.dismissForRouteChange()
         }
-        persistSessionSnapshot()
+
+        switch tab {
+        case .regions:
+            startMainMenuTutorial()
+        case .community:
+            scheduleCommunityContextSync(loadIfNeeded: true)
+        case .map:
+            tutorialCoordinator.startIfEligible(TutorialDefinitions.mapBasics, route: .map)
+        case .library, .profile:
+            break
+        }
+
+        if didChangeTab || didChangeRoute {
+            persistSessionSnapshot()
+        }
     }
 
     func setMapReturnTab(_ tab: MainMenuTab) {
-        guard mapReturnTab != tab else {
+        guard tab != .map, mapReturnTab != tab else {
             return
         }
         mapReturnTab = tab
@@ -2603,7 +2630,6 @@ final class MapShellController: CommunityMapOpenHandling {
         if let offlineRegion = offlineRegions.first(where: { $0.sourceRegionID == normalizedRegionID }),
            canAccessOfflineRegion(offlineRegion),
            let target = offlineRegion.selectedTarget {
-            setMapReturnTab(selectedMainMenuTab)
             selectTarget(.offline(target))
             showMapScreen()
             return .offline
@@ -2688,7 +2714,7 @@ final class MapShellController: CommunityMapOpenHandling {
             refreshRemoteActivityInferenceIfNeeded()
             refreshRemotePlanCacheInferenceIfNeeded()
             syncRegionBrowserState()
-            scheduleCommunityContextSync(loadIfNeeded: selectedMainMenuTab == .community)
+            scheduleCommunityContextSync(loadIfNeeded: effectiveNonMapTab == .community)
             if result.changed {
                 preferredOnlineStyleIDsByRegion = [:]
             }

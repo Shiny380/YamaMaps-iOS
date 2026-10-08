@@ -20,6 +20,35 @@ extension MapActionDockSide {
     }
 }
 
+enum MapBackButtonPlacement: Equatable, Sendable {
+    case hidden
+    case bottomLeading
+    case afterActionArea
+}
+
+func resolveMapBackButtonPlacement(
+    actionDockSide: MapActionDockSide,
+    activityState: MapActivityState,
+    isActionDockExpanded: Bool,
+    showsActionArea: Bool,
+    hasWideActionAccessory: Bool
+) -> MapBackButtonPlacement {
+    guard activityState == .default, !isActionDockExpanded else {
+        return .hidden
+    }
+
+    guard showsActionArea else {
+        return .bottomLeading
+    }
+
+    switch actionDockSide {
+    case .bottomRight:
+        return .bottomLeading
+    case .bottomLeft:
+        return hasWideActionAccessory ? .hidden : .afterActionArea
+    }
+}
+
 struct MapSceneChromePlacementState: Equatable, Sendable {
     let actionDockSide: MapActionDockSide
     let showsConnectionBanner: Bool

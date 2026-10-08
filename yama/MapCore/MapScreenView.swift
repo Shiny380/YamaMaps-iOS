@@ -2639,6 +2639,29 @@ private struct MapScreenChromeView: View {
         MapSceneChromeStatusState(input: input)
     }
 
+    private var hasWideActionAccessory: Bool {
+        shouldShowBrowseSelectedDrawingPalette(
+            activityState: input.uiState.activityState,
+            isActionDockExpanded: actionDockState.isExpanded,
+            isDrawingCanvasVisible: input.uiState.isDrawingCanvasVisible,
+            selectedDrawing: selectedDrawing
+        ) || shouldShowSavedRoutePalette(
+            activityState: input.uiState.activityState,
+            isActionDockExpanded: actionDockState.isExpanded,
+            displayedSavedRoute: displayedSavedRecording
+        )
+    }
+
+    private var backButtonPlacement: MapBackButtonPlacement {
+        resolveMapBackButtonPlacement(
+            actionDockSide: chromePlacement.actionDockSide,
+            activityState: input.uiState.activityState,
+            isActionDockExpanded: actionDockState.isExpanded,
+            showsActionArea: chromePlacement.showsActionArea,
+            hasWideActionAccessory: hasWideActionAccessory
+        )
+    }
+
     var body: some View {
         ZStack {
             VStack(spacing: 0) {
@@ -2714,6 +2737,12 @@ private struct MapScreenChromeView: View {
                     )
             }
 
+            if backButtonPlacement == .bottomLeading {
+                mapBackButton
+                    .padding(16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            }
+
             if let toastMessage {
                 MapSceneToastView(message: toastMessage)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -2783,7 +2812,7 @@ private struct MapScreenChromeView: View {
             onLocationTap: onLocationTap
         )
 
-        ZStack(alignment: chromePlacement.actionDockSide.actionAreaAlignment) {
+        let actionArea = ZStack(alignment: chromePlacement.actionDockSide.actionAreaAlignment) {
             if actionDockState.isExpanded {
                 Color.clear
                     .contentShape(Rectangle())
@@ -2861,6 +2890,27 @@ private struct MapScreenChromeView: View {
                 dock
             }
         }
+
+        if backButtonPlacement == .afterActionArea {
+            HStack(alignment: .bottom, spacing: 8) {
+                actionArea
+                mapBackButton
+            }
+        } else {
+            actionArea
+        }
+    }
+
+    private var mapBackButton: some View {
+        Button(action: onBack) {
+            Image(systemName: "chevron.backward")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(MapChromeStyle.foreground)
+                .frame(width: MapChromeLayout.utilityButtonSize, height: MapChromeLayout.utilityButtonSize)
+                .background(MapChromeStyle.secondaryBackground, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back")
     }
 
     @ViewBuilder

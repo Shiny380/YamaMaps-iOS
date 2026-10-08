@@ -111,20 +111,11 @@ private struct AppShellRouteHostView: View {
 
     var body: some View {
         TutorialOverlayHost(coordinator: controller.tutorialCoordinator) {
-            Group {
-                switch controller.activeShellRoute {
-                case .mainMenu:
-                    MainMenuShellView(
-                        controller: controller,
-                        onSubmitFeedback: onSubmitFeedback,
-                        onSignOut: onSignOut
-                    )
-                case .map:
-                    NavigationStack {
-                        MapScreenRouteView(controller: controller)
-                    }
-                }
-            }
+            MainMenuShellView(
+                controller: controller,
+                onSubmitFeedback: onSubmitFeedback,
+                onSignOut: onSignOut
+            )
         }
         .task(id: pendingExternalOpenURL) {
             guard let pendingExternalOpenURL else {
@@ -326,6 +317,17 @@ private struct MainMenuShellView: View {
                 MainMenuNavigationContainer {
                     LibraryScreenView(controller: controller)
                 }
+            }
+
+            Tab(
+                MainMenuTab.map.presentation.title,
+                systemImage: MainMenuTab.map.presentation.systemImage,
+                value: MainMenuTab.map
+            ) {
+                NavigationStack {
+                    MapScreenRouteView(controller: controller)
+                }
+                .toolbar(.hidden, for: .tabBar)
             }
 
             Tab(value: MainMenuTab.community) {

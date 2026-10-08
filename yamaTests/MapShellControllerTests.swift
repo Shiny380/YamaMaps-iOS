@@ -96,14 +96,17 @@ struct MapShellControllerTests {
         )
 
         controller.selectMainMenuTab(.profile)
-        controller.setMapReturnTab(.library)
         controller.selectTarget(.online(selectedTarget))
         controller.showMapScreen()
+
+        #expect(controller.activeShellRoute == .map)
+        #expect(controller.selectedMainMenuTab == .map)
+        #expect(controller.mapReturnTab == .profile)
 
         controller.returnToMainMenuFromMap()
 
         #expect(controller.activeShellRoute == .mainMenu)
-        #expect(controller.selectedMainMenuTab == .library)
+        #expect(controller.selectedMainMenuTab == .profile)
         #expect(controller.selectedTarget == .online(selectedTarget))
     }
 
@@ -131,6 +134,7 @@ struct MapShellControllerTests {
         controller.openOnlineRegionFromRegions(region)
 
         #expect(controller.activeShellRoute == .map)
+        #expect(controller.selectedMainMenuTab == .map)
         #expect(controller.mapReturnTab == .library)
         #expect(controller.selectedTarget == .online(SelectedOnlineMapTarget(regionID: "region-1")!))
 
@@ -138,6 +142,93 @@ struct MapShellControllerTests {
 
         #expect(controller.activeShellRoute == .mainMenu)
         #expect(controller.selectedMainMenuTab == .library)
+    }
+
+    @Test func selectingMapTabPreservesTargetAndCameraSessionIdentity() throws {
+        let selectedTarget = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+        let camera = SavedMapCamera(
+            latitude: -36.45,
+            longitude: 148.26,
+            zoom: 11,
+            bearing: 23,
+            pitch: 35
+        )
+
+        let mapOpenKey = try #require(MapOpenKey(target: .online(selectedTarget)))
+        controller.selectTarget(.online(selectedTarget))
+        controller.updateCamera(camera, for: mapOpenKey)
+        let nonceBeforeTabSwitch = controller.regionNavigationNonce
+
+        controller.selectMainMenuTab(.library)
+        controller.selectMainMenuTab(.map)
+
+        #expect(controller.selectedTarget == .online(selectedTarget))
+        #expect(controller.regionNavigationNonce == nonceBeforeTabSwitch)
+        #expect(controller.getSavedCamera(for: mapOpenKey) == camera)
+        #expect(controller.mapReturnTab == .library)
+    }
+
+    @Test func changingRegionWhileAlreadyOnMapKeepsPreviousReturnTab() {
+        let firstRegion = NavRegion(
+            id: "region-1",
+            name: "Region One",
+            bounds: RegionBounds(north: 1, east: 1, south: 0, west: 0),
+            available: true,
+            subRegions: [],
+            availableStyleIDs: [],
+            defaultStyleID: nil,
+            info: nil
+        )
+        let secondRegion = NavRegion(
+            id: "region-2",
+            name: "Region Two",
+            bounds: RegionBounds(north: 2, east: 2, south: 1, west: 1),
+            available: true,
+            subRegions: [],
+            availableStyleIDs: [],
+            defaultStyleID: nil,
+            info: nil
+        )
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        controller.selectMainMenuTab(.library)
+        controller.openOnlineRegionFromRegions(firstRegion)
+        controller.openOnlineRegionFromRegions(secondRegion)
+
+        #expect(controller.selectedMainMenuTab == .map)
+        #expect(controller.mapReturnTab == .library)
+        #expect(controller.selectedTarget == .online(SelectedOnlineMapTarget(regionID: "region-2")!))
+    }
+
+    @Test func mapCannotBecomeItsOwnReturnTab() {
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        controller.setMapReturnTab(.profile)
+        controller.setMapReturnTab(.map)
+
+        #expect(controller.mapReturnTab == .profile)
     }
 
     @Test func openingOnlineRegionKeepsOnlineTargetWhenServerIsUnavailable() async {
