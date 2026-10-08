@@ -41,11 +41,15 @@ func resolveMapBackButtonPlacement(
         return .bottomLeading
     }
 
+    guard !hasWideActionAccessory else {
+        return .hidden
+    }
+
     switch actionDockSide {
     case .bottomRight:
         return .bottomLeading
     case .bottomLeft:
-        return hasWideActionAccessory ? .hidden : .afterActionArea
+        return .afterActionArea
     }
 }
 
