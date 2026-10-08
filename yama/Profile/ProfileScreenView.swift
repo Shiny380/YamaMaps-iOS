@@ -23,7 +23,7 @@ struct ProfileScreenView: View {
             }
         }
         .navigationTitle(navigationTitle)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .toolbar {
             if model.editor != nil {
                 ToolbarItem(placement: .topBarLeading) {
