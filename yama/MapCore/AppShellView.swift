@@ -297,6 +297,8 @@ private struct MainMenuShellView: View {
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onSignOut: () async -> Void
 
+    @State private var isProfileSettingsPresented = false
+
     private var selectedTab: Binding<MainMenuTab> {
         Binding(
             get: { controller.selectedMainMenuTab },
@@ -354,48 +356,44 @@ private struct MainMenuShellView: View {
                 systemImage: MainMenuTab.profile.presentation.systemImage,
                 value: MainMenuTab.profile
             ) {
-                MainMenuNavigationContainer {
-                    if let model = controller.profileScreenModel {
-                        ProfileScreenView(
-                            model: model,
-                            isOffline: controller.hasServerConnectionIssue
-                        )
-                    } else {
-                        PlaceholderFeatureScreen(
-                            title: "Profile",
-                            systemImage: "person.crop.circle",
-                            message: "Profile is unavailable."
+                NavigationStack {
+                    Group {
+                        if let model = controller.profileScreenModel {
+                            ProfileScreenView(
+                                model: model,
+                                isOffline: controller.hasServerConnectionIssue,
+                                onOpenSettings: { isProfileSettingsPresented = true }
+                            )
+                        } else {
+                            PlaceholderFeatureScreen(
+                                title: "Profile",
+                                systemImage: "person.crop.circle",
+                                message: "Profile is unavailable."
+                            )
+                        }
+                    }
+                    .navigationDestination(isPresented: $isProfileSettingsPresented) {
+                        SettingsScreenView(
+                            state: controller.settingsState,
+                            showsSubscription: controller.areSubscriptionsEnabled,
+                            subscriptionStatus: controller.subscriptionStatus,
+                            isPro: controller.hasActiveProEntitlement,
+                            onOpenSubscription: controller.presentSubscriptionOptions,
+                            onSubmitFeedback: onSubmitFeedback,
+                            onActionDockSideChange: controller.setActionDockSide,
+                            onActiveColorPresetChange: controller.setActiveColorPreset,
+                            onAutomaticActivitySyncChange: controller.setAutomaticActivitySync,
+                            onApplyServerBaseURL: controller.applyDebugServerBaseURLOverride,
+                            onResetServerBaseURL: controller.resetDebugServerBaseURLOverride,
+                            onResetSavedCameras: controller.resetSavedCameras,
+                            onResetTutorials: controller.resetTutorials,
+                            onSignOut: onSignOut,
+                            onDeleteAccount: {
+                                try await controller.deleteAccount()
+                                await onSignOut()
+                            }
                         )
                     }
-                }
-            }
-
-            Tab(
-                MainMenuTab.settings.presentation.title,
-                systemImage: MainMenuTab.settings.presentation.systemImage,
-                value: MainMenuTab.settings
-            ) {
-                MainMenuNavigationContainer {
-                    SettingsScreenView(
-                        state: controller.settingsState,
-                        showsSubscription: controller.areSubscriptionsEnabled,
-                        subscriptionStatus: controller.subscriptionStatus,
-                        isPro: controller.hasActiveProEntitlement,
-                        onOpenSubscription: controller.presentSubscriptionOptions,
-                        onSubmitFeedback: onSubmitFeedback,
-                        onActionDockSideChange: controller.setActionDockSide,
-                        onActiveColorPresetChange: controller.setActiveColorPreset,
-                        onAutomaticActivitySyncChange: controller.setAutomaticActivitySync,
-                        onApplyServerBaseURL: controller.applyDebugServerBaseURLOverride,
-                        onResetServerBaseURL: controller.resetDebugServerBaseURLOverride,
-                        onResetSavedCameras: controller.resetSavedCameras,
-                        onResetTutorials: controller.resetTutorials,
-                        onSignOut: onSignOut,
-                        onDeleteAccount: {
-                            try await controller.deleteAccount()
-                            await onSignOut()
-                        }
-                    )
                 }
             }
         }

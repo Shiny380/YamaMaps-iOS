@@ -6,6 +6,7 @@ import UIKit
 struct ProfileScreenView: View {
     @Bindable var model: ProfileScreenModel
     let isOffline: Bool
+    let onOpenSettings: () -> Void = {}
 
     @Environment(\.openURL) private var openURL
     @State private var selectedPhotoItem: PhotosPickerItem?
@@ -37,15 +38,22 @@ struct ProfileScreenView: View {
                     }
                     .disabled(!editingEnabled)
                 }
-            } else if model.profile != nil {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        model.beginEdit()
-                    } label: {
-                        Image(systemName: "pencil")
+            } else {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if model.profile != nil {
+                        Button {
+                            model.beginEdit()
+                        } label: {
+                            Image(systemName: "pencil")
+                        }
+                        .accessibilityLabel("Edit profile")
+                        .disabled(isOffline || model.isDeleting)
                     }
-                    .accessibilityLabel("Edit profile")
-                    .disabled(isOffline || model.isDeleting)
+
+                    Button(action: onOpenSettings) {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("Settings")
                 }
             }
         }

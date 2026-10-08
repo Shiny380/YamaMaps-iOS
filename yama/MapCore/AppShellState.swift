@@ -5,7 +5,6 @@ enum MainMenuTab: String, Equatable, Hashable, Sendable, Codable {
     case library
     case community
     case profile
-    case settings
 }
 
 enum RegionsTab: String, Equatable, Sendable, Codable {

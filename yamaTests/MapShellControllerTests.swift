@@ -95,7 +95,7 @@ struct MapShellControllerTests {
             refreshStyles: { [] }
         )
 
-        controller.selectMainMenuTab(.settings)
+        controller.selectMainMenuTab(.profile)
         controller.setMapReturnTab(.library)
         controller.selectTarget(.online(selectedTarget))
         controller.showMapScreen()
@@ -435,7 +435,7 @@ struct MapShellControllerTests {
         let store = StubMapSessionStore(
             snapshot: MapSessionSnapshot(
                 selectedMainMenuTab: .library,
-                mapReturnTab: .settings,
+                mapReturnTab: .profile,
                 selectedRegionsTab: .offline
             )
         )
@@ -450,7 +450,7 @@ struct MapShellControllerTests {
         )
 
         #expect(controller.selectedMainMenuTab == .regions)
-        #expect(controller.mapReturnTab == .settings)
+        #expect(controller.mapReturnTab == .profile)
         #expect(controller.selectedRegionsTab == .offline)
     }
 
@@ -481,16 +481,16 @@ struct MapShellControllerTests {
         )
 
         controller.selectMainMenuTab(.library)
-        controller.setMapReturnTab(.settings)
+        controller.setMapReturnTab(.profile)
         controller.selectRegionsTab(.offline)
 
         #expect(controller.selectedMainMenuTab == .library)
-        #expect(controller.mapReturnTab == .settings)
+        #expect(controller.mapReturnTab == .profile)
         #expect(controller.selectedRegionsTab == .offline)
         let savedSnapshot = try #require(store.savedSnapshots.last)
         let persistedSnapshot = try #require(savedSnapshot)
         #expect(persistedSnapshot.selectedMainMenuTab == nil)
-        #expect(persistedSnapshot.mapReturnTab == .settings)
+        #expect(persistedSnapshot.mapReturnTab == .profile)
         #expect(persistedSnapshot.selectedRegionsTab == .offline)
     }
 
@@ -506,7 +506,7 @@ struct MapShellControllerTests {
         )
 
         controller.selectMainMenuTab(.library)
-        controller.setMapReturnTab(.settings)
+        controller.setMapReturnTab(.profile)
         controller.selectRegionsTab(.offline)
         controller.selectMainMenuTab(.regions)
         controller.setMapReturnTab(.regions)

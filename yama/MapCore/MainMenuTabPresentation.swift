@@ -33,12 +33,6 @@ extension MainMenuTab {
                 systemImage: "person.crop.circle",
                 placeholderMessage: nil
             )
-        case .settings:
-            MainMenuTabPresentation(
-                title: "Settings",
-                systemImage: "gearshape",
-                placeholderMessage: nil
-            )
         }
     }
 }
