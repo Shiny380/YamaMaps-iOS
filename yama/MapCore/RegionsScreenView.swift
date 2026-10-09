@@ -85,6 +85,7 @@ private struct RegionsOnlineContentView: View {
     let controller: MapShellController
     let onRegionInfoSelected: (NavRegion) -> Void
     @State private var isReorderingPins = false
+    @State private var selectedPinForActions: PinnedOnlineRegion?
 
     private var canNavigateBack: Bool {
         controller.regionHistory.count > 1
@@ -112,8 +113,7 @@ private struct RegionsOnlineContentView: View {
                                         region: entry.region,
                                         isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(entry.region),
                                         onTap: { controller.handlePinnedOnlineRegionTap(entry.pin) },
-                                        onReorder: { isReorderingPins = true },
-                                        onUnpin: { controller.unpinOnlineRegion(entry.pin) }
+                                        onLongPress: { selectedPinForActions = entry.pin }
                                     )
                                 }
                             }
@@ -184,6 +184,21 @@ private struct RegionsOnlineContentView: View {
         .sheet(isPresented: $isReorderingPins) {
             PinnedRegionReorderSheet(controller: controller)
                 .presentationDetents([.medium, .large])
+        }
+        .confirmationDialog(
+            "Pinned region",
+            isPresented: Binding(
+                get: { selectedPinForActions != nil },
+                set: { if !$0 { selectedPinForActions = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let pin = selectedPinForActions {
+                Button("Reorder pins") { isReorderingPins = true }
+                Button("Unpin", role: .destructive) {
+                    controller.unpinOnlineRegion(pin)
+                }
+            }
         }
     }
 }
