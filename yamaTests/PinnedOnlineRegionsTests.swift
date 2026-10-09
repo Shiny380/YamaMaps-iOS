@@ -1,0 +1,50 @@
+import Testing
+@testable import yama
+
+struct PinnedOnlineRegionsTests {
+    private func region(_ id: String, _ name: String, children: [NavRegion] = []) -> NavRegion {
+        NavRegion(
+            id: id, name: name, bounds: nil, available: true,
+            subRegions: children, availableStyleIDs: [],
+            defaultStyleID: nil, info: nil
+        )
+    }
+
+    @Test func pinsParentsWithoutIDsAndLeavesByID() throws {
+        let leaf = region("hakuba-id", "Hakuba")
+        let parent = region("", "Nagano", children: [leaf])
+        let providers = [MapRegionProvider(id: "japan", name: "Japan", navRegions: [parent])]
+
+        let parentPin = try #require(makeOnlineRegionPin(for: parent, in: providers))
+        let leafPin = try #require(makeOnlineRegionPin(for: leaf, in: providers))
+        #expect(parentPin.pathNames == ["Nagano"])
+        #expect(parentPin.regionID.isEmpty)
+        #expect(leafPin.pathNames == ["Nagano", "Hakuba"])
+        #expect(leafPin.regionID == "hakuba-id")
+        #expect(resolveOnlineRegionPin(parentPin, in: providers)?.region == parent)
+        #expect(resolveOnlineRegionPin(leafPin, in: providers)?.region == leaf)
+    }
+
+    @Test func maintainsOrderAndTogglesWithoutDuplicates() {
+        let first = PinnedOnlineRegion(providerID: "jp", pathNames: ["Nagano"], regionID: "")
+        let second = PinnedOnlineRegion(providerID: "jp", pathNames: ["Nagano", "Hakuba"], regionID: "hakuba")
+        let pins = toggleOnlineRegionPin(second, in: toggleOnlineRegionPin(first, in: []))
+        #expect(pins == [first, second])
+        #expect(toggleOnlineRegionPin(first, in: pins) == [second])
+    }
+
+    @Test func reconciliationRemovesMissingPinsAndUpdatesMovedLeaf() {
+        let parent = region("", "Nagano", children: [region("hakuba", "Hakuba")])
+        let providers = [MapRegionProvider(id: "japan", name: "Japan", navRegions: [parent])]
+        let old = PinnedOnlineRegion(providerID: "japan", pathNames: ["Nagano", "Hakuba"], regionID: "hakuba")
+        let missing = PinnedOnlineRegion(providerID: "missing", pathNames: ["Mystery"], regionID: "")
+        #expect(reconcileOnlineRegionPins([old, old, missing], with: providers) == [old])
+
+        let moved = [MapRegionProvider(
+            id: "japan", name: "Japan",
+            navRegions: [region("", "Hokkaido", children: [region("hakuba", "Hakuba")])]
+        )]
+        #expect(reconcileOnlineRegionPins([old], with: moved).first?.pathNames == ["Hokkaido", "Hakuba"])
+        #expect(reconcileOnlineRegionPins([old], with: []).isEmpty)
+    }
+}
