@@ -100,6 +100,27 @@ private struct RegionsOnlineContentView: View {
                     }
             } else {
                 List {
+                    if controller.currentRegion == nil && !controller.resolvedPinnedOnlineRegions.isEmpty {
+                        Section("Pinned") {
+                            LazyVGrid(
+                                columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
+                                spacing: 8
+                            ) {
+                                ForEach(controller.resolvedPinnedOnlineRegions, id: \.pin) { entry in
+                                    PinnedRegionCard(
+                                        region: entry.region,
+                                        isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(entry.region),
+                                        onTap: { controller.handlePinnedOnlineRegionTap(entry.pin) },
+                                        onUnpin: { controller.unpinOnlineRegion(entry.pin) }
+                                    )
+                                }
+                            }
+                            .padding(.vertical, 4)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                        }
+                    }
                     if let currentRegion = controller.currentRegion {
                         Section {
                             ForEach(currentRegion.subRegions, id: \.name) { region in
@@ -107,8 +128,10 @@ private struct RegionsOnlineContentView: View {
                                     region: region,
                                     isAccessPending: controller.isEntitlementsLoading,
                                     isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(region),
+                                    isPinned: controller.isOnlineRegionPinned(region),
                                     onTap: { controller.handleRegionsOnlineRegionTap(region) },
-                                    onInfoTap: { onRegionInfoSelected(region) }
+                                    onInfoTap: { onRegionInfoSelected(region) },
+                                    onPinTap: { controller.togglePinnedOnlineRegion(region) }
                                 )
                             }
                         } header: {
@@ -126,13 +149,15 @@ private struct RegionsOnlineContentView: View {
                                         region: region,
                                         isAccessPending: controller.isEntitlementsLoading,
                                         isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(region),
+                                        isPinned: controller.isOnlineRegionPinned(region),
                                         onTap: {
                                             controller.handleRegionsRootProviderRegionTap(
                                                 providerID: provider.id,
                                                 region: region
                                             )
                                         },
-                                        onInfoTap: { onRegionInfoSelected(region) }
+                                        onInfoTap: { onRegionInfoSelected(region) },
+                                        onPinTap: { controller.togglePinnedOnlineRegion(region) }
                                     )
                                 }
                             }
@@ -210,8 +235,10 @@ private struct RegionRow: View {
     let region: NavRegion
     let isAccessPending: Bool
     let isLocked: Bool
+    let isPinned: Bool
     let onTap: () -> Void
     let onInfoTap: () -> Void
+    let onPinTap: () -> Void
 
     private var showsInfoButton: Bool {
         region.subRegions.isEmpty && region.available
@@ -249,14 +276,59 @@ private struct RegionRow: View {
                     Image(systemName: "info.circle")
                         .font(.title2)
                         .foregroundStyle(.secondary)
-                        .frame(width: 52, height: 52)
+                        .frame(width: 44, height: 52)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Region info")
             }
+
+            Button(action: onPinTap) {
+                Image(systemName: isPinned ? "pin.fill" : "pin")
+                    .font(.title3)
+                    .foregroundStyle(isPinned ? Color.accentColor : Color.secondary)
+                    .frame(width: 44, height: 52)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(isPinned ? "Unpin region" : "Pin region")
         }
         .frame(maxWidth: .infinity, minHeight: 56)
+    }
+}
+
+private struct PinnedRegionCard: View {
+    let region: NavRegion
+    let isLocked: Bool
+    let onTap: () -> Void
+    let onUnpin: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 4) {
+                Text(region.name)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+                if isLocked {
+                    Text("Pro")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .opacity(region.available ? 1 : 0.6)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("Unpin", systemImage: "pin.slash", action: onUnpin)
+        }
+        .accessibilityHint("Long press to unpin")
     }
 }
 
