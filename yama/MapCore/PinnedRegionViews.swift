@@ -4,45 +4,39 @@ struct PinnedRegionCard: View {
     let region: NavRegion
     let isLocked: Bool
     let onTap: () -> Void
-    let onLongPress: () -> Void
+    let onReorder: () -> Void
+    let onUnpin: () -> Void
 
     var body: some View {
-        HStack(spacing: 4) {
-            Text(region.name)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 0)
-            if isLocked {
-                Text("Pro")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+        Button(action: onTap) {
+            HStack(spacing: 4) {
+                Text(region.name)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+                if isLocked {
+                    Text("Pro")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .opacity(region.available ? 1 : 0.6)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(action: onReorder) {
+                Label("Reorder pins", systemImage: "arrow.up.arrow.down")
+            }
+            Button(action: onUnpin) {
+                Label("Unpin", systemImage: "pin.slash")
             }
         }
-        .foregroundStyle(.primary)
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
-        .contentShape(RoundedRectangle(cornerRadius: 12))
-        .opacity(region.available ? 1 : 0.6)
-        // A Button consumes the long press inside List. Treat tap and hold as
-        // mutually exclusive so holding never accidentally opens the map.
-        .gesture(
-            LongPressGesture(minimumDuration: 0.5)
-                .exclusively(before: TapGesture())
-                .onEnded { gesture in
-                    switch gesture {
-                    case .first(let didLongPress):
-                        if didLongPress { onLongPress() }
-                    case .second:
-                        onTap()
-                    }
-                }
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default) { onTap() }
-        .accessibilityAction(named: Text("Pin actions")) { onLongPress() }
         .accessibilityHint("Long press to reorder or unpin")
     }
 }
