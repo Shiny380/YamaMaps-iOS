@@ -105,6 +105,20 @@ func reconcileOnlineRegionPins(
     return result
 }
 
+/** Removes pins by visible list position, preserving unresolved cached entries. */
+func removeVisibleOnlineRegionPins(
+    _ pins: [PinnedOnlineRegion],
+    providers: [MapRegionProvider],
+    atOffsets offsets: IndexSet
+) -> [PinnedOnlineRegion] {
+    let visible = pins.compactMap { resolveOnlineRegionPin($0, in: providers)?.pin }
+    let removing = offsets.compactMap { visible.indices.contains($0) ? visible[$0] : nil }
+    guard !removing.isEmpty else { return pins }
+    return pins.filter { pin in
+        !removing.contains { sameOnlineRegionPin($0, pin) }
+    }
+}
+
 func moveOnlineRegionPins(
     _ pins: [PinnedOnlineRegion],
     fromOffsets source: IndexSet,
