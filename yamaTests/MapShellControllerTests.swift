@@ -130,6 +130,10 @@ struct MapShellControllerTests {
         #expect(controller.activeShellRoute == .map)
         #expect(controller.selectedOnlineRegion?.id == "hakuba")
         #expect(preferences.storedPinnedOnlineRegions().count == 2)
+
+        controller.removePinnedOnlineRegions(atOffsets: IndexSet(integer: 0))
+        #expect(controller.pinnedOnlineRegions == [leafPin])
+        #expect(preferences.storedPinnedOnlineRegions() == [leafPin])
     }
 
     @Test func shellRouteCanToggleIndependentlyFromSelectedTarget() throws {
