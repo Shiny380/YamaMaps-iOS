@@ -103,3 +103,19 @@ func reconcileOnlineRegionPins(
     }
     return result
 }
+
+func moveOnlineRegionPins(
+    _ pins: [PinnedOnlineRegion],
+    fromOffsets source: IndexSet,
+    toOffset destination: Int
+) -> [PinnedOnlineRegion] {
+    guard !source.isEmpty,
+          source.allSatisfy({ pins.indices.contains($0) }),
+          (0...pins.count).contains(destination) else { return pins }
+
+    let moving = pins.enumerated().filter { source.contains($0.offset) }.map(\.element)
+    var remaining = pins.enumerated().filter { !source.contains($0.offset) }.map(\.element)
+    let insertionIndex = destination - source.filter { $0 < destination }.count
+    remaining.insert(contentsOf: moving, at: insertionIndex)
+    return remaining
+}
