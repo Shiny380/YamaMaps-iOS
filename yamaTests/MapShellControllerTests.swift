@@ -115,6 +115,12 @@ struct MapShellControllerTests {
         let parentPin = try #require(controller.pinnedOnlineRegions.first)
         let leafPin = try #require(controller.pinnedOnlineRegions.last)
 
+        // Unpinning a non-first card must leave earlier pins intact.
+        controller.unpinOnlineRegion(leafPin)
+        #expect(controller.pinnedOnlineRegions == [parentPin])
+        controller.togglePinnedOnlineRegion(leaf)
+        #expect(controller.pinnedOnlineRegions == [parentPin, leafPin])
+
         controller.reorderPinnedOnlineRegions(fromOffsets: IndexSet(integer: 0), toOffset: 2)
         #expect(controller.pinnedOnlineRegions == [leafPin, parentPin])
         #expect(preferences.storedPinnedOnlineRegions() == [leafPin, parentPin])
