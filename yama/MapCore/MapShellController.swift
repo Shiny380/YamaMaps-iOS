@@ -766,7 +766,7 @@ final class MapShellController: CommunityMapOpenHandling {
         }
         if regionProviders.isEmpty, let cachedProviders = try? loadCachedRegions() {
             regionProviders = cachedProviders
-            reconcilePinnedOnlineRegions()
+            // Cached regions may be outdated; only prune pins after a successful server refresh.
             refreshRemoteActivityInferenceIfNeeded()
             refreshRemotePlanCacheInferenceIfNeeded()
             syncRegionBrowserState()
