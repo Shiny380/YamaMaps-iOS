@@ -43,6 +43,19 @@ struct PinnedOnlineRegionsTests {
         #expect(toggleOnlineRegionPin(first, in: pins) == [second])
     }
 
+    @Test func reordersPinsWithNativeListMoveSemantics() {
+        let a = PinnedOnlineRegion(providerID: "jp", pathNames: ["A"], regionID: "")
+        let b = PinnedOnlineRegion(providerID: "jp", pathNames: ["B"], regionID: "")
+        let c = PinnedOnlineRegion(providerID: "jp", pathNames: ["C"], regionID: "")
+        let pins = [a, b, c]
+
+        #expect(moveOnlineRegionPins(pins, fromOffsets: IndexSet(integer: 0), toOffset: 3) == [b, c, a])
+        #expect(moveOnlineRegionPins(pins, fromOffsets: IndexSet(integer: 2), toOffset: 0) == [c, a, b])
+        #expect(moveOnlineRegionPins(pins, fromOffsets: IndexSet(integer: 1), toOffset: 1) == pins)
+        #expect(moveOnlineRegionPins(pins, fromOffsets: IndexSet(integer: 9), toOffset: 0) == pins)
+        #expect(moveOnlineRegionPins(pins, fromOffsets: IndexSet(integer: 0), toOffset: 9) == pins)
+    }
+
     @Test func reconciliationRemovesMissingPinsAndUpdatesMovedLeaf() {
         let parent = region("", "Nagano", children: [region("hakuba", "Hakuba")])
         let providers = [MapRegionProvider(id: "japan", name: "Japan", navRegions: [parent])]
