@@ -398,6 +398,8 @@ private struct MainMenuShellView: View {
                             onAutomaticActivitySyncChange: controller.setAutomaticActivitySync,
                             onApplyServerBaseURL: controller.applyDebugServerBaseURLOverride,
                             onResetServerBaseURL: controller.resetDebugServerBaseURLOverride,
+                            hasOpenRegion: controller.selectedTarget != nil,
+                            onClearOpenRegion: { controller.selectTarget(nil) },
                             onResetSavedCameras: controller.resetSavedCameras,
                             onResetTutorials: controller.resetTutorials,
                             onSignOut: onSignOut,
