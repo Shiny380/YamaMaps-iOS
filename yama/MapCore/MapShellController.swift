@@ -1458,7 +1458,9 @@ final class MapShellController: CommunityMapOpenHandling {
         case .community:
             scheduleCommunityContextSync(loadIfNeeded: true)
         case .map:
-            tutorialCoordinator.startIfEligible(TutorialDefinitions.mapBasics, route: .map)
+            if selectedTarget != nil {
+                tutorialCoordinator.startIfEligible(TutorialDefinitions.mapBasics, route: .map)
+            }
         case .library, .profile:
             break
         }
