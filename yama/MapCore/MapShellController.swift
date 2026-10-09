@@ -507,13 +507,22 @@ final class MapShellController: CommunityMapOpenHandling {
         pinnedOnlineRegions.compactMap { resolveOnlineRegionPin($0, in: regionProviders) }
     }
 
-    func isOnlineRegionPinned(_ region: NavRegion) -> Bool {
-        guard let pin = makeOnlineRegionPin(for: region, in: regionProviders) else { return false }
+    private var browsingProviderID: String? {
+        guard let providerNode = regionHistory.dropFirst().first else { return nil }
+        return regionProviders.first { providerRegionID($0.id) == providerNode.id }?.id
+    }
+
+    func isOnlineRegionPinned(_ region: NavRegion, providerID: String? = nil) -> Bool {
+        guard let pin = makeOnlineRegionPin(
+            for: region, in: regionProviders, providerID: providerID ?? browsingProviderID
+        ) else { return false }
         return pinnedOnlineRegions.contains { sameOnlineRegionPin($0, pin) }
     }
 
-    func togglePinnedOnlineRegion(_ region: NavRegion) {
-        guard let pin = makeOnlineRegionPin(for: region, in: regionProviders) else { return }
+    func togglePinnedOnlineRegion(_ region: NavRegion, providerID: String? = nil) {
+        guard let pin = makeOnlineRegionPin(
+            for: region, in: regionProviders, providerID: providerID ?? browsingProviderID
+        ) else { return }
         pinnedOnlineRegions = toggleOnlineRegionPin(pin, in: pinnedOnlineRegions)
         mapUIPreferencesStore.savePinnedOnlineRegions(pinnedOnlineRegions)
     }
