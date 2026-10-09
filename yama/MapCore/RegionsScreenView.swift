@@ -311,6 +311,13 @@ private struct RegionRow: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
 
+                    if !region.subRegions.isEmpty {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+
                     Spacer(minLength: 8)
 
                     if !region.available {
