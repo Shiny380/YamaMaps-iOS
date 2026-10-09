@@ -84,6 +84,48 @@ struct MapShellControllerTests {
         #expect(controller.cloudOnlyPlans().map(\.summary.documentID) == ["cloud-plan"])
     }
 
+    @Test func pinnedParentNavigatesAndPinnedLeafOpensMap() async throws {
+        let leaf = NavRegion(
+            id: "hakuba", name: "Hakuba", bounds: nil, available: true,
+            subRegions: [], availableStyleIDs: [], defaultStyleID: nil, info: nil
+        )
+        let parent = NavRegion(
+            id: "", name: "Nagano", bounds: nil, available: true,
+            subRegions: [leaf], availableStyleIDs: [], defaultStyleID: nil, info: nil
+        )
+        let provider = MapRegionProvider(id: "japan", name: "Japan", navRegions: [parent])
+        let suiteName = "yama-test-pins-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let preferences = MapUIPreferencesStore(storage: defaults)
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            mapUIPreferencesStore: preferences,
+            loadCachedRegions: { [provider] },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [provider], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+        await controller.loadServerDataIfNeeded()
+
+        controller.togglePinnedOnlineRegion(parent)
+        controller.togglePinnedOnlineRegion(leaf)
+        #expect(controller.pinnedOnlineRegions.count == 2)
+        let parentPin = try #require(controller.pinnedOnlineRegions.first)
+        let leafPin = try #require(controller.pinnedOnlineRegions.last)
+
+        controller.handlePinnedOnlineRegionTap(parentPin)
+        #expect(controller.regionHistoryNames == ["Regions", "Japan", "Nagano"])
+        #expect(controller.activeShellRoute == .mainMenu)
+
+        controller.showRootRegions()
+        controller.handlePinnedOnlineRegionTap(leafPin)
+        #expect(controller.activeShellRoute == .map)
+        #expect(controller.selectedOnlineRegion?.id == "hakuba")
+        #expect(preferences.storedPinnedOnlineRegions().count == 2)
+    }
+
     @Test func shellRouteCanToggleIndependentlyFromSelectedTarget() throws {
         let selectedTarget = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
         let controller = MapShellController(
