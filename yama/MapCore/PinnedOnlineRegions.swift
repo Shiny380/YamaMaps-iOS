@@ -1,0 +1,101 @@
+import Foundation
+
+/// Tile IDs are optional for parent regions. Keep the full path as their identity.
+struct PinnedOnlineRegion: Codable, Hashable, Sendable {
+    let providerID: String
+    let pathNames: [String]
+    let regionID: String
+}
+
+struct ResolvedPinnedOnlineRegion {
+    let pin: PinnedOnlineRegion
+    let region: NavRegion
+    let path: [NavRegion]
+}
+
+private func findPinnedRegionPath(
+    in regions: [NavRegion],
+    matching: (NavRegion) -> Bool
+) -> [NavRegion]? {
+    for region in regions {
+        if matching(region) { return [region] }
+        if let childPath = findPinnedRegionPath(in: region.subRegions, matching: matching) {
+            return [region] + childPath
+        }
+    }
+    return nil
+}
+
+func makeOnlineRegionPin(for region: NavRegion, in providers: [MapRegionProvider]) -> PinnedOnlineRegion? {
+    for provider in providers {
+        if let path = findPinnedRegionPath(in: provider.navRegions, matching: { $0 == region }) {
+            return PinnedOnlineRegion(
+                providerID: provider.id,
+                pathNames: path.map(\.name),
+                regionID: region.id
+            )
+        }
+    }
+    return nil
+}
+
+func resolveOnlineRegionPin(
+    _ pin: PinnedOnlineRegion,
+    in providers: [MapRegionProvider]
+) -> ResolvedPinnedOnlineRegion? {
+    guard let provider = providers.first(where: { $0.id == pin.providerID }) else { return nil }
+    let path: [NavRegion]
+
+    if !pin.regionID.isEmpty {
+        guard let found = findPinnedRegionPath(in: provider.navRegions, matching: { $0.id == pin.regionID }) else {
+            return nil
+        }
+        path = found
+    } else {
+        var current = provider.navRegions
+        var resolved: [NavRegion] = []
+        for name in pin.pathNames {
+            guard let node = current.first(where: { $0.name == name }) else { return nil }
+            resolved.append(node)
+            current = node.subRegions
+        }
+        path = resolved
+    }
+
+    guard let region = path.last else { return nil }
+    return ResolvedPinnedOnlineRegion(
+        pin: PinnedOnlineRegion(providerID: pin.providerID, pathNames: path.map(\.name), regionID: pin.regionID),
+        region: region,
+        path: path
+    )
+}
+
+func sameOnlineRegionPin(_ lhs: PinnedOnlineRegion, _ rhs: PinnedOnlineRegion) -> Bool {
+    guard lhs.providerID == rhs.providerID else { return false }
+    if !lhs.regionID.isEmpty || !rhs.regionID.isEmpty {
+        return !lhs.regionID.isEmpty && lhs.regionID == rhs.regionID
+    }
+    return lhs.pathNames == rhs.pathNames
+}
+
+func toggleOnlineRegionPin(_ pin: PinnedOnlineRegion, in pins: [PinnedOnlineRegion]) -> [PinnedOnlineRegion] {
+    if pins.contains(where: { sameOnlineRegionPin($0, pin) }) {
+        return pins.filter { !sameOnlineRegionPin($0, pin) }
+    }
+    return pins + [pin]
+}
+
+func reconcileOnlineRegionPins(
+    _ pins: [PinnedOnlineRegion],
+    with providers: [MapRegionProvider]
+) -> [PinnedOnlineRegion] {
+    var result: [PinnedOnlineRegion] = []
+    for pin in pins {
+        guard let resolved = resolveOnlineRegionPin(pin, in: providers)?.pin,
+              !result.contains(where: { sameOnlineRegionPin($0, resolved) }) else {
+            continue
+        }
+        result.append(resolved)
+    }
+    return result
+}
