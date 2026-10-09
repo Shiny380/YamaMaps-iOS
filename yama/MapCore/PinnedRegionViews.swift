@@ -54,6 +54,7 @@ struct PinnedRegionReorderSheet: View {
                         .font(.body)
                 }
                 .onMove(perform: controller.reorderPinnedOnlineRegions)
+                .onDelete(perform: controller.removePinnedOnlineRegions)
             }
             .listStyle(.insetGrouped)
             .environment(\.editMode, .constant(.active))
