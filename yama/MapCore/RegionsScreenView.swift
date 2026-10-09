@@ -84,6 +84,7 @@ private struct RegionsTabPicker: View {
 private struct RegionsOnlineContentView: View {
     let controller: MapShellController
     let onRegionInfoSelected: (NavRegion) -> Void
+    @State private var isReorderingPins = false
 
     private var canNavigateBack: Bool {
         controller.regionHistory.count > 1
@@ -101,7 +102,7 @@ private struct RegionsOnlineContentView: View {
             } else {
                 List {
                     if controller.currentRegion == nil && !controller.resolvedPinnedOnlineRegions.isEmpty {
-                        Section("Pinned") {
+                        Section {
                             LazyVGrid(
                                 columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
                                 spacing: 8
@@ -111,6 +112,7 @@ private struct RegionsOnlineContentView: View {
                                         region: entry.region,
                                         isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(entry.region),
                                         onTap: { controller.handlePinnedOnlineRegionTap(entry.pin) },
+                                        onReorder: { isReorderingPins = true },
                                         onUnpin: { controller.unpinOnlineRegion(entry.pin) }
                                     )
                                 }
@@ -119,6 +121,14 @@ private struct RegionsOnlineContentView: View {
                             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
+                        } header: {
+                            HStack {
+                                Text("Pinned")
+                                Spacer()
+                                Button("Edit") { isReorderingPins = true }
+                                    .font(.subheadline)
+                                    .textCase(nil)
+                            }
                         }
                     }
                     if let currentRegion = controller.currentRegion {
@@ -170,6 +180,10 @@ private struct RegionsOnlineContentView: View {
                     await controller.reloadServerData()
                 }
             }
+        }
+        .sheet(isPresented: $isReorderingPins) {
+            PinnedRegionReorderSheet(controller: controller)
+                .presentationDetents([.medium, .large])
         }
     }
 }
@@ -301,6 +315,7 @@ private struct PinnedRegionCard: View {
     let region: NavRegion
     let isLocked: Bool
     let onTap: () -> Void
+    let onReorder: () -> Void
     let onUnpin: () -> Void
 
     var body: some View {
@@ -326,11 +341,41 @@ private struct PinnedRegionCard: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
+            Button(action: onReorder) {
+                Label("Reorder pins", systemImage: "arrow.up.arrow.down")
+            }
             Button(action: onUnpin) {
                 Label("Unpin", systemImage: "pin.slash")
             }
         }
-        .accessibilityHint("Long press to unpin")
+        .accessibilityHint("Long press to reorder or unpin")
+    }
+}
+
+@MainActor
+private struct PinnedRegionReorderSheet: View {
+    let controller: MapShellController
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(controller.resolvedPinnedOnlineRegions, id: \.pin) { entry in
+                    Text(entry.region.name)
+                        .font(.body)
+                }
+                .onMove(perform: controller.reorderPinnedOnlineRegions)
+            }
+            .listStyle(.insetGrouped)
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Reorder pins")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
     }
 }
 
