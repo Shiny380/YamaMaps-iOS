@@ -326,7 +326,9 @@ private struct PinnedRegionCard: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button("Unpin", systemImage: "pin.slash", action: onUnpin)
+            Button(action: onUnpin) {
+                Label("Unpin", systemImage: "pin.slash")
+            }
         }
         .accessibilityHint("Long press to unpin")
     }
