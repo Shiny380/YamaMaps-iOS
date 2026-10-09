@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @MainActor
 struct AppShellView: View {
@@ -289,11 +290,21 @@ private struct MainMenuShellView: View {
     let onSignOut: () async -> Void
 
     @State private var isProfileSettingsPresented = false
+    @State private var showsNoRegionNotice = false
+    @State private var noRegionNoticeGeneration = 0
 
     private var selectedTab: Binding<MainMenuTab> {
         Binding(
             get: { controller.selectedMainMenuTab },
-            set: { controller.selectMainMenuTab($0) }
+            set: { tab in
+                if tab == .map && controller.selectedTarget == nil {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    showsNoRegionNotice = true
+                    noRegionNoticeGeneration += 1
+                    return
+                }
+                controller.selectMainMenuTab(tab)
+            }
         )
     }
 
@@ -397,6 +408,26 @@ private struct MainMenuShellView: View {
                         )
                     }
                 }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if showsNoRegionNotice {
+                Text("No region open")
+                    .font(.subheadline)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.black.opacity(0.8), in: Capsule())
+                    .padding(.bottom, 72)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .task(id: noRegionNoticeGeneration) {
+            guard noRegionNoticeGeneration > 0 else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled {
+                showsNoRegionNotice = false
             }
         }
         .task {
