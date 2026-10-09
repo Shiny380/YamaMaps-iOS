@@ -115,6 +115,12 @@ struct MapShellControllerTests {
         let parentPin = try #require(controller.pinnedOnlineRegions.first)
         let leafPin = try #require(controller.pinnedOnlineRegions.last)
 
+        controller.reorderPinnedOnlineRegions(fromOffsets: IndexSet(integer: 0), toOffset: 2)
+        #expect(controller.pinnedOnlineRegions == [leafPin, parentPin])
+        #expect(preferences.storedPinnedOnlineRegions() == [leafPin, parentPin])
+        controller.reorderPinnedOnlineRegions(fromOffsets: IndexSet(integer: 1), toOffset: 0)
+        #expect(controller.pinnedOnlineRegions == [parentPin, leafPin])
+
         controller.handlePinnedOnlineRegionTap(parentPin)
         #expect(controller.regionHistoryNames == ["Regions", "Japan", "Nagano"])
         #expect(controller.activeShellRoute == .mainMenu)
