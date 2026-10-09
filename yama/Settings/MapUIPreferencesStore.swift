@@ -66,7 +66,7 @@ struct MapUIPreferencesStore {
               let pins = try? JSONDecoder().decode([PinnedOnlineRegion].self, from: data) else {
             return []
         }
-        return pins
+        return distinctOnlineRegionPins(pins)
     }
 
     func savePinnedOnlineRegions(_ pins: [PinnedOnlineRegion]) {
