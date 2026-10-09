@@ -290,8 +290,7 @@ private struct MainMenuShellView: View {
     let onSignOut: () async -> Void
 
     @State private var isProfileSettingsPresented = false
-    @State private var showsNoRegionNotice = false
-    @State private var noRegionNoticeGeneration = 0
+    @State private var toastMessage: String?
 
     private var selectedTab: Binding<MainMenuTab> {
         Binding(
@@ -299,8 +298,9 @@ private struct MainMenuShellView: View {
             set: { tab in
                 if tab == .map && controller.selectedTarget == nil {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    showsNoRegionNotice = true
-                    noRegionNoticeGeneration += 1
+                    withAnimation(.easeInOut) {
+                        toastMessage = "No region open"
+                    }
                     return
                 }
                 controller.selectMainMenuTab(tab)
@@ -413,23 +413,20 @@ private struct MainMenuShellView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if showsNoRegionNotice {
-                Text("No region open")
-                    .font(.subheadline)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(.black.opacity(0.8), in: Capsule())
-                    .padding(.bottom, 72)
+            if let toastMessage {
+                MapSceneToastView(message: toastMessage)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 28)
                     .allowsHitTesting(false)
                     .transition(.opacity)
             }
         }
-        .task(id: noRegionNoticeGeneration) {
-            guard noRegionNoticeGeneration > 0 else { return }
-            try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled {
-                showsNoRegionNotice = false
+        .task(id: toastMessage) {
+            guard let toastMessage else { return }
+            try? await Task.sleep(for: .seconds(3))
+            guard self.toastMessage == toastMessage else { return }
+            withAnimation(.easeInOut) {
+                self.toastMessage = nil
             }
         }
         .task {
