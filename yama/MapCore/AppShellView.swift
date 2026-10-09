@@ -296,14 +296,13 @@ private struct MainMenuShellView: View {
         Binding(
             get: { controller.selectedMainMenuTab },
             set: { tab in
+                controller.selectMainMenuTab(tab)
                 if tab == .map && controller.selectedTarget == nil {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     withAnimation(.easeInOut) {
                         toastMessage = "No region open"
                     }
-                    return
                 }
-                controller.selectMainMenuTab(tab)
             }
         )
     }
@@ -336,9 +335,13 @@ private struct MainMenuShellView: View {
                 value: MainMenuTab.map
             ) {
                 NavigationStack {
-                    MapScreenRouteView(controller: controller)
+                    if controller.selectedTarget != nil {
+                        MapScreenRouteView(controller: controller)
+                    } else {
+                        Color.clear
+                    }
                 }
-                .toolbar(.hidden, for: .tabBar)
+                .toolbar(controller.selectedTarget == nil ? .visible : .hidden, for: .tabBar)
             }
 
             Tab(value: MainMenuTab.community) {
@@ -420,6 +423,14 @@ private struct MainMenuShellView: View {
                     .allowsHitTesting(false)
                     .transition(.opacity)
             }
+        }
+        .task(id: controller.selectedMainMenuTab) {
+            guard controller.selectedMainMenuTab == .map, controller.selectedTarget == nil else { return }
+            // Let TabView apply the selection before returning to the previous tab.
+            await Task.yield()
+            guard !Task.isCancelled, controller.selectedMainMenuTab == .map,
+                  controller.selectedTarget == nil else { return }
+            controller.returnToMainMenuFromMap()
         }
         .task(id: toastMessage) {
             guard let toastMessage else { return }
