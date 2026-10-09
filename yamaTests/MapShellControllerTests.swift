@@ -131,6 +131,30 @@ struct MapShellControllerTests {
         #expect(controller.selectedTarget == .online(selectedTarget))
     }
 
+    @Test func repeatedlySelectingEmptyMapReturnsToPreviousTab() {
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(snapshot: nil),
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        controller.selectMainMenuTab(.library)
+        for _ in 0..<2 {
+            controller.selectMainMenuTab(.map)
+            #expect(controller.activeShellRoute == .map)
+            #expect(controller.mapReturnTab == .library)
+            #expect(controller.selectedTarget == nil)
+
+            controller.returnToMainMenuFromMap()
+            #expect(controller.activeShellRoute == .mainMenu)
+            #expect(controller.selectedMainMenuTab == .library)
+            #expect(controller.selectedTarget == nil)
+        }
+    }
+
     @Test func openingRegionFromNonRegionsTabCapturesReturnTabAndBackRestoresIt() throws {
         let region = NavRegion(
             id: "region-1",
