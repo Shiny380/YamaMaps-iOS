@@ -26,8 +26,12 @@ private func findPinnedRegionPath(
     return nil
 }
 
-func makeOnlineRegionPin(for region: NavRegion, in providers: [MapRegionProvider]) -> PinnedOnlineRegion? {
-    for provider in providers {
+func makeOnlineRegionPin(
+    for region: NavRegion,
+    in providers: [MapRegionProvider],
+    providerID: String? = nil
+) -> PinnedOnlineRegion? {
+    for provider in providers where providerID == nil || provider.id == providerID {
         if let path = findPinnedRegionPath(in: provider.navRegions, matching: { $0 == region }) {
             return PinnedOnlineRegion(
                 providerID: provider.id,
