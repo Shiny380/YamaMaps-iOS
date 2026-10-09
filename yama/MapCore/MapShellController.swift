@@ -527,6 +527,13 @@ final class MapShellController: CommunityMapOpenHandling {
         mapUIPreferencesStore.savePinnedOnlineRegions(pinnedOnlineRegions)
     }
 
+    func reorderPinnedOnlineRegions(fromOffsets source: IndexSet, toOffset destination: Int) {
+        let reordered = moveOnlineRegionPins(pinnedOnlineRegions, fromOffsets: source, toOffset: destination)
+        guard reordered != pinnedOnlineRegions else { return }
+        pinnedOnlineRegions = reordered
+        mapUIPreferencesStore.savePinnedOnlineRegions(reordered)
+    }
+
     func unpinOnlineRegion(_ pin: PinnedOnlineRegion) {
         let next = pinnedOnlineRegions.filter { !sameOnlineRegionPin($0, pin) }
         guard next != pinnedOnlineRegions else { return }
