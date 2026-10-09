@@ -519,33 +519,31 @@ final class MapShellController: CommunityMapOpenHandling {
         return pinnedOnlineRegions.contains { sameOnlineRegionPin($0, pin) }
     }
 
+    private func updatePinnedOnlineRegions(_ pins: [PinnedOnlineRegion]) {
+        guard pins != pinnedOnlineRegions else { return }
+        pinnedOnlineRegions = pins
+        mapUIPreferencesStore.savePinnedOnlineRegions(pins)
+    }
+
     func togglePinnedOnlineRegion(_ region: NavRegion, providerID: String? = nil) {
         guard let pin = makeOnlineRegionPin(
             for: region, in: regionProviders, providerID: providerID ?? browsingProviderID
         ) else { return }
-        pinnedOnlineRegions = toggleOnlineRegionPin(pin, in: pinnedOnlineRegions)
-        mapUIPreferencesStore.savePinnedOnlineRegions(pinnedOnlineRegions)
+        updatePinnedOnlineRegions(toggleOnlineRegionPin(pin, in: pinnedOnlineRegions))
     }
 
     func reorderPinnedOnlineRegions(fromOffsets source: IndexSet, toOffset destination: Int) {
-        let reordered = moveOnlineRegionPins(pinnedOnlineRegions, fromOffsets: source, toOffset: destination)
-        guard reordered != pinnedOnlineRegions else { return }
-        pinnedOnlineRegions = reordered
-        mapUIPreferencesStore.savePinnedOnlineRegions(reordered)
+        updatePinnedOnlineRegions(moveVisibleOnlineRegionPins(
+            pinnedOnlineRegions, providers: regionProviders, fromOffsets: source, toOffset: destination
+        ))
     }
 
     func unpinOnlineRegion(_ pin: PinnedOnlineRegion) {
-        let next = pinnedOnlineRegions.filter { !sameOnlineRegionPin($0, pin) }
-        guard next != pinnedOnlineRegions else { return }
-        pinnedOnlineRegions = next
-        mapUIPreferencesStore.savePinnedOnlineRegions(next)
+        updatePinnedOnlineRegions(pinnedOnlineRegions.filter { !sameOnlineRegionPin($0, pin) })
     }
 
     private func reconcilePinnedOnlineRegions() {
-        let next = reconcileOnlineRegionPins(pinnedOnlineRegions, with: regionProviders)
-        guard next != pinnedOnlineRegions else { return }
-        pinnedOnlineRegions = next
-        mapUIPreferencesStore.savePinnedOnlineRegions(next)
+        updatePinnedOnlineRegions(reconcileOnlineRegionPins(pinnedOnlineRegions, with: regionProviders))
     }
 
     var currentRegion: NavRegion? {
