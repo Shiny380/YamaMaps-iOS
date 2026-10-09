@@ -25,6 +25,16 @@ struct PinnedOnlineRegionsTests {
         #expect(resolveOnlineRegionPin(leafPin, in: providers)?.region == leaf)
     }
 
+    @Test func identicalNamesAcrossProvidersRemainDistinct() {
+        let node = region("", "Nagano")
+        let providers = [
+            MapRegionProvider(id: "one", name: "Provider One", navRegions: [node]),
+            MapRegionProvider(id: "two", name: "Provider Two", navRegions: [node])
+        ]
+        let pin = makeOnlineRegionPin(for: node, in: providers, providerID: "two")
+        #expect(pin?.providerID == "two")
+    }
+
     @Test func maintainsOrderAndTogglesWithoutDuplicates() {
         let first = PinnedOnlineRegion(providerID: "jp", pathNames: ["Nagano"], regionID: "")
         let second = PinnedOnlineRegion(providerID: "jp", pathNames: ["Nagano", "Hakuba"], regionID: "hakuba")
