@@ -1891,7 +1891,8 @@ struct MapShellControllerTests {
         #expect(preferencesStore.storedActiveColorPreset() == .red)
     }
 
-    @Test func mapTutorialStartsOnlyAfterUserOpensMap() {
+    @Test func mapTutorialStartsOnlyAfterUserOpensMap() throws {
+        let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
         let controller = MapShellController(
             user: User(id: "user-1", displayName: nil, email: nil),
             mapSessionStore: StubMapSessionStore(snapshot: nil),
@@ -1904,13 +1905,19 @@ struct MapShellControllerTests {
 
         #expect(controller.tutorialCoordinator.activeTutorial?.id == nil)
 
+        // Opening the map tab without a selected region must not start the tutorial.
+        controller.showMapScreen()
+        #expect(controller.tutorialCoordinator.activeTutorial?.id == nil)
+
+        controller.selectTarget(.online(target))
         controller.showMapScreen()
 
         #expect(controller.tutorialCoordinator.activeTutorial?.id == .mapBasics)
         #expect(controller.tutorialCoordinator.currentStepIndex == 0)
     }
 
-    @Test func completingMapTutorialPersistsCompletion() {
+    @Test func completingMapTutorialPersistsCompletion() throws {
+        let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
         let storage = TutorialProgressStoreTestStorage()
         let controller = MapShellController(
             user: User(id: "user-1", displayName: nil, email: nil),
@@ -1922,7 +1929,9 @@ struct MapShellControllerTests {
             refreshStyles: { [] }
         )
 
+        controller.selectTarget(.online(target))
         controller.showMapScreen()
+        #expect(controller.tutorialCoordinator.activeTutorial?.id == .mapBasics)
         controller.tutorialCoordinator.next()
         controller.tutorialCoordinator.next()
         controller.tutorialCoordinator.next()
@@ -1933,7 +1942,8 @@ struct MapShellControllerTests {
         #expect(controller.tutorialCoordinator.activeTutorial?.id == nil)
     }
 
-    @Test func resettingTutorialsAllowsThemToStartAgain() {
+    @Test func resettingTutorialsAllowsThemToStartAgain() throws {
+        let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
         let storage = TutorialProgressStoreTestStorage()
         let progressStore = TutorialProgressStore(storage: storage)
         for tutorialID in TutorialID.allCases {
@@ -1949,6 +1959,7 @@ struct MapShellControllerTests {
             refreshStyles: { [] }
         )
 
+        controller.selectTarget(.online(target))
         controller.showMapScreen()
         #expect(controller.tutorialCoordinator.activeTutorial?.id == nil)
 
