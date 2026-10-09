@@ -4,8 +4,7 @@ struct PinnedRegionCard: View {
     let region: NavRegion
     let isLocked: Bool
     let onTap: () -> Void
-    let onReorder: () -> Void
-    let onUnpin: () -> Void
+    let onLongPress: () -> Void
 
     var body: some View {
         Button(action: onTap) {
@@ -29,14 +28,9 @@ struct PinnedRegionCard: View {
             .opacity(region.available ? 1 : 0.6)
         }
         .buttonStyle(.plain)
-        .contextMenu {
-            Button(action: onReorder) {
-                Label("Reorder pins", systemImage: "arrow.up.arrow.down")
-            }
-            Button(action: onUnpin) {
-                Label("Unpin", systemImage: "pin.slash")
-            }
-        }
+        // A contextMenu on cards inside a LazyVGrid within List can incorrectly
+        // dispatch actions for the first card. Route long-press through the parent.
+        .onLongPressGesture(perform: onLongPress)
         .accessibilityHint("Long press to reorder or unpin")
     }
 }
