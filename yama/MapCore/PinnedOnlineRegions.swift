@@ -119,3 +119,21 @@ func moveOnlineRegionPins(
     remaining.insert(contentsOf: moving, at: insertionIndex)
     return remaining
 }
+
+/** Keep unresolved cached pins untouched while reordering those currently visible. */
+func moveVisibleOnlineRegionPins(
+    _ pins: [PinnedOnlineRegion],
+    providers: [MapRegionProvider],
+    fromOffsets source: IndexSet,
+    toOffset destination: Int
+) -> [PinnedOnlineRegion] {
+    let visibleIndices = pins.indices.filter { resolveOnlineRegionPin(pins[$0], in: providers) != nil }
+    let visible = visibleIndices.map { pins[$0] }
+    let reordered = moveOnlineRegionPins(visible, fromOffsets: source, toOffset: destination)
+    guard reordered != visible else { return pins }
+    var updated = pins
+    for (position, index) in visibleIndices.enumerated() {
+        updated[index] = reordered[position]
+    }
+    return updated
+}
