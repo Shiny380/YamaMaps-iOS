@@ -542,6 +542,12 @@ final class MapShellController: CommunityMapOpenHandling {
         updatePinnedOnlineRegions(pinnedOnlineRegions.filter { !sameOnlineRegionPin($0, pin) })
     }
 
+    func removePinnedOnlineRegions(atOffsets offsets: IndexSet) {
+        updatePinnedOnlineRegions(removeVisibleOnlineRegionPins(
+            pinnedOnlineRegions, providers: regionProviders, atOffsets: offsets
+        ))
+    }
+
     private func reconcilePinnedOnlineRegions() {
         updatePinnedOnlineRegions(reconcileOnlineRegionPins(pinnedOnlineRegions, with: regionProviders))
     }
