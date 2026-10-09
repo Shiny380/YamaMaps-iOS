@@ -23,6 +23,8 @@ struct SettingsScreenView: View {
     let onAutomaticActivitySyncChange: (Bool) -> Void
     let onApplyServerBaseURL: (String) throws -> Void
     let onResetServerBaseURL: () -> Void
+    let hasOpenRegion: Bool
+    let onClearOpenRegion: () -> Void
     let onResetSavedCameras: () -> Void
     let onResetTutorials: () -> Void
     let onSignOut: () async -> Void
@@ -51,6 +53,8 @@ struct SettingsScreenView: View {
         onAutomaticActivitySyncChange: @escaping (Bool) -> Void = { _ in },
         onApplyServerBaseURL: @escaping (String) throws -> Void,
         onResetServerBaseURL: @escaping () -> Void,
+        hasOpenRegion: Bool,
+        onClearOpenRegion: @escaping () -> Void,
         onResetSavedCameras: @escaping () -> Void,
         onResetTutorials: @escaping () -> Void,
         onSignOut: @escaping () async -> Void,
@@ -67,6 +71,8 @@ struct SettingsScreenView: View {
         self.onAutomaticActivitySyncChange = onAutomaticActivitySyncChange
         self.onApplyServerBaseURL = onApplyServerBaseURL
         self.onResetServerBaseURL = onResetServerBaseURL
+        self.hasOpenRegion = hasOpenRegion
+        self.onClearOpenRegion = onClearOpenRegion
         self.onResetSavedCameras = onResetSavedCameras
         self.onResetTutorials = onResetTutorials
         self.onSignOut = onSignOut
@@ -358,6 +364,22 @@ struct SettingsScreenView: View {
                     }
                 }
             })
+            Divider()
+            SettingsListRow(
+                title: "Open region",
+                supporting: {
+                    Text("Clear the currently open map region.")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                },
+                trailing: {
+                    Button("Clear") {
+                        onClearOpenRegion()
+                        showToast("Open region cleared.")
+                    }
+                    .disabled(!hasOpenRegion)
+                }
+            )
             Divider()
             SettingsListRow(
                 title: "Map camera states",
