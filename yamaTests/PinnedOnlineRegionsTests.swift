@@ -3,9 +3,11 @@ import Testing
 @testable import yama
 
 struct PinnedOnlineRegionsTests {
-    private func region(_ id: String, _ name: String, children: [NavRegion] = []) -> NavRegion {
+    private func region(
+        _ id: String, _ name: String, available: Bool = true, children: [NavRegion] = []
+    ) -> NavRegion {
         NavRegion(
-            id: id, name: name, bounds: nil, available: true,
+            id: id, name: name, bounds: nil, available: available,
             subRegions: children, availableStyleIDs: [],
             defaultStyleID: nil, info: nil
         )
@@ -24,6 +26,19 @@ struct PinnedOnlineRegionsTests {
         #expect(leafPin.regionID == "hakuba-id")
         #expect(resolveOnlineRegionPin(parentPin, in: providers)?.region == parent)
         #expect(resolveOnlineRegionPin(leafPin, in: providers)?.region == leaf)
+    }
+
+    @Test func unavailableRegionsCannotBePinnedButSavedPinsCanStillResolve() {
+        let unavailable = region("future", "Coming soon", available: false)
+        let unavailableParent = region("", "Parent", available: false, children: [region("leaf", "Leaf")])
+        let providers = [MapRegionProvider(
+            id: "japan", name: "Japan", navRegions: [unavailable, unavailableParent]
+        )]
+
+        #expect(makeOnlineRegionPin(for: unavailable, in: providers) == nil)
+        #expect(makeOnlineRegionPin(for: unavailableParent, in: providers) == nil)
+        let oldPin = PinnedOnlineRegion(providerID: "japan", pathNames: ["Coming soon"], regionID: "future")
+        #expect(resolveOnlineRegionPin(oldPin, in: providers)?.region == unavailable)
     }
 
     @Test func identicalNamesAcrossProvidersRemainDistinct() {
@@ -74,6 +89,26 @@ struct PinnedOnlineRegionsTests {
         ) == saved)
         #expect(moveVisibleOnlineRegionPins(
             saved, providers: [], fromOffsets: IndexSet(integer: 0), toOffset: 2
+        ) == saved)
+    }
+
+    @Test func deletingFromVisibleListPreservesUnresolvedCachedPins() {
+        let a = PinnedOnlineRegion(providerID: "jp", pathNames: ["A"], regionID: "")
+        let missing = PinnedOnlineRegion(providerID: "removed", pathNames: ["Missing"], regionID: "")
+        let b = PinnedOnlineRegion(providerID: "jp", pathNames: ["B"], regionID: "")
+        let providers = [MapRegionProvider(id: "jp", name: "Japan", navRegions: [
+            region("", "A"), region("", "B")
+        ])]
+        let saved = [a, missing, b]
+
+        #expect(removeVisibleOnlineRegionPins(
+            saved, providers: providers, atOffsets: IndexSet(integer: 1)
+        ) == [a, missing])
+        #expect(removeVisibleOnlineRegionPins(
+            saved, providers: providers, atOffsets: IndexSet(integer: 0)
+        ) == [missing, b])
+        #expect(removeVisibleOnlineRegionPins(
+            saved, providers: providers, atOffsets: IndexSet(integer: 5)
         ) == saved)
     }
 
