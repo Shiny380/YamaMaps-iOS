@@ -7,30 +7,42 @@ struct PinnedRegionCard: View {
     let onLongPress: () -> Void
 
     var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 4) {
-                Text(region.name)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: 0)
-                if isLocked {
-                    Text("Pro")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
+        HStack(spacing: 4) {
+            Text(region.name)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
+            if isLocked {
+                Text("Pro")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
             }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
-            .contentShape(RoundedRectangle(cornerRadius: 12))
-            .opacity(region.available ? 1 : 0.6)
         }
-        .buttonStyle(.plain)
-        // A contextMenu on cards inside a LazyVGrid within List can incorrectly
-        // dispatch actions for the first card. Route long-press through the parent.
-        .onLongPressGesture(perform: onLongPress)
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+        .contentShape(RoundedRectangle(cornerRadius: 12))
+        .opacity(region.available ? 1 : 0.6)
+        // A Button consumes the long press inside List. Treat tap and hold as
+        // mutually exclusive so holding never accidentally opens the map.
+        .gesture(
+            LongPressGesture(minimumDuration: 0.5)
+                .exclusively(before: TapGesture())
+                .onEnded { gesture in
+                    switch gesture {
+                    case .first(let didLongPress):
+                        if didLongPress { onLongPress() }
+                    case .second:
+                        onTap()
+                    }
+                }
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default) { onTap() }
+        .accessibilityAction(named: Text("Pin actions")) { onLongPress() }
         .accessibilityHint("Long press to reorder or unpin")
     }
 }
