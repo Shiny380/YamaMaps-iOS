@@ -90,19 +90,20 @@ func toggleOnlineRegionPin(_ pin: PinnedOnlineRegion, in pins: [PinnedOnlineRegi
     return pins + [pin]
 }
 
+/** Preserve saved order while removing duplicate pin identities. */
+func distinctOnlineRegionPins(_ pins: [PinnedOnlineRegion]) -> [PinnedOnlineRegion] {
+    var result: [PinnedOnlineRegion] = []
+    for pin in pins where !result.contains(where: { sameOnlineRegionPin($0, pin) }) {
+        result.append(pin)
+    }
+    return result
+}
+
 func reconcileOnlineRegionPins(
     _ pins: [PinnedOnlineRegion],
     with providers: [MapRegionProvider]
 ) -> [PinnedOnlineRegion] {
-    var result: [PinnedOnlineRegion] = []
-    for pin in pins {
-        guard let resolved = resolveOnlineRegionPin(pin, in: providers)?.pin,
-              !result.contains(where: { sameOnlineRegionPin($0, resolved) }) else {
-            continue
-        }
-        result.append(resolved)
-    }
-    return result
+    distinctOnlineRegionPins(pins.compactMap { resolveOnlineRegionPin($0, in: providers)?.pin })
 }
 
 /** Removes pins by visible list position, preserving unresolved cached entries. */
