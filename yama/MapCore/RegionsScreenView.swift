@@ -85,7 +85,6 @@ private struct RegionsOnlineContentView: View {
     let controller: MapShellController
     let onRegionInfoSelected: (NavRegion) -> Void
     @State private var isReorderingPins = false
-    @State private var selectedPinForActions: PinnedOnlineRegion?
 
     private var canNavigateBack: Bool {
         controller.regionHistory.count > 1
@@ -100,107 +99,126 @@ private struct RegionsOnlineContentView: View {
                     .refreshable {
                         await controller.reloadServerData()
                     }
-            } else {
+            } else if let currentRegion = controller.currentRegion {
                 List {
-                    if controller.currentRegion == nil && !controller.resolvedPinnedOnlineRegions.isEmpty {
-                        Section {
-                            LazyVGrid(
-                                columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
-                                spacing: 8
-                            ) {
-                                ForEach(controller.resolvedPinnedOnlineRegions, id: \.pin) { entry in
-                                    PinnedRegionCard(
-                                        region: entry.region,
-                                        isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(entry.region),
-                                        onTap: { controller.handlePinnedOnlineRegionTap(entry.pin) },
-                                        onLongPress: { selectedPinForActions = entry.pin }
-                                    )
-                                }
-                            }
-                            .padding(.vertical, 4)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                        } header: {
-                            HStack {
-                                Text("Pinned")
-                                Spacer()
-                                Button("Edit") { isReorderingPins = true }
-                                    .font(.subheadline)
-                                    .textCase(nil)
-                            }
-                        }
-                    }
-                    if let currentRegion = controller.currentRegion {
-                        Section {
-                            ForEach(currentRegion.subRegions, id: \.name) { region in
-                                RegionRow(
-                                    region: region,
-                                    isAccessPending: controller.isEntitlementsLoading,
-                                    isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(region),
-                                    isPinned: controller.isOnlineRegionPinned(region),
-                                    onTap: { controller.handleRegionsOnlineRegionTap(region) },
-                                    onInfoTap: { onRegionInfoSelected(region) },
-                                    onPinTap: { controller.togglePinnedOnlineRegion(region) }
-                                )
-                            }
-                        } header: {
-                            RegionNavigationHeader(
-                                title: currentRegion.name,
-                                canNavigateBack: canNavigateBack,
-                                onBackClick: controller.navigateBackFromCurrentRegion
+                    Section {
+                        ForEach(currentRegion.subRegions, id: \.name) { region in
+                            RegionRow(
+                                region: region,
+                                isAccessPending: controller.isEntitlementsLoading,
+                                isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(region),
+                                isPinned: controller.isOnlineRegionPinned(region),
+                                onTap: { controller.handleRegionsOnlineRegionTap(region) },
+                                onInfoTap: { onRegionInfoSelected(region) },
+                                onPinTap: { controller.togglePinnedOnlineRegion(region) }
                             )
                         }
-                    } else {
-                        ForEach(controller.regionProviders, id: \.id) { provider in
-                            Section(provider.name) {
-                                ForEach(provider.navRegions, id: \.name) { region in
-                                    RegionRow(
-                                        region: region,
-                                        isAccessPending: controller.isEntitlementsLoading,
-                                        isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(region),
-                                        isPinned: controller.isOnlineRegionPinned(region, providerID: provider.id),
-                                        onTap: {
-                                            controller.handleRegionsRootProviderRegionTap(
-                                                providerID: provider.id,
-                                                region: region
-                                            )
-                                        },
-                                        onInfoTap: { onRegionInfoSelected(region) },
-                                        onPinTap: { controller.togglePinnedOnlineRegion(region, providerID: provider.id) }
-                                    )
-                                }
-                            }
-                        }
+                    } header: {
+                        RegionNavigationHeader(
+                            title: currentRegion.name,
+                            canNavigateBack: canNavigateBack,
+                            onBackClick: controller.navigateBackFromCurrentRegion
+                        )
                     }
                 }
                 .listStyle(.insetGrouped)
                 .tutorialTarget(.mainMenuRegionsList)
-                .refreshable {
-                    await controller.reloadServerData()
-                }
+                .refreshable { await controller.reloadServerData() }
+            } else {
+                rootRegionsScrollView
             }
         }
         .sheet(isPresented: $isReorderingPins) {
             PinnedRegionReorderSheet(controller: controller)
                 .presentationDetents([.medium, .large])
         }
-        .confirmationDialog(
-            "Pinned region",
-            isPresented: Binding(
-                get: { selectedPinForActions != nil },
-                set: { if !$0 { selectedPinForActions = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            if let pin = selectedPinForActions {
-                Button("Reorder pins") { isReorderingPins = true }
-                Button("Unpin", role: .destructive) {
-                    controller.unpinOnlineRegion(pin)
+
+    }
+
+    // Keep the pinned grid outside List: List + LazyVGrid misroutes native
+    // context-menu actions to a different pinned card on some iOS versions.
+    private var rootRegionsScrollView: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 24) {
+                if !controller.resolvedPinnedOnlineRegions.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Pinned")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .textCase(.uppercase)
+                            Spacer()
+                            Button("Edit") { isReorderingPins = true }
+                                .font(.subheadline)
+                        }
+                        .padding(.horizontal, 16)
+
+                        LazyVGrid(
+                            columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
+                            spacing: 8
+                        ) {
+                            ForEach(controller.resolvedPinnedOnlineRegions, id: \.pin) { entry in
+                                PinnedRegionCard(
+                                    region: entry.region,
+                                    isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(entry.region),
+                                    onTap: { controller.handlePinnedOnlineRegionTap(entry.pin) },
+                                    onReorder: { isReorderingPins = true },
+                                    onUnpin: { controller.unpinOnlineRegion(entry.pin) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                ForEach(controller.regionProviders, id: \.id) { provider in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(provider.name)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .textCase(.uppercase)
+                            .padding(.horizontal, 16)
+
+                        VStack(spacing: 0) {
+                            ForEach(Array(provider.navRegions.enumerated()), id: \.offset) { item in
+                                RegionRow(
+                                    region: item.element,
+                                    isAccessPending: controller.isEntitlementsLoading,
+                                    isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(item.element),
+                                    isPinned: controller.isOnlineRegionPinned(item.element, providerID: provider.id),
+                                    onTap: {
+                                        controller.handleRegionsRootProviderRegionTap(
+                                            providerID: provider.id,
+                                            region: item.element
+                                        )
+                                    },
+                                    onInfoTap: { onRegionInfoSelected(item.element) },
+                                    onPinTap: {
+                                        controller.togglePinnedOnlineRegion(item.element, providerID: provider.id)
+                                    }
+                                )
+                                .padding(.leading, 16)
+                                .padding(.trailing, 8)
+
+                                if item.offset < provider.navRegions.count - 1 {
+                                    Divider().padding(.leading, 16)
+                                }
+                            }
+                        }
+                        .background(
+                            Color(uiColor: .secondarySystemGroupedBackground),
+                            in: RoundedRectangle(cornerRadius: 12)
+                        )
+                    }
                 }
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
         }
+        .tutorialTarget(.mainMenuRegionsList)
+        .refreshable { await controller.reloadServerData() }
     }
+
 }
 
 private struct RegionsLoadingView: View {
