@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import yama
 
@@ -54,6 +55,26 @@ struct PinnedOnlineRegionsTests {
         #expect(moveOnlineRegionPins(pins, fromOffsets: IndexSet(integer: 1), toOffset: 1) == pins)
         #expect(moveOnlineRegionPins(pins, fromOffsets: IndexSet(integer: 9), toOffset: 0) == pins)
         #expect(moveOnlineRegionPins(pins, fromOffsets: IndexSet(integer: 0), toOffset: 9) == pins)
+    }
+
+    @Test func reorderPreservesUnresolvedPinsFromOutdatedCache() {
+        let a = PinnedOnlineRegion(providerID: "jp", pathNames: ["A"], regionID: "")
+        let missing = PinnedOnlineRegion(providerID: "old", pathNames: ["Removed"], regionID: "")
+        let b = PinnedOnlineRegion(providerID: "jp", pathNames: ["B"], regionID: "")
+        let providers = [MapRegionProvider(id: "jp", name: "Japan", navRegions: [
+            region("", "A"), region("", "B")
+        ])]
+        let saved = [a, missing, b]
+
+        #expect(moveVisibleOnlineRegionPins(
+            saved, providers: providers, fromOffsets: IndexSet(integer: 0), toOffset: 2
+        ) == [b, missing, a])
+        #expect(moveVisibleOnlineRegionPins(
+            saved, providers: providers, fromOffsets: IndexSet(integer: 0), toOffset: 9
+        ) == saved)
+        #expect(moveVisibleOnlineRegionPins(
+            saved, providers: [], fromOffsets: IndexSet(integer: 0), toOffset: 2
+        ) == saved)
     }
 
     @Test func reconciliationRemovesMissingPinsAndUpdatesMovedLeaf() {
