@@ -149,7 +149,7 @@ private struct RegionsOnlineContentView: View {
                                         region: region,
                                         isAccessPending: controller.isEntitlementsLoading,
                                         isLocked: !controller.isEntitlementsLoading && controller.isRegionLocked(region),
-                                        isPinned: controller.isOnlineRegionPinned(region),
+                                        isPinned: controller.isOnlineRegionPinned(region, providerID: provider.id),
                                         onTap: {
                                             controller.handleRegionsRootProviderRegionTap(
                                                 providerID: provider.id,
@@ -157,7 +157,7 @@ private struct RegionsOnlineContentView: View {
                                             )
                                         },
                                         onInfoTap: { onRegionInfoSelected(region) },
-                                        onPinTap: { controller.togglePinnedOnlineRegion(region) }
+                                        onPinTap: { controller.togglePinnedOnlineRegion(region, providerID: provider.id) }
                                     )
                                 }
                             }
