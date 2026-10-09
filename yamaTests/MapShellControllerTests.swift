@@ -23,6 +23,27 @@ struct MapShellControllerTests {
         #expect(controller.selectedTarget == .online(selectedTarget))
     }
 
+    @Test func clearingOpenRegionPersistsEmptySelection() throws {
+        let target = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
+        let store = StubMapSessionStore(
+            snapshot: MapSessionSnapshot(selectedTarget: .online(target))
+        )
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: store,
+            loadCachedRegions: { nil },
+            refreshRegions: { RefreshAvailableRegionsResult(providers: [], changed: false) },
+            loadCachedStyles: { [] },
+            refreshStyles: { [] }
+        )
+
+        #expect(controller.selectedTarget == .online(target))
+        controller.selectTarget(nil)
+
+        #expect(controller.selectedTarget == nil)
+        #expect((try #require(store.savedSnapshots.last ?? nil)).selectedTarget == nil)
+    }
+
     @Test func mapUsesPersistedCloudOnlyPlansBeforeLibraryLoads() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
