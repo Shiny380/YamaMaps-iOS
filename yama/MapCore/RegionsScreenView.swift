@@ -118,7 +118,7 @@ private struct RegionsOnlineContentView: View {
                                 }
                             }
                             .padding(.vertical, 4)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
+                            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                         } header: {
@@ -297,15 +297,17 @@ private struct RegionRow: View {
                 .accessibilityLabel("Region info")
             }
 
-            Button(action: onPinTap) {
-                Image(systemName: isPinned ? "pin.fill" : "pin")
-                    .font(.title3)
-                    .foregroundStyle(isPinned ? Color.accentColor : Color.secondary)
-                    .frame(width: 44, height: 52)
-                    .contentShape(Rectangle())
+            if region.available {
+                Button(action: onPinTap) {
+                    Image(systemName: isPinned ? "pin.fill" : "pin")
+                        .font(.system(size: 15))
+                        .foregroundStyle(isPinned ? Color.accentColor : Color.secondary)
+                        .frame(width: 44, height: 52)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(isPinned ? "Unpin region" : "Pin region")
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(isPinned ? "Unpin region" : "Pin region")
         }
         .frame(maxWidth: .infinity, minHeight: 56)
     }
