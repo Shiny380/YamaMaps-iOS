@@ -202,6 +202,7 @@ final class MapShellController: CommunityMapOpenHandling {
     private(set) var baseMapStyles: [MapStyle] = []
     private(set) var offlineRegions: [OfflineRegionListItem] = []
     private(set) var regionHistoryNames: [String] = []
+    private(set) var pinnedOnlineRegions: [PinnedOnlineRegion] = []
     private(set) var activeShellRoute: AppShellRoute = .mainMenu
     private(set) var selectedMainMenuTab: MainMenuTab = .regions
     private(set) var mapReturnTab: MainMenuTab = .regions
@@ -345,6 +346,7 @@ final class MapShellController: CommunityMapOpenHandling {
         self.selectedMainMenuTab = .regions
         self.mapReturnTab = restoredSnapshot?.mapReturnTab ?? .regions
         self.selectedRegionsTab = restoredSnapshot?.selectedRegionsTab ?? .online
+        self.pinnedOnlineRegions = resolvedMapUIPreferencesStore.storedPinnedOnlineRegions()
         self.lastMapOpenKey = restoredSnapshot?.lastMapOpenKey.flatMap(MapOpenKey.init(rawValue:))
         self.lastViewedCamera = restoredSnapshot?.lastViewedCamera
         self.savedCamerasByMapKey = restoredSnapshot?.savedCamerasByMapKey ?? [:]
@@ -499,6 +501,35 @@ final class MapShellController: CommunityMapOpenHandling {
             return []
         }
         return resolveRegionHistory(root: rootNavRegion, historyNames: regionHistoryNames)
+    }
+
+    var resolvedPinnedOnlineRegions: [ResolvedPinnedOnlineRegion] {
+        pinnedOnlineRegions.compactMap { resolveOnlineRegionPin($0, in: regionProviders) }
+    }
+
+    func isOnlineRegionPinned(_ region: NavRegion) -> Bool {
+        guard let pin = makeOnlineRegionPin(for: region, in: regionProviders) else { return false }
+        return pinnedOnlineRegions.contains { sameOnlineRegionPin($0, pin) }
+    }
+
+    func togglePinnedOnlineRegion(_ region: NavRegion) {
+        guard let pin = makeOnlineRegionPin(for: region, in: regionProviders) else { return }
+        pinnedOnlineRegions = toggleOnlineRegionPin(pin, in: pinnedOnlineRegions)
+        mapUIPreferencesStore.savePinnedOnlineRegions(pinnedOnlineRegions)
+    }
+
+    func unpinOnlineRegion(_ pin: PinnedOnlineRegion) {
+        let next = pinnedOnlineRegions.filter { !sameOnlineRegionPin($0, pin) }
+        guard next != pinnedOnlineRegions else { return }
+        pinnedOnlineRegions = next
+        mapUIPreferencesStore.savePinnedOnlineRegions(next)
+    }
+
+    private func reconcilePinnedOnlineRegions() {
+        let next = reconcileOnlineRegionPins(pinnedOnlineRegions, with: regionProviders)
+        guard next != pinnedOnlineRegions else { return }
+        pinnedOnlineRegions = next
+        mapUIPreferencesStore.savePinnedOnlineRegions(next)
     }
 
     var currentRegion: NavRegion? {
@@ -719,6 +750,7 @@ final class MapShellController: CommunityMapOpenHandling {
         }
         if regionProviders.isEmpty, let cachedProviders = try? loadCachedRegions() {
             regionProviders = cachedProviders
+            reconcilePinnedOnlineRegions()
             refreshRemoteActivityInferenceIfNeeded()
             refreshRemotePlanCacheInferenceIfNeeded()
             syncRegionBrowserState()
@@ -1339,6 +1371,26 @@ final class MapShellController: CommunityMapOpenHandling {
             break
         case .openLeafRegion:
             openOnlineRegionFromRegions(region)
+        }
+    }
+
+    func handlePinnedOnlineRegionTap(_ pin: PinnedOnlineRegion) {
+        guard !isEntitlementsLoading,
+              let resolved = resolveOnlineRegionPin(pin, in: regionProviders) else { return }
+        let region = resolved.region
+        guard canAccessRegion(region) else {
+            presentProFeaturePrompt(for: region)
+            return
+        }
+        switch resolveOnlineRegionClickAction(region) {
+        case .ignore:
+            break
+        case .openLeafRegion:
+            openOnlineRegionFromRegions(region)
+        case .navigateToSubRegion:
+            guard let rootNavRegion,
+                  let provider = regionProviders.first(where: { $0.id == pin.providerID }) else { return }
+            regionHistoryNames = [rootNavRegion.name, provider.name] + resolved.path.map(\.name)
         }
     }
 
@@ -2713,6 +2765,7 @@ final class MapShellController: CommunityMapOpenHandling {
         do {
             let result = try await (force ? forceRefreshRegions() : refreshRegions())
             regionProviders = result.providers
+            reconcilePinnedOnlineRegions()
             refreshRemoteActivityInferenceIfNeeded()
             refreshRemotePlanCacheInferenceIfNeeded()
             syncRegionBrowserState()
