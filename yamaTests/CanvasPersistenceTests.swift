@@ -64,6 +64,17 @@ struct CanvasPersistenceTests {
                     cloudDocumentID: "doc-1",
                     cloudVersion: 4,
                     cloudSizeBytes: 2048,
+                    ownerUserID: "owner-1",
+                    owner: GeoJSONDocumentMemberUser(
+                        userID: "owner-1",
+                        username: "dan",
+                        displayName: "Daniel",
+                        avatarPath: "owner-1/avatar.webp"
+                    ),
+                    permission: .editor,
+                    restrictions: ["copy", "future-capability"],
+                    shareToken: "share-token",
+                    directPermission: .viewer,
                     cloudSyncDirty: true,
                     syncStatus: .dirty,
                     syncErrorCode: .tooLarge,
@@ -100,6 +111,14 @@ struct CanvasPersistenceTests {
         let canvas = try #require(try decodeSavedCanvases(encoded).first)
         #expect(canvas.cloud.syncEnabled)
         #expect(canvas.cloud.cloudDocumentID == "doc-1")
+        #expect(canvas.cloud.ownerUserID == "owner-1")
+        #expect(canvas.cloud.owner?.username == "dan")
+        #expect(canvas.cloud.owner?.displayName == "Daniel")
+        #expect(canvas.cloud.owner?.avatarPath == "owner-1/avatar.webp")
+        #expect(canvas.cloud.shareToken == "share-token")
+        #expect(canvas.cloud.directPermission == .viewer)
+        #expect(canvas.cloud.permission == .editor)
+        #expect(canvas.cloud.restrictions == ["copy", "future-capability"])
         #expect(canvas.cloud.syncStatus == .dirty)
         #expect(canvas.publish.publishedSlug == "ridge-line")
         #expect(canvas.publish.publishedBoundingBox?.toList() == [148.0, -35.0, 149.0, -34.0])
@@ -165,6 +184,8 @@ struct CanvasPersistenceTests {
         let canvas = try #require(decoded.first)
         #expect(canvas.cloud.syncEnabled)
         #expect(canvas.cloud.cloudDocumentID == "doc-2")
+        #expect(canvas.cloud.shareToken == nil)
+        #expect(canvas.cloud.directPermission == nil)
         #expect(canvas.cloud.syncStatus == .localOnly)
         #expect(canvas.cloud.deleteState == .none)
         #expect(canvas.publish.publishedSlug == "partial-slug")

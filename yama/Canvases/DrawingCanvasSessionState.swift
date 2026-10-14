@@ -52,6 +52,7 @@ struct CloudOnlyPlanSource: Equatable, Sendable, Codable {
 struct CanvasDraft: Equatable, Sendable, Codable {
     let sourceCanvasID: String?
     let cloudOnlyPlanSource: CloudOnlyPlanSource?
+    let communityPublishedAuthor: GeoJSONPublishedAuthor?
     let info: CanvasInfo
     let drawings: [MapDrawing]
     let history: DrawingHistorySnapshot
@@ -60,6 +61,7 @@ struct CanvasDraft: Equatable, Sendable, Codable {
     init(
         sourceCanvasID: String? = nil,
         cloudOnlyPlanSource: CloudOnlyPlanSource? = nil,
+        communityPublishedAuthor: GeoJSONPublishedAuthor? = nil,
         info: CanvasInfo = CanvasInfo(),
         drawings: [MapDrawing] = [],
         history: DrawingHistorySnapshot = DrawingHistorySnapshot(),
@@ -67,6 +69,7 @@ struct CanvasDraft: Equatable, Sendable, Codable {
     ) {
         self.sourceCanvasID = sourceCanvasID?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         self.cloudOnlyPlanSource = cloudOnlyPlanSource
+        self.communityPublishedAuthor = communityPublishedAuthor
         self.info = info
         self.drawings = drawings
         self.history = history
@@ -92,6 +95,7 @@ final class DrawingCanvasSessionState {
     var lastOpenedMapRegionKey: String?
     var currentCanvasSourceID: String?
     var currentCloudOnlyPlanSource: CloudOnlyPlanSource?
+    var currentCommunityPublishedAuthor: GeoJSONPublishedAuthor?
     var currentCanvasInfo: CanvasInfo?
     var currentCanvasBaseline: CanvasDraftBaseline = .empty
 
@@ -148,6 +152,9 @@ final class DrawingCanvasSessionState {
         CanvasDraft(
             sourceCanvasID: sourceCanvasID ?? currentCanvasSourceID,
             cloudOnlyPlanSource: currentCloudOnlyPlanSource,
+            communityPublishedAuthor: currentCanvasBaseline.kind == .published
+                ? currentCommunityPublishedAuthor
+                : nil,
             info: normalizeCanvasInfo(
                 title: name ?? currentCanvasName,
                 notes: notes ?? currentCanvasNotes
@@ -166,6 +173,7 @@ final class DrawingCanvasSessionState {
         )
         currentCanvasSourceID = draft.sourceCanvasID
         currentCloudOnlyPlanSource = draft.cloudOnlyPlanSource
+        currentCommunityPublishedAuthor = draft.communityPublishedAuthor
         currentCanvasInfo = draft.info.isEmpty ? nil : draft.info
         currentCanvasBaseline = draft.baseline
     }
@@ -174,6 +182,7 @@ final class DrawingCanvasSessionState {
         canvasState.clear(resetHistory: resetHistory)
         currentCanvasSourceID = nil
         currentCloudOnlyPlanSource = nil
+        currentCommunityPublishedAuthor = nil
         currentCanvasInfo = nil
         currentCanvasBaseline = .empty
     }

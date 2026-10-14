@@ -55,8 +55,10 @@ struct GeoJSONRemoteCacheStoreTests {
             userID: "user-1",
             summary: GeoJSONPrivateDocumentListItem(
                 documentID: "plan-1",
+                ownerUserID: "owner-1",
                 name: "Plan one",
                 version: 1,
+                permission: .viewer,
                 sizeBytes: 1,
                 publishedSlug: nil
             ),
@@ -64,6 +66,8 @@ struct GeoJSONRemoteCacheStoreTests {
         )
 
         let entry = try #require(store.load(userID: "user-1").entries.first)
+        #expect(entry.summary.ownerUserID == "owner-1")
+        #expect(entry.summary.permission == .viewer)
         #expect(entry.summary.bbox == detailedSummary.bbox)
         #expect(entry.summary.centroid == detailedSummary.centroid)
         #expect(entry.inferredRegionID == "region-1")

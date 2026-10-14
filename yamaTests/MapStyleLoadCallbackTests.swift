@@ -117,6 +117,44 @@ struct MapStyleLoadCallbackTests {
         #expect(updated?.layerGroups["imagery"]?.isRaster == true)
     }
 
+    @Test func matchingCallbackPropagatesCustomSourceLabelIntoStyleState() {
+        let bucket = StyleStateBucket(
+            selectedStyleID: "terrain",
+            requestedStyleURI: "https://example.com/terrain.json"
+        )
+        let styleJSON = #"""
+        {
+          "sources": {
+            "mapbox-satellite": { "type": "raster" }
+          },
+          "source-labels": {
+            "mapbox-satellite": "Satellite"
+          },
+          "layer-groups": {
+            "imagery": {
+              "label": "Imagery",
+              "layers": ["imagery-layer"]
+            }
+          },
+          "layers": [
+            {
+              "id": "imagery-layer",
+              "source": "mapbox-satellite"
+            }
+          ]
+        }
+        """#
+
+        let updated = applyStyleLoadedCallback(
+            currentBucket: bucket,
+            loadedStyleURI: "https://example.com/terrain.json",
+            loadedStyleJSON: styleJSON,
+            resolvedStyleID: "terrain"
+        )
+
+        #expect(updated?.tileSettings["mapbox-satellite"]?.label == "Satellite")
+    }
+
     @Test func matchingCallbackUsesParsedDefaultsWhenOverridesAreNil() {
         let bucket = StyleStateBucket(
             selectedStyleID: "terrain",

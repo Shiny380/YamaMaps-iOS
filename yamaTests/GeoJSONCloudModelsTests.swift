@@ -38,8 +38,11 @@ struct GeoJSONCloudModelsTests {
           "documents": [
             {
               "documentId": "doc-1",
+              "ownerUserId": "user-1",
               "name": "Map One",
               "version": 3,
+              "permission": "manager",
+              "restrictions": ["copy", "future-capability"],
               "sizeBytes": 123,
               "createdAt": "2026-06-15T00:00:00Z",
               "updatedAt": "2026-06-16T00:00:00Z",
@@ -54,8 +57,11 @@ struct GeoJSONCloudModelsTests {
         #expect(response.documents == [
             GeoJSONPrivateDocumentListItem(
                 documentID: "doc-1",
+                ownerUserID: "user-1",
                 name: "Map One",
                 version: 3,
+                permission: .manager,
+                restrictions: ["copy", "future-capability"],
                 sizeBytes: 123,
                 createdAt: "2026-06-15T00:00:00Z",
                 updatedAt: "2026-06-16T00:00:00Z",
@@ -70,8 +76,16 @@ struct GeoJSONCloudModelsTests {
         let response = try GeoJSONModelParser.parsePrivateDocumentDetail(Data("""
         {
           "documentId": "doc-1",
+          "owner": {
+            "userId": "user-2",
+            "username": "mountain_user",
+            "displayName": "Mountain User",
+            "avatarPath": "user-2/avatar.webp"
+          },
           "name": "Map One",
           "version": 3,
+          "permission": "viewer",
+          "restrictions": ["copy"],
           "sizeBytes": 123,
           "bbox": [149.0, -35.0, 149.5, -34.5],
           "centroid": [149.2, -34.9],
@@ -86,6 +100,12 @@ struct GeoJSONCloudModelsTests {
         """.utf8))
 
         #expect(response.documentID == "doc-1")
+        #expect(response.owner.userID == "user-2")
+        #expect(response.owner.username == "mountain_user")
+        #expect(response.owner.displayName == "Mountain User")
+        #expect(response.owner.avatarPath == "user-2/avatar.webp")
+        #expect(response.permission == .viewer)
+        #expect(response.restrictions == [geoJSONDocumentRestrictionCopy])
         #expect(response.bbox == GeoJSONBoundingBox(minLongitude: 149.0, minLatitude: -35.0, maxLongitude: 149.5, maxLatitude: -34.5))
         #expect(response.centroid == GeoJSONCoordinate(longitude: 149.2, latitude: -34.9))
         #expect(response.geoJSON == "{\"type\":\"FeatureCollection\",\"features\":[]}")
@@ -140,7 +160,13 @@ struct GeoJSONCloudModelsTests {
               "bbox": [149.0, -35.0, 149.5, -34.5],
               "centroid": [149.2, -34.9],
               "createdAt": "2026-06-15T00:00:00Z",
-              "updatedAt": "2026-06-16T00:00:00Z"
+              "updatedAt": "2026-06-16T00:00:00Z",
+              "author": {
+                "userId": "user-1",
+                "username": "dan",
+                "displayName": "Daniel",
+                "avatarPath": "user-1/avatar.webp"
+              }
             }
           ],
           "limit": 20,
@@ -157,9 +183,39 @@ struct GeoJSONCloudModelsTests {
         """.utf8))
 
         #expect(list.documents.count == 1)
+        #expect(list.documents[0].author?.userID == "user-1")
+        #expect(list.documents[0].author?.username == "dan")
+        #expect(list.documents[0].author?.displayName == "Daniel")
+        #expect(list.documents[0].author?.avatarPath == "user-1/avatar.webp")
         #expect(list.limit == 20)
         #expect(report.reported)
         #expect(report.moderationStatus == "pending")
+    }
+
+    @Test func parsePublishedDetailReadsAuthor() throws {
+        let detail = try GeoJSONModelParser.parsePublishedDocumentDetail(Data("""
+        {
+          "slug": "ridge",
+          "title": "Ridge",
+          "description": "",
+          "sizeBytes": 1,
+          "author": {
+            "userId": "user-2",
+            "username": "mountain_user",
+            "displayName": null,
+            "avatarPath": null
+          },
+          "geoJson": {
+            "type": "FeatureCollection",
+            "features": []
+          }
+        }
+        """.utf8))
+
+        #expect(detail.author?.userID == "user-2")
+        #expect(detail.author?.username == "mountain_user")
+        #expect(detail.author?.displayName == nil)
+        #expect(detail.author?.avatarPath == nil)
     }
 
     @Test(arguments: [

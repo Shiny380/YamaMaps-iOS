@@ -13,23 +13,13 @@ struct CanvasSavePolicyTests {
         )
     }
 
-    @Test func resolveCanvasIDForSaveIgnoresWhitespaceChanges() {
+    @Test func resolveCanvasIDForSaveReturnsExistingIDWhenNameChanges() {
         #expect(
             resolveCanvasIDForSave(
                 currentCanvasID: "canvas-1",
                 currentCanvasName: "Field notes",
-                requestedName: "  Field notes  "
+                requestedName: "Renamed field notes"
             ) == "canvas-1"
-        )
-    }
-
-    @Test func resolveCanvasIDForSaveReturnsNilWhenNameChanges() {
-        #expect(
-            resolveCanvasIDForSave(
-                currentCanvasID: "canvas-1",
-                currentCanvasName: "Field notes",
-                requestedName: "Field notes copy"
-            ) == nil
         )
     }
 

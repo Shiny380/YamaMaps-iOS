@@ -96,6 +96,10 @@ struct CommunityShellRoutingTests {
         #expect(model.currentRegionFilter?.regionID == "region-1")
         #expect(model.currentRegionFilter?.label == "Region One")
 
+        controller.showMapScreen()
+        #expect(controller.selectedMainMenuTab == .map)
+        #expect(controller.mapReturnTab == .community)
+
         controller.selectTarget(.online(try #require(SelectedOnlineMapTarget(regionID: "region-2"))))
         try? await Task.sleep(for: .milliseconds(20))
 

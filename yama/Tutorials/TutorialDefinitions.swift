@@ -45,7 +45,7 @@ enum TutorialDefinitions {
             TutorialStep(
                 target: .mapBearingBox,
                 title: "Bearing Box",
-                body: "See your bearing.\nTap to expand.",
+                body: "See your bearing.\nTap bearing to expand and continue.",
                 placement: .below,
                 allowsTargetTap: true,
                 advancesOnTargetTap: true
@@ -61,7 +61,7 @@ enum TutorialDefinitions {
             TutorialStep(
                 target: .mapActionDockMenuButton,
                 title: "Menu",
-                body: "Tap for menu.",
+                body: "Tap to open menu and continue.",
                 placement: .leading,
                 allowsTargetTap: true,
                 advancesOnTargetTap: true
@@ -77,7 +77,7 @@ enum TutorialDefinitions {
             TutorialStep(
                 target: .mapActionDockViews,
                 title: "View",
-                body: "View previous recordings and plans.",
+                body: "View existing recordings and plans.",
                 placement: .leading,
                 allowsTargetTap: false,
                 advancesOnTargetTap: false
@@ -116,7 +116,7 @@ enum TutorialDefinitions {
             TutorialStep(
                 target: .drawingLineTool,
                 title: "Line Tool Freehand",
-                body: "Hold first tap or end point to enter freehand mode.",
+                body: "Hold end point or initial point to enter freehand mode.",
                 placement: .above,
                 allowsTargetTap: false,
                 advancesOnTargetTap: false
@@ -124,7 +124,7 @@ enum TutorialDefinitions {
             TutorialStep(
                 target: .drawingInfoButton,
                 title: "Info",
-                body: "Add a title and notes, and manage syncing and publishing.",
+                body: "Add info and manage syncing, sharing and publishing.",
                 placement: .above,
                 allowsTargetTap: false,
                 advancesOnTargetTap: false

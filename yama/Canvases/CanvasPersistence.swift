@@ -124,6 +124,12 @@ private struct StoredCanvasCloudState: Codable {
     let cloudDocumentID: String?
     let cloudVersion: Int?
     let cloudSizeBytes: Int64?
+    let ownerUserID: String?
+    let owner: GeoJSONDocumentMemberUser?
+    let permission: GeoJSONDocumentPermission?
+    let restrictions: Set<String>?
+    let shareToken: String?
+    let directPermission: GeoJSONDocumentPermission?
     let cloudSyncDirty: Bool?
     let syncStatus: SavedCanvasCloudSyncStatus?
     let syncErrorCode: SavedCanvasCloudErrorCode?
@@ -139,6 +145,12 @@ private struct StoredCanvasCloudState: Codable {
         case cloudDocumentID = "cloudDocumentId"
         case cloudVersion
         case cloudSizeBytes
+        case ownerUserID = "ownerUserId"
+        case owner
+        case permission
+        case restrictions
+        case shareToken
+        case directPermission
         case cloudSyncDirty
         case syncStatus
         case syncErrorCode
@@ -156,6 +168,12 @@ private struct StoredCanvasCloudState: Codable {
             cloudDocumentID: cloudDocumentID,
             cloudVersion: cloudVersion,
             cloudSizeBytes: cloudSizeBytes,
+            ownerUserID: ownerUserID,
+            owner: owner,
+            permission: permission,
+            restrictions: restrictions ?? [],
+            shareToken: shareToken,
+            directPermission: directPermission,
             cloudSyncDirty: cloudSyncDirty ?? false,
             syncStatus: syncStatus ?? .localOnly,
             syncErrorCode: syncErrorCode,
@@ -236,6 +254,12 @@ func encodeSavedCanvases(_ canvases: [SavedCanvas], encoder: JSONEncoder = canva
                 cloudDocumentID: canvas.cloud.cloudDocumentID,
                 cloudVersion: canvas.cloud.cloudVersion,
                 cloudSizeBytes: canvas.cloud.cloudSizeBytes,
+                ownerUserID: canvas.cloud.ownerUserID,
+                owner: canvas.cloud.owner,
+                permission: canvas.cloud.permission,
+                restrictions: canvas.cloud.restrictions,
+                shareToken: canvas.cloud.shareToken,
+                directPermission: canvas.cloud.directPermission,
                 cloudSyncDirty: canvas.cloud.cloudSyncDirty,
                 syncStatus: canvas.cloud.syncStatus,
                 syncErrorCode: canvas.cloud.syncErrorCode,

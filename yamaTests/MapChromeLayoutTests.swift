@@ -95,4 +95,82 @@ struct MapChromeLayoutTests {
         #expect(style.foregroundRole == .foreground)
         #expect(style.backgroundOpacity == 1)
     }
+
+    @Test func mapBackButtonHidesBesideWideRightDockAccessory() {
+        #expect(
+            resolveMapBackButtonPlacement(
+                actionDockSide: .bottomRight,
+                activityState: .default,
+                isActionDockExpanded: false,
+                showsActionArea: true,
+                hasWideActionAccessory: true
+            ) == .hidden
+        )
+    }
+
+    @Test func mapBackButtonFollowsLeftDockWhenCompactAccessoryFits() {
+        #expect(
+            resolveMapBackButtonPlacement(
+                actionDockSide: .bottomLeft,
+                activityState: .default,
+                isActionDockExpanded: false,
+                showsActionArea: true,
+                hasWideActionAccessory: false
+            ) == .afterActionArea
+        )
+    }
+
+    @Test func mapBackButtonHidesBesideWideLeftDockAccessory() {
+        #expect(
+            resolveMapBackButtonPlacement(
+                actionDockSide: .bottomLeft,
+                activityState: .default,
+                isActionDockExpanded: false,
+                showsActionArea: true,
+                hasWideActionAccessory: true
+            ) == .hidden
+        )
+    }
+
+    @Test func mapBackButtonHidesForActivePalettesAndExpandedMenu() {
+        #expect(
+            resolveMapBackButtonPlacement(
+                actionDockSide: .bottomRight,
+                activityState: .draw,
+                isActionDockExpanded: false,
+                showsActionArea: true,
+                hasWideActionAccessory: false
+            ) == .hidden
+        )
+        #expect(
+            resolveMapBackButtonPlacement(
+                actionDockSide: .bottomRight,
+                activityState: .record,
+                isActionDockExpanded: false,
+                showsActionArea: true,
+                hasWideActionAccessory: false
+            ) == .hidden
+        )
+        #expect(
+            resolveMapBackButtonPlacement(
+                actionDockSide: .bottomRight,
+                activityState: .default,
+                isActionDockExpanded: true,
+                showsActionArea: true,
+                hasWideActionAccessory: false
+            ) == .hidden
+        )
+    }
+
+    @Test func mapBackButtonRemainsAvailableWithoutSelectedMap() {
+        #expect(
+            resolveMapBackButtonPlacement(
+                actionDockSide: .bottomLeft,
+                activityState: .default,
+                isActionDockExpanded: false,
+                showsActionArea: false,
+                hasWideActionAccessory: false
+            ) == .bottomLeading
+        )
+    }
 }

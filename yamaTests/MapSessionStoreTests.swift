@@ -23,7 +23,7 @@ struct MapSessionStoreTests {
                 )
             ),
             selectedMainMenuTab: .library,
-            mapReturnTab: .settings,
+            mapReturnTab: .profile,
             selectedRegionsTab: .offline,
             lastMapOpenKey: " offline:pack-42 ",
             lastViewedCamera: SavedMapCamera(
@@ -62,7 +62,7 @@ struct MapSessionStoreTests {
 
         #expect(loaded.selectedTarget == snapshot.selectedTarget)
         #expect(loaded.selectedMainMenuTab == .library)
-        #expect(loaded.mapReturnTab == .settings)
+        #expect(loaded.mapReturnTab == .profile)
         #expect(loaded.selectedRegionsTab == .offline)
         #expect(loaded.lastMapOpenKey == "offline:pack-42")
         #expect(loaded.lastViewedCamera == snapshot.lastViewedCamera)

@@ -33,6 +33,7 @@ struct GeoJSONHTTPTransportTests {
         assertStatusMapping(statusCode: 400, expected: .invalidRequest)
         assertStatusMapping(statusCode: 401, expected: .unauthorized)
         assertStatusMapping(statusCode: 404, expected: .notFound)
+        assertStatusMapping(statusCode: 409, expected: .conflict)
         assertStatusMapping(statusCode: 413, expected: .documentTooLarge)
         assertStatusMapping(statusCode: 503, expected: .serverFailure)
         assertStatusMapping(statusCode: 418, expected: .unexpectedResponse)
@@ -101,6 +102,7 @@ struct GeoJSONHTTPTransportTests {
         case (.invalidRequest, .invalidRequest(let actual, _)),
              (.unauthorized, .unauthorized(let actual, _)),
              (.notFound, .notFound(let actual, _)),
+             (.conflict, .conflict(let actual, _)),
              (.documentTooLarge, .documentTooLarge(let actual, _)),
              (.serverFailure, .serverFailure(let actual, _)),
              (.unexpectedResponse, .unexpectedResponse(let actual, _)):
@@ -122,6 +124,7 @@ struct GeoJSONHTTPTransportTests {
         case invalidRequest
         case unauthorized
         case notFound
+        case conflict
         case documentTooLarge
         case serverFailure
         case unexpectedResponse

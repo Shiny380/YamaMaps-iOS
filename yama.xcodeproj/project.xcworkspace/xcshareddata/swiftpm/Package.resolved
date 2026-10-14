@@ -1,5 +1,5 @@
 {
-  "originHash" : "f5ee448d868b59a46bcfaf2985c289761e39c7c911191282916563ea3b408ce7",
+  "originHash" : "86963070a396da4a36b94717569a1cbe596dbca829a5fa92c86d22d9d02dd166",
   "pins" : [
     {
       "identity" : "app-check",
@@ -53,6 +53,15 @@
       "state" : {
         "revision" : "56e0ccf09a6dd29dc7e68bdf729598240ca8aa16",
         "version" : "5.0.0"
+      }
+    },
+    {
+      "identity" : "mantis",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/guoyingtao/Mantis.git",
+      "state" : {
+        "revision" : "0960be1feed2e62f62a5fddbb8d72b26008db881",
+        "version" : "3.1.0"
       }
     },
     {

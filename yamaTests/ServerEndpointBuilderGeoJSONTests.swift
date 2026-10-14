@@ -13,6 +13,8 @@ struct ServerEndpointBuilderGeoJSONTests {
         #expect(try endpoints.geoJSONPrivateDocumentURL(documentID: "doc-1").absoluteString == "https://example.com/v1/be/geojson/doc-1")
         #expect(try endpoints.geoJSONPrivateDocumentDownloadURL(documentID: "doc-1").absoluteString == "https://example.com/v1/be/geojson/doc-1/geojson")
         #expect(try endpoints.geoJSONPublishURL(documentID: "doc-1").absoluteString == "https://example.com/v1/be/geojson/doc-1/publish")
+        #expect(try endpoints.geoJSONDocumentShareLinksURL(documentID: "doc-1").absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links")
+        #expect(try endpoints.geoJSONDocumentShareLinkURL(documentID: "doc-1", linkID: "link-1").absoluteString == "https://example.com/v1/be/geojson/doc-1/share-links/link-1")
     }
 
     @Test func buildsPublishedGeoJSONRoutes() throws {

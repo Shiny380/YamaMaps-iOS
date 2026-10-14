@@ -15,6 +15,47 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(events == ["visible:true", "state:default"])
     }
 
+    @Test func externalPlanInfoAutoOpenRequiresNotesAndDifferentOwner() {
+        #expect(shouldAutoOpenExternalPlanInfo(
+            notes: "Meet at the upper car park.",
+            ownerUserID: "owner",
+            currentUserID: "viewer"
+        ))
+        #expect(!shouldAutoOpenExternalPlanInfo(
+            notes: "Meet at the upper car park.",
+            ownerUserID: "owner",
+            currentUserID: "owner"
+        ))
+        #expect(!shouldAutoOpenExternalPlanInfo(
+            notes: "   ",
+            ownerUserID: "owner",
+            currentUserID: "viewer"
+        ))
+        #expect(!shouldAutoOpenExternalPlanInfo(
+            notes: "Important",
+            ownerUserID: nil,
+            currentUserID: "viewer"
+        ))
+    }
+
+    @Test func compactInfoPresentationResetsOnDismiss() {
+        var state = MapScreenCanvasCoordinator.CanvasInfoEditorState()
+        state.openDraft(
+            currentCanvasName: "Shared plan",
+            currentCanvasNotes: "Important",
+            isEditable: false,
+            prefersCompactPresentation: true
+        )
+
+        #expect(state.isPresenting)
+        #expect(state.prefersCompactPresentation)
+
+        state.dismiss()
+
+        #expect(!state.isPresenting)
+        #expect(!state.prefersCompactPresentation)
+    }
+
     @Test func canvasInfoAvailabilityGroupsCloudNoticeAndPublishMessage() async {
         var restoreRequested = false
         let availability = CanvasInfoSheetAvailability(
@@ -55,6 +96,74 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(resolveCanvasSaveIntent(
             cloudOnlyPlanSource: source,
             choice: .createCopy,
+            syncCopyToCloud: true
+        ) == .createCopy(syncToCloud: true))
+    }
+
+    @Test func saveModeDistinguishesStandardAndEditableCloudPlans() {
+        let editableSource = CloudOnlyPlanSource(summary: GeoJSONPrivateDocumentListItem(
+            documentID: "editable-cloud",
+            ownerUserID: "owner-1",
+            name: "Editable cloud",
+            version: 1,
+            permission: .editor,
+            sizeBytes: 1
+        ))
+
+        #expect(resolveCanvasSaveMode(
+            savedCanvas: nil,
+            cloudOnlyPlanSource: nil
+        ) == .standard)
+        #expect(resolveCanvasSaveMode(
+            savedCanvas: nil,
+            cloudOnlyPlanSource: editableSource
+        ) == .cloudPlan)
+        #expect(resolveCanvasSaveIntent(
+            cloudOnlyPlanSource: editableSource,
+            choice: .updateCloud,
+            syncCopyToCloud: false
+        ) == .updateCloudOnly(editableSource))
+    }
+
+    @Test func viewerPlansResolveToCopyOnlySaveIntent() {
+        let viewerSource = CloudOnlyPlanSource(summary: GeoJSONPrivateDocumentListItem(
+            documentID: "shared-cloud",
+            ownerUserID: "owner-1",
+            name: "Shared cloud",
+            version: 1,
+            permission: .viewer,
+            sizeBytes: 1
+        ))
+        let viewerCanvas = SavedCanvas(
+            id: "shared-local",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Shared local", notes: ""),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 1,
+            drawings: [],
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "shared-doc",
+                cloudVersion: 1,
+                ownerUserID: "owner-1",
+                permission: .viewer,
+                syncStatus: .clean
+            )
+        )
+
+        #expect(resolveCanvasSaveMode(
+            savedCanvas: nil,
+            cloudOnlyPlanSource: viewerSource
+        ) == .copyOnly)
+        #expect(resolveCanvasSaveMode(
+            savedCanvas: viewerCanvas,
+            cloudOnlyPlanSource: nil
+        ) == .copyOnly)
+        #expect(resolveCanvasSaveIntent(
+            savedCanvas: viewerCanvas,
+            cloudOnlyPlanSource: nil,
+            choice: .updateCloud,
             syncCopyToCloud: true
         ) == .createCopy(syncToCloud: true))
     }
@@ -329,6 +438,38 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(savedCanvas))
     }
 
+    @Test func openCanvasInfoFromMapTreatsSavedSourceAsActiveDraft() {
+        let savedCanvas = SavedCanvas(
+            id: "canvas-1",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Saved", notes: "Notes"),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 2,
+            drawings: []
+        )
+        var session = DrawingCanvasSessionState()
+        session.currentCanvasSourceID = savedCanvas.id
+        session.currentCanvasInfo = savedCanvas.info
+        let coordinator = makeCoordinator(drawingCanvasSession: session) { title, notes in
+            session.currentCanvasInfo = CanvasInfo(title: title, notes: notes)
+        }
+        coordinator.updateContext(.init(savedCanvases: [savedCanvas]))
+
+        coordinator.openCanvasInfoFromMap()
+        coordinator.presentationState.infoEditor.title = "Draft title"
+        coordinator.presentationState.infoEditor.notes = "Draft notes"
+
+        #expect(coordinator.presentationState.infoEditor.target == .draft)
+        #expect(coordinator.currentCanvasInfoHasChanges())
+        #expect(coordinator.currentCanvasInfoConfirmLabel() == "Close")
+
+        coordinator.requestCanvasInfoDismiss()
+
+        #expect(!coordinator.presentationState.infoEditor.isPresenting)
+        #expect(session.currentCanvasInfo == CanvasInfo(title: "Draft title", notes: "Draft notes"))
+    }
+
     @Test func openSavedPlanSheetRefreshesWhenCloudStateChanges() {
         let pendingCanvas = SavedCanvas(
             id: "canvas-1",
@@ -354,7 +495,7 @@ struct MapScreenCanvasCoordinatorTests {
         session.currentCanvasSourceID = pendingCanvas.id
         let coordinator = makeCoordinator(drawingCanvasSession: session)
         coordinator.updateContext(.init(savedCanvases: [pendingCanvas]))
-        coordinator.openCanvasInfoFromMap()
+        coordinator.openCanvasInfoEditor()
 
         coordinator.updateContext(.init(savedCanvases: [syncedCanvas]))
 
@@ -404,14 +545,85 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(session.currentCanvasInfo?.notes == "Keep")
     }
 
-    @Test func applyManagedCanvasNotifiesOwnerAndRefreshesInfoTarget() {
+    @Test func contextRefreshRebasesPristineInfoDraftToUpdatedCanvas() {
         let savedCanvas = SavedCanvas(
             id: "canvas-1",
             userID: "user-1",
             regionID: "region-1",
-            info: CanvasInfo(title: "Saved", notes: "Notes"),
+            info: CanvasInfo(title: "Old title", notes: "Old notes"),
             createdAtEpochMilliseconds: 1,
             updatedAtEpochMilliseconds: 2,
+            drawings: []
+        )
+        let updatedCanvas = SavedCanvas(
+            id: savedCanvas.id,
+            userID: savedCanvas.userID,
+            regionID: savedCanvas.regionID,
+            info: CanvasInfo(title: "Cloud title", notes: "Cloud notes"),
+            createdAtEpochMilliseconds: savedCanvas.createdAtEpochMilliseconds,
+            updatedAtEpochMilliseconds: 3,
+            drawings: []
+        )
+        let coordinator = makeCoordinator()
+        coordinator.updateContext(.init(savedCanvases: [savedCanvas]))
+        coordinator.openSavedCanvasInfo(savedCanvas)
+
+        coordinator.updateContext(.init(savedCanvases: [updatedCanvas]))
+
+        #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(updatedCanvas))
+        #expect(coordinator.presentationState.infoEditor.title == "Cloud title")
+        #expect(coordinator.presentationState.infoEditor.notes == "Cloud notes")
+    }
+
+    @Test func contextRefreshPreservesDirtyInfoDraft() {
+        let savedCanvas = SavedCanvas(
+            id: "canvas-1",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Old title", notes: "Old notes"),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 2,
+            drawings: []
+        )
+        let updatedCanvas = SavedCanvas(
+            id: savedCanvas.id,
+            userID: savedCanvas.userID,
+            regionID: savedCanvas.regionID,
+            info: CanvasInfo(title: "Cloud title", notes: "Cloud notes"),
+            createdAtEpochMilliseconds: savedCanvas.createdAtEpochMilliseconds,
+            updatedAtEpochMilliseconds: 3,
+            drawings: []
+        )
+        let coordinator = makeCoordinator()
+        coordinator.updateContext(.init(savedCanvases: [savedCanvas]))
+        coordinator.openSavedCanvasInfo(savedCanvas)
+        coordinator.presentationState.infoEditor.title = "My edit"
+        coordinator.presentationState.infoEditor.notes = "My unsaved notes"
+
+        coordinator.updateContext(.init(savedCanvases: [updatedCanvas]))
+
+        #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(updatedCanvas))
+        #expect(coordinator.presentationState.infoEditor.title == "My edit")
+        #expect(coordinator.presentationState.infoEditor.notes == "My unsaved notes")
+    }
+
+    @Test func applyManagedCanvasNotifiesOwnerAndRebasesPristineInfoDraft() {
+        let savedCanvas = SavedCanvas(
+            id: "canvas-1",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Saved", notes: "Old notes"),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 2,
+            drawings: []
+        )
+        let updatedCanvas = SavedCanvas(
+            id: savedCanvas.id,
+            userID: savedCanvas.userID,
+            regionID: savedCanvas.regionID,
+            info: CanvasInfo(title: "Cloud title", notes: "Cloud notes"),
+            createdAtEpochMilliseconds: savedCanvas.createdAtEpochMilliseconds,
+            updatedAtEpochMilliseconds: 3,
             drawings: []
         )
         var managedCanvas: SavedCanvas?
@@ -419,10 +631,44 @@ struct MapScreenCanvasCoordinatorTests {
         coordinator.updateContext(.init(savedCanvases: [savedCanvas]))
         coordinator.openSavedCanvasInfo(savedCanvas)
 
-        coordinator.applyManagedCanvas(savedCanvas)
+        coordinator.applyManagedCanvas(updatedCanvas)
 
-        #expect(managedCanvas == savedCanvas)
-        #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(savedCanvas))
+        #expect(managedCanvas == updatedCanvas)
+        #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(updatedCanvas))
+        #expect(coordinator.presentationState.infoEditor.title == "Cloud title")
+        #expect(coordinator.presentationState.infoEditor.notes == "Cloud notes")
+    }
+
+    @Test func applyManagedCanvasPreservesDirtyInfoDraft() {
+        let savedCanvas = SavedCanvas(
+            id: "canvas-1",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Saved", notes: "Old notes"),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 2,
+            drawings: []
+        )
+        let updatedCanvas = SavedCanvas(
+            id: savedCanvas.id,
+            userID: savedCanvas.userID,
+            regionID: savedCanvas.regionID,
+            info: CanvasInfo(title: "Cloud title", notes: "Cloud notes"),
+            createdAtEpochMilliseconds: savedCanvas.createdAtEpochMilliseconds,
+            updatedAtEpochMilliseconds: 3,
+            drawings: []
+        )
+        let coordinator = makeCoordinator()
+        coordinator.updateContext(.init(savedCanvases: [savedCanvas]))
+        coordinator.openSavedCanvasInfo(savedCanvas)
+        coordinator.presentationState.infoEditor.title = "My edit"
+        coordinator.presentationState.infoEditor.notes = "My unsaved notes"
+
+        coordinator.applyManagedCanvas(updatedCanvas)
+
+        #expect(coordinator.presentationState.infoEditor.target == .savedCanvas(updatedCanvas))
+        #expect(coordinator.presentationState.infoEditor.title == "My edit")
+        #expect(coordinator.presentationState.infoEditor.notes == "My unsaved notes")
     }
 
     @Test func requestCanvasInfoDismissAppliesSavedCanvasChangesAndClosesSheet() async {
@@ -456,6 +702,113 @@ struct MapScreenCanvasCoordinatorTests {
         #expect(updatedTitle == "Changed")
         #expect(updatedNotes == "Updated")
         #expect(coordinator.presentationState.infoEditor.isPresenting == false)
+    }
+
+    @Test func reopeningCopyRestrictedViewerDraftReusesBlankCanvasFlow() async {
+        let restrictedDrawing = MapDrawing(
+            id: "restricted-line",
+            featureType: .line,
+            points: [
+                GeoPoint(latitude: 0, longitude: 0),
+                GeoPoint(latitude: 0, longitude: 0.001)
+            ]
+        )
+        let restrictedCanvas = SavedCanvas(
+            id: "shared-viewer",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Restricted", notes: ""),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 1,
+            drawings: [restrictedDrawing],
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "shared-doc",
+                cloudVersion: 1,
+                ownerUserID: "owner-1",
+                permission: .viewer,
+                restrictions: [geoJSONDocumentRestrictionCopy],
+                syncStatus: .clean
+            )
+        )
+        let session = DrawingCanvasSessionState()
+        loadSavedCanvasIntoSession(
+            regionID: restrictedCanvas.regionID,
+            savedCanvas: restrictedCanvas,
+            drawingCanvasSession: session
+        )
+        var beganDrawing = false
+        let coordinator = makeCoordinator(
+            drawingCanvasSession: session,
+            onBeginDrawing: { beganDrawing = true },
+            onRequestCloseDrawing: { $0() }
+        )
+        coordinator.updateContext(.init(
+            selectedTargetRegionID: "region-1",
+            savedCanvases: [restrictedCanvas]
+        ))
+
+        coordinator.reopenCurrentDraftCanvas()
+        await waitUntil { beganDrawing }
+
+        #expect(session.currentCanvasSourceID == nil)
+        #expect(session.currentCloudOnlyPlanSource == nil)
+        #expect(session.canvasState.drawings.isEmpty)
+        #expect(session.draft(forRegionID: "region-1") == CanvasDraft())
+    }
+
+    @Test func copyRestrictedEditorPickerOpenUsesBrowseThenResumesOriginal() async {
+        let restrictedEditor = SavedCanvas(
+            id: "shared-editor",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Restricted editor", notes: ""),
+            createdAtEpochMilliseconds: 1,
+            updatedAtEpochMilliseconds: 1,
+            drawings: [],
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "shared-doc",
+                cloudVersion: 1,
+                ownerUserID: "owner-1",
+                permission: .editor,
+                restrictions: [geoJSONDocumentRestrictionCopy],
+                syncStatus: .clean
+            )
+        )
+        let session = DrawingCanvasSessionState()
+        var beganDrawing = false
+        var presentedBrowse = false
+        let coordinator = makeCoordinator(
+            drawingCanvasSession: session,
+            onBeginDrawing: { beganDrawing = true },
+            onRequestCloseDrawing: { $0() },
+            onLoadSavedCanvas: { canvas in
+                loadSavedCanvasIntoSession(
+                    regionID: canvas.regionID,
+                    savedCanvas: canvas,
+                    drawingCanvasSession: session
+                )
+            },
+            onPresentCanvasView: { presentedBrowse = true }
+        )
+        coordinator.updateContext(.init(
+            selectedTargetRegionID: "region-1",
+            savedCanvases: [restrictedEditor]
+        ))
+
+        coordinator.openSavedCanvas(restrictedEditor)
+        await waitUntil { presentedBrowse }
+
+        #expect(!beganDrawing)
+        #expect(presentedBrowse)
+        #expect(session.currentCanvasSourceID == restrictedEditor.id)
+        #expect(!coordinator.canvasSaveMode.requiresCopy)
+        #expect(!coordinator.canCopyOrExportCurrentCanvas)
+
+        coordinator.beginPlanning()
+        #expect(beganDrawing)
+        #expect(session.currentCanvasSourceID == restrictedEditor.id)
     }
 
     @Test func openingSavedCanvasExportClosesCanvasPicker() {
@@ -514,14 +867,17 @@ struct MapScreenCanvasCoordinatorTests {
         onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void = { _, _ in },
         onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas = { savedCanvas, _, _ in savedCanvas },
         onManagedSavedCanvas: @escaping (SavedCanvas) -> Void = { _ in },
-        onLoadSavedCanvas: @escaping (SavedCanvas) -> Void = { _ in }
+        onBeginDrawing: @escaping () -> Void = {},
+        onRequestCloseDrawing: @escaping (@escaping @MainActor @Sendable () -> Void) -> Void = { _ in },
+        onLoadSavedCanvas: @escaping (SavedCanvas) -> Void = { _ in },
+        onPresentCanvasView: @escaping () -> Void = {}
     ) -> MapScreenCanvasCoordinator {
         MapScreenCanvasCoordinator(
             dependencies: .init(
                 drawingCanvasSession: drawingCanvasSession ?? DrawingCanvasSessionState(),
                 recordingRepository: RecordingGPXRepository(),
-                onBeginDrawing: {},
-                onRequestCloseDrawing: { _ in },
+                onBeginDrawing: onBeginDrawing,
+                onRequestCloseDrawing: onRequestCloseDrawing,
                 onLoadSavedCanvas: onLoadSavedCanvas,
                 onDeleteSavedCanvas: { _, _ in },
                 onSaveActiveCanvas: { _, _, _, _ in nil },
@@ -533,7 +889,8 @@ struct MapScreenCanvasCoordinatorTests {
                 onImportGeoJSONCanvas: { _ in fatalError("unused") },
                 onOpenRegionByID: { _ in .unresolved },
                 onClearDisplayedRoute: {},
-                onActivityStateChange: { _ in }
+                onActivityStateChange: { _ in },
+                onPresentCanvasView: onPresentCanvasView
             )
         )
     }

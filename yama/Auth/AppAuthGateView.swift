@@ -7,16 +7,22 @@ struct AppAuthGateView: View {
     @State private var communityMapOpenRouter = CommunityMapOpenRouter()
     let pendingExternalOpenURL: URL?
     let onConsumePendingExternalOpenURL: () -> Void
+    let pendingGeoJSONShareLink: PendingGeoJSONShareLink?
+    let onConsumePendingGeoJSONShareLink: (PendingGeoJSONShareLink) -> Void
 
     init(
         sessionController: AuthSessionController,
         pendingExternalOpenURL: URL? = nil,
-        onConsumePendingExternalOpenURL: @escaping () -> Void = {}
+        onConsumePendingExternalOpenURL: @escaping () -> Void = {},
+        pendingGeoJSONShareLink: PendingGeoJSONShareLink? = nil,
+        onConsumePendingGeoJSONShareLink: @escaping (PendingGeoJSONShareLink) -> Void = { _ in }
     ) {
         _sessionController = State(initialValue: sessionController)
         _loginController = State(initialValue: LoginFlowController(sessionController: sessionController))
         self.pendingExternalOpenURL = pendingExternalOpenURL
         self.onConsumePendingExternalOpenURL = onConsumePendingExternalOpenURL
+        self.pendingGeoJSONShareLink = pendingGeoJSONShareLink
+        self.onConsumePendingGeoJSONShareLink = onConsumePendingGeoJSONShareLink
     }
 
     var body: some View {
@@ -29,6 +35,8 @@ struct AppAuthGateView: View {
                     communityMapOpenRouter: communityMapOpenRouter,
                     pendingExternalOpenURL: pendingExternalOpenURL,
                     onConsumePendingExternalOpenURL: onConsumePendingExternalOpenURL,
+                    pendingGeoJSONShareLink: pendingGeoJSONShareLink,
+                    onConsumePendingGeoJSONShareLink: onConsumePendingGeoJSONShareLink,
                     onSubmitFeedback: submitFeedback,
                     onSignOut: signOut
                 )

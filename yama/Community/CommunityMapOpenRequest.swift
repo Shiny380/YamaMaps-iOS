@@ -6,6 +6,7 @@ struct PendingCommunityMapOpenRequest: Equatable, Sendable, Codable {
     let title: String
     let notes: String
     let drawings: [MapDrawing]
+    var author: GeoJSONPublishedAuthor? = nil
 }
 
 struct PendingCommunityMapOpenAction: Equatable, Sendable, Codable {
@@ -14,6 +15,7 @@ struct PendingCommunityMapOpenAction: Equatable, Sendable, Codable {
     let title: String
     let notes: String
     let drawings: [MapDrawing]
+    var author: GeoJSONPublishedAuthor? = nil
 }
 
 struct CommunityCanvasOpenPayload: Equatable, Sendable, Codable {
@@ -22,6 +24,25 @@ struct CommunityCanvasOpenPayload: Equatable, Sendable, Codable {
     let title: String
     let notes: String
     let drawings: [MapDrawing]
+    var author: GeoJSONPublishedAuthor? = nil
+}
+
+func shouldAutoOpenCommunityPlanInfo(
+    notes: String,
+    authorUserID: String?,
+    currentUserID: String?
+) -> Bool {
+    guard !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+          let currentUserID = currentUserID?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !currentUserID.isEmpty else {
+        return false
+    }
+
+    guard let authorUserID = authorUserID?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !authorUserID.isEmpty else {
+        return true
+    }
+    return authorUserID != currentUserID
 }
 
 func resolvePendingCommunityMapOpenAction(
@@ -38,7 +59,8 @@ func resolvePendingCommunityMapOpenAction(
         regionID: request.regionID,
         title: request.title,
         notes: request.notes,
-        drawings: request.drawings
+        drawings: request.drawings,
+        author: request.author
     )
 }
 
@@ -57,6 +79,7 @@ func loadPublishedCanvasIntoSession(
     title: String,
     notes: String,
     drawings: [MapDrawing],
+    author: GeoJSONPublishedAuthor? = nil,
     drawingCanvasSession: DrawingCanvasSessionState
 ) {
     let info = CanvasInfo(title: title, notes: notes)
@@ -66,11 +89,13 @@ func loadPublishedCanvasIntoSession(
     drawingCanvasSession.canvasState.loadCanvas(savedDrawings: drawings)
     drawingCanvasSession.currentCanvasSourceID = nil
     drawingCanvasSession.currentCloudOnlyPlanSource = nil
+    drawingCanvasSession.currentCommunityPublishedAuthor = author
     drawingCanvasSession.currentCanvasInfo = info.isEmpty ? nil : info
     drawingCanvasSession.currentCanvasBaseline = baseline
     drawingCanvasSession.setDraft(
         CanvasDraft(
             sourceCanvasID: nil,
+            communityPublishedAuthor: author,
             info: info,
             drawings: drawings,
             baseline: baseline

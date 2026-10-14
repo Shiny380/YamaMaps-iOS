@@ -257,7 +257,11 @@ private final class FakeGeoJSONPublishCloudDataSource: GeoJSONPublishCloudDataSo
         return try #require(metadataByDocumentID[documentID])
     }
 
-    func publishOrRebuildDocument(documentID: String, requestBody: GeoJSONPublishUpsertRequest?) async throws -> GeoJSONPublishUpsertResponse {
+    func publishOrRebuildDocument(
+        documentID: String,
+        requestBody: GeoJSONPublishUpsertRequest?,
+        expectedVersion: Int?
+    ) async throws -> GeoJSONPublishUpsertResponse {
         lastPublishedDocumentID = documentID
         lastPublishRequest = requestBody
         return GeoJSONPublishUpsertResponse(

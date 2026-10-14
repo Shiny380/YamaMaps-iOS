@@ -202,6 +202,11 @@ struct LibraryCanvasSupportTests {
         #expect(filteredCloudOnlyActivities(forRegionID: "gamma", from: [row]) == [row])
     }
 
+    @Test func formatLibraryPublishedDateOmitsTime() throws {
+        let formatted = try #require(formatLibraryPublishedDate("2026-01-01T13:45:00Z"))
+        #expect(!formatted.contains(":"))
+    }
+
     @Test func formatLibraryCloudDateTimeRejectsInvalidTimestamp() {
         #expect(formatLibraryCloudDateTime("2026-01-01T00:00:00Z") != nil)
         #expect(formatLibraryCloudDateTime("invalid") == nil)
@@ -223,6 +228,9 @@ struct LibraryCanvasSupportTests {
         let dirty = buildLibraryCanvasSyncUIState(
             canvas: savedCanvas(id: "c", regionID: "r", updatedAt: 1, cloud: SavedCanvasCloudState(syncEnabled: true, syncStatus: .dirty))
         )
+        let outOfDate = buildLibraryCanvasSyncUIState(
+            canvas: savedCanvas(id: "update", regionID: "r", updatedAt: 1, cloud: SavedCanvasCloudState(syncEnabled: true, cloudDocumentID: "doc-update", cloudVersion: 1, cloudSyncDirty: false, syncStatus: .outOfDate))
+        )
         let conflict = buildLibraryCanvasSyncUIState(
             canvas: savedCanvas(id: "d", regionID: "r", updatedAt: 1, cloud: SavedCanvasCloudState(syncEnabled: true, cloudDocumentID: "doc", cloudVersion: 2, cloudSyncDirty: true, syncStatus: .conflict))
         )
@@ -234,6 +242,8 @@ struct LibraryCanvasSupportTests {
         #expect(remoteMissing.label == "Cloud copy removed")
         #expect(remoteMissing.chip.kind == .failed)
         #expect(dirty.retryAvailable)
+        #expect(outOfDate.label == "Update available")
+        #expect(outOfDate.conflictPrompt?.actions.map(\.label) == ["Sync"])
         #expect(conflict.badge == LibraryCanvasSyncBadge.conflict)
         #expect(conflict.conflictPrompt != nil)
     }

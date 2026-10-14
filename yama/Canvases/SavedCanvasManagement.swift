@@ -32,6 +32,13 @@ func buildActivityDisableSyncDialogCopy() -> DestructiveActionDialogCopy {
 }
 
 func buildSavedCanvasDeleteDialogCopy(canvas: SavedCanvas) -> DestructiveActionDialogCopy {
+    if canvas.isSharedPlan {
+        return DestructiveActionDialogCopy(
+            title: "Delete local copy?",
+            message: "This removes the downloaded copy from this device. Your access to the shared plan is unchanged.",
+            confirmLabel: "Delete local copy"
+        )
+    }
     switch (canvas.syncEnabled, canvas.publish.isPublished) {
     case (true, true):
         return DestructiveActionDialogCopy(
@@ -69,7 +76,8 @@ struct SavedCanvasDeleteConfirmationState: Identifiable {
     }
 
     var hasCloudCopy: Bool {
-        canvas.cloud.cloudDocumentID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        !canvas.isSharedPlan &&
+            canvas.cloud.cloudDocumentID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
     }
 }
 

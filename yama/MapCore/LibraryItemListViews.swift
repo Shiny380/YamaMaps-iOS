@@ -4,9 +4,11 @@ struct LibraryCanvasRowView: View {
     let row: LibraryCanvasRow
     let onOpenRequested: () -> Void
     let onExportRequested: () -> Void
+    var onCopyRequested: ((SavedCanvas, String, Bool) -> Void)? = nil
     let onInfoRequested: () -> Void
     let onDeleteRequested: () -> Void
     var isCurrent = false
+    @State private var isPresentingCopy = false
 
     var body: some View {
         LibraryItemRowView(
@@ -15,27 +17,55 @@ struct LibraryCanvasRowView: View {
             actionsAccessibilityLabel: "Canvas actions",
             onTapRequested: onOpenRequested
         ) {
-            HStack(spacing: 6) {
+            LibraryBadgeFlowLayout {
                 LibrarySyncStatusChipView(chip: row.sync.chip)
                 if row.showsPublishedBadge {
                     LibraryCanvasPublishedBadgeView()
                 }
                 if isCurrent {
                     Text("Current")
-                        .font(.caption2.weight(.semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color.accentColor)
+                        .fixedSize(horizontal: true, vertical: true)
+                }
+                if row.canvas.isSharedPlan {
+                    SharedPlanIndicatorView(
+                        permission: row.canvas.effectiveCloudPermission,
+                        isLinkAccess: row.canvas.isLinkOnlyCloudAccess
+                    )
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         } menuContent: {
             Button("Export", systemImage: "square.and.arrow.up", action: onExportRequested)
+                .disabled(!row.canvas.canCopyOrExportCloudDocument)
+            if onCopyRequested != nil {
+                Button("Create Copy", systemImage: "doc.on.doc") {
+                    isPresentingCopy = true
+                }
+                .disabled(!row.canvas.canCopyOrExportCloudDocument)
+            }
             Button("Info", systemImage: "info.circle", action: onInfoRequested)
             Button("Delete", systemImage: "trash", role: .destructive, action: onDeleteRequested)
+        }
+        .sheet(isPresented: $isPresentingCopy) {
+            CanvasCopyDialogView(
+                sourceName: row.canvas.name,
+                onDismiss: { isPresentingCopy = false },
+                onConfirm: { name, enableSync in
+                    isPresentingCopy = false
+                    onCopyRequested?(row.canvas, name, enableSync)
+                }
+            )
+            .presentationDetents([.height(260), .medium])
+            .presentationDragIndicator(.visible)
         }
     }
 }
 
 struct LibraryCloudOnlyPlanRowView: View {
     let row: CloudOnlyPlanRow
+    let currentUserID: String
     let onOpenRequested: () async -> Void
     let onRestoreRequested: () async -> Void
     @State private var isOpening = false
@@ -45,6 +75,7 @@ struct LibraryCloudOnlyPlanRowView: View {
         LibraryCloudOnlyRowView(
             title: libraryItemDisplayTitle(row.summary.name),
             timestamp: formatLibraryCloudDateTime(row.summary.updatedAt),
+            sharedPermission: row.summary.isShared(with: currentUserID) ? row.summary.permission : nil,
             onOpenRequested: onOpenRequested,
             onRestoreRequested: onRestoreRequested,
             isOpening: $isOpening,
@@ -64,6 +95,7 @@ struct LibraryCloudOnlyActivityRowView: View {
         LibraryCloudOnlyRowView(
             title: libraryItemDisplayTitle(row.activity.name),
             timestamp: formatLibraryCloudDateTime(row.activity.createdAt),
+            sharedPermission: nil,
             onOpenRequested: onOpenRequested,
             onRestoreRequested: onRestoreRequested,
             isOpening: $isOpening,
@@ -75,6 +107,7 @@ struct LibraryCloudOnlyActivityRowView: View {
 private struct LibraryCloudOnlyRowView: View {
     let title: String
     let timestamp: String?
+    let sharedPermission: GeoJSONDocumentPermission?
     let onOpenRequested: () async -> Void
     let onRestoreRequested: () async -> Void
     @Binding var isOpening: Bool
@@ -92,7 +125,12 @@ private struct LibraryCloudOnlyRowView: View {
                     await onOpenRequested()
                 }
             } label: {
-                LibraryCloudRowLabel(title: title, timestamp: timestamp, isOpening: isOpening)
+                LibraryCloudRowLabel(
+                    title: title,
+                    timestamp: timestamp,
+                    sharedPermission: sharedPermission,
+                    isOpening: isOpening
+                )
             }
             .buttonStyle(.plain)
             .disabled(isBusy)
@@ -159,13 +197,20 @@ struct LibraryRecordingRowView: View {
 private struct LibraryCloudRowLabel: View {
     let title: String
     let timestamp: String?
+    let sharedPermission: GeoJSONDocumentPermission?
     let isOpening: Bool
 
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).foregroundStyle(.primary)
-                LibrarySyncStatusChipView(chip: LibraryActivitySyncUIState.cloudOnly.chip)
+                LibraryBadgeFlowLayout {
+                    LibrarySyncStatusChipView(chip: LibraryActivitySyncUIState.cloudOnly.chip)
+                    if let sharedPermission {
+                        SharedPlanIndicatorView(permission: sharedPermission)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if let timestamp {
                     Text(timestamp)
                         .font(.footnote)
@@ -233,16 +278,92 @@ struct LibraryItemRowView<Badges: View, MenuContent: View>: View {
     }
 }
 
+private struct LibraryBadgeFlowLayout: Layout {
+    var horizontalSpacing: CGFloat = 5
+    var verticalSpacing: CGFloat = 4
+
+    func sizeThatFits(
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var measuredWidth: CGFloat = 0
+        var measuredHeight: CGFloat = 0
+        var rowWidth: CGFloat = 0
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            let nextWidth = rowWidth == 0
+                ? size.width
+                : rowWidth + horizontalSpacing + size.width
+
+            if rowWidth > 0 && nextWidth > maxWidth {
+                measuredWidth = max(measuredWidth, rowWidth)
+                measuredHeight += rowHeight + verticalSpacing
+                rowWidth = size.width
+                rowHeight = size.height
+            } else {
+                rowWidth = nextWidth
+                rowHeight = max(rowHeight, size.height)
+            }
+        }
+
+        measuredWidth = max(measuredWidth, rowWidth)
+        measuredHeight += rowHeight
+
+        return CGSize(
+            width: maxWidth.isFinite ? min(measuredWidth, maxWidth) : measuredWidth,
+            height: measuredHeight
+        )
+    }
+
+    func placeSubviews(
+        in bounds: CGRect,
+        proposal _: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += rowHeight + verticalSpacing
+                rowHeight = 0
+            }
+
+            subview.place(
+                at: CGPoint(x: x, y: y),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: size.width, height: size.height)
+            )
+            x += size.width + horizontalSpacing
+            rowHeight = max(rowHeight, size.height)
+        }
+    }
+}
+
 struct LibrarySyncStatusChipView: View {
     let chip: LibrarySyncStatusChip
 
     var body: some View {
-        Label(chip.label, systemImage: iconName)
-            .font(.system(size: 11, weight: .semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .foregroundStyle(foregroundStyle)
-            .background(backgroundStyle, in: Capsule())
+        HStack(spacing: 3) {
+            Image(systemName: iconName)
+            Text(chip.label)
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .foregroundStyle(foregroundStyle)
+        .fixedSize(horizontal: true, vertical: true)
+        .background(backgroundStyle, in: Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(chip.label)
     }
 
     private var iconName: String {
@@ -288,10 +409,11 @@ struct LibrarySyncStatusChipView: View {
 struct LibraryCanvasPublishedBadgeView: View {
     var body: some View {
         Text("Published")
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .font(.system(size: 11, weight: .semibold))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
             .foregroundStyle(.white)
+            .fixedSize(horizontal: true, vertical: true)
             .background(Color(red: 126 / 255, green: 87 / 255, blue: 194 / 255), in: Capsule())
     }
 }

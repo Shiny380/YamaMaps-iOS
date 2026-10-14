@@ -3,6 +3,8 @@ import SwiftUI
 
 struct LibraryScreenContentView: View {
     let selectedTab: Binding<LibraryTab>
+    let planOwnershipFilter: Binding<PlanOwnershipFilter>
+    let currentUserID: String
     let isLoading: Bool
     let emptyMessage: String
     let content: LibraryLoadedContent
@@ -11,6 +13,7 @@ struct LibraryScreenContentView: View {
     let onRefreshRequested: () async -> Void
     let onCanvasOpenRequested: (LibraryCanvasRow) -> Void
     let onCanvasExportRequested: (LibraryCanvasRow) -> Void
+    var onCanvasCopyRequested: ((LibraryCanvasRow, String, Bool) -> Void)? = nil
     let onCanvasInfoRequested: (LibraryCanvasRow) -> Void
     let onCanvasDeleteRequested: (LibraryCanvasRow) -> Void
     let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
@@ -34,7 +37,13 @@ struct LibraryScreenContentView: View {
                 .pickerStyle(.segmented)
                 .padding(.horizontal)
                 .padding(.top, 8)
-                .padding(.bottom, 12)
+                .padding(.bottom, selectedTab.wrappedValue == .plans ? 6 : 12)
+
+                if selectedTab.wrappedValue == .plans {
+                    PlanOwnershipFilterView(selection: planOwnershipFilter)
+                        .padding(.horizontal)
+                        .padding(.bottom, 10)
+                }
 
                 Group {
                     if isLoading {
@@ -56,12 +65,18 @@ struct LibraryScreenContentView: View {
                         )
                     } else if selectedTab.wrappedValue == .plans, !content.canvasGroups.isEmpty || !content.cloudOnlyPlanRows.isEmpty {
                         LibraryCanvasGroupListView(
-                            groups: buildPlanLibraryGroups(
-                                localGroups: content.canvasGroups,
-                                cloudOnlyRows: content.cloudOnlyPlanRows
+                            groups: filterPlanLibraryGroups(
+                                buildPlanLibraryGroups(
+                                    localGroups: content.canvasGroups,
+                                    cloudOnlyRows: content.cloudOnlyPlanRows
+                                ),
+                                filter: planOwnershipFilter.wrappedValue,
+                                currentUserID: currentUserID
                             ),
+                            currentUserID: currentUserID,
                             onOpenRequested: onCanvasOpenRequested,
                             onExportRequested: onCanvasExportRequested,
+                            onCopyRequested: onCanvasCopyRequested,
                             onInfoRequested: onCanvasInfoRequested,
                             onDeleteRequested: onCanvasDeleteRequested,
                             onCloudPlanOpenRequested: onCloudPlanOpenRequested,
@@ -130,8 +145,10 @@ private struct LibraryToastOverlay: View {
 
 private struct LibraryCanvasGroupListView: View {
     let groups: [LibraryRegionGroup<LibraryPlanRow>]
+    let currentUserID: String
     let onOpenRequested: (LibraryCanvasRow) -> Void
     let onExportRequested: (LibraryCanvasRow) -> Void
+    var onCopyRequested: ((LibraryCanvasRow, String, Bool) -> Void)? = nil
     let onInfoRequested: (LibraryCanvasRow) -> Void
     let onDeleteRequested: (LibraryCanvasRow) -> Void
     let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
@@ -149,12 +166,18 @@ private struct LibraryCanvasGroupListView: View {
                                 row: local,
                                 onOpenRequested: { onOpenRequested(local) },
                                 onExportRequested: { onExportRequested(local) },
+                                onCopyRequested: onCopyRequested.map { callback in
+                                    { _, name, enableSync in
+                                        callback(local, name, enableSync)
+                                    }
+                                },
                                 onInfoRequested: { onInfoRequested(local) },
                                 onDeleteRequested: { onDeleteRequested(local) }
                             )
                         case .cloud(let cloud):
                             LibraryCloudOnlyPlanRowView(
                                 row: cloud,
+                                currentUserID: currentUserID,
                                 onOpenRequested: { await onCloudPlanOpenRequested(cloud) },
                                 onRestoreRequested: { await onCloudPlanRestoreRequested(cloud) }
                             )

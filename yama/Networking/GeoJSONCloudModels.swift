@@ -87,8 +87,12 @@ struct GeoJSONCoordinate: Equatable, Sendable, Codable {
 
 struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
     let documentID: String
+    let ownerUserID: String
+    let owner: GeoJSONDocumentMemberUser?
     let name: String
     let version: Int
+    let permission: GeoJSONDocumentPermission
+    let restrictions: Set<String>
     let sizeBytes: Int64
     let createdAt: String?
     let updatedAt: String?
@@ -96,20 +100,50 @@ struct GeoJSONPrivateDocumentListItem: Codable, Equatable, Sendable {
     let bbox: GeoJSONBoundingBox?
     let centroid: GeoJSONCoordinate?
 
+    private enum CodingKeys: String, CodingKey {
+        case documentID, ownerUserID, owner, name, version, permission, restrictions, sizeBytes
+        case createdAt, updatedAt, publishedSlug, bbox, centroid
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        documentID = try container.decode(String.self, forKey: .documentID)
+        ownerUserID = try container.decodeIfPresent(String.self, forKey: .ownerUserID) ?? ""
+        owner = try container.decodeIfPresent(GeoJSONDocumentMemberUser.self, forKey: .owner)
+        name = try container.decode(String.self, forKey: .name)
+        version = try container.decode(Int.self, forKey: .version)
+        permission = try container.decodeIfPresent(GeoJSONDocumentPermission.self, forKey: .permission) ?? .manager
+        restrictions = try container.decodeIfPresent(Set<String>.self, forKey: .restrictions) ?? []
+        sizeBytes = try container.decode(Int64.self, forKey: .sizeBytes)
+        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+        publishedSlug = try container.decodeIfPresent(String.self, forKey: .publishedSlug)
+        bbox = try container.decodeIfPresent(GeoJSONBoundingBox.self, forKey: .bbox)
+        centroid = try container.decodeIfPresent(GeoJSONCoordinate.self, forKey: .centroid)
+    }
+
     init(
         documentID: String,
+        ownerUserID: String = "",
+        owner: GeoJSONDocumentMemberUser? = nil,
         name: String,
         version: Int,
+        permission: GeoJSONDocumentPermission = .manager,
+        restrictions: Set<String> = [],
         sizeBytes: Int64,
         createdAt: String? = nil,
         updatedAt: String? = nil,
-        publishedSlug: String?,
+        publishedSlug: String? = nil,
         bbox: GeoJSONBoundingBox? = nil,
         centroid: GeoJSONCoordinate? = nil
     ) {
         self.documentID = documentID
+        self.ownerUserID = ownerUserID
+        self.owner = owner
         self.name = name
         self.version = version
+        self.permission = permission
+        self.restrictions = restrictions
         self.sizeBytes = sizeBytes
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -131,8 +165,11 @@ struct GeoJSONPrivateDocumentUpsertResponse: Equatable, Sendable {
 
 struct GeoJSONPrivateDocumentDetail: Equatable, Sendable {
     let documentID: String
+    let owner: GeoJSONDocumentMemberUser
     let name: String
     let version: Int
+    let permission: GeoJSONDocumentPermission
+    let restrictions: Set<String>
     let sizeBytes: Int64
     let bbox: GeoJSONBoundingBox?
     let centroid: GeoJSONCoordinate?
@@ -140,6 +177,38 @@ struct GeoJSONPrivateDocumentDetail: Equatable, Sendable {
     let updatedAt: String
     let publishedSlug: String?
     let geoJSON: String
+
+    init(
+        documentID: String,
+        owner: GeoJSONDocumentMemberUser,
+        name: String,
+        version: Int,
+        permission: GeoJSONDocumentPermission,
+        restrictions: Set<String> = [],
+        sizeBytes: Int64,
+        bbox: GeoJSONBoundingBox?,
+        centroid: GeoJSONCoordinate?,
+        createdAt: String,
+        updatedAt: String,
+        publishedSlug: String?,
+        geoJSON: String
+    ) {
+        self.documentID = documentID
+        self.owner = owner
+        self.name = name
+        self.version = version
+        self.permission = permission
+        self.restrictions = restrictions
+        self.sizeBytes = sizeBytes
+        self.bbox = bbox
+        self.centroid = centroid
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.publishedSlug = publishedSlug
+        self.geoJSON = geoJSON
+    }
+
+    var ownerUserID: String { owner.userID }
 }
 
 struct GeoJSONPublishMetadata: Equatable, Sendable {
@@ -239,6 +308,13 @@ struct GeoJSONPublishedListQuery: Equatable, Sendable {
     }
 }
 
+struct GeoJSONPublishedAuthor: Equatable, Sendable, Codable {
+    let userID: String
+    let username: String?
+    let displayName: String?
+    let avatarPath: String?
+}
+
 struct GeoJSONPublishedDocumentListItem: Equatable, Sendable {
     let slug: String
     let title: String
@@ -248,6 +324,7 @@ struct GeoJSONPublishedDocumentListItem: Equatable, Sendable {
     let centroid: GeoJSONCoordinate?
     let createdAt: String
     let updatedAt: String
+    var author: GeoJSONPublishedAuthor? = nil
 }
 
 struct GeoJSONPublishedDocumentListResponse: Equatable, Sendable {
@@ -269,6 +346,7 @@ struct GeoJSONPublishedDocumentDetail: Equatable, Sendable {
     let createdAt: String?
     let updatedAt: String?
     let geoJSON: String
+    var author: GeoJSONPublishedAuthor? = nil
 }
 
 struct GeoJSONPublishedReportRequest: Equatable, Sendable {
@@ -299,8 +377,11 @@ enum GeoJSONModelParser {
                 let object = try dictionary(item, label: "private document list item")
                 return GeoJSONPrivateDocumentListItem(
                     documentID: try requiredString("documentId", in: object),
+                    ownerUserID: try requiredString("ownerUserId", in: object),
                     name: try requiredString("name", in: object),
                     version: try requiredInt("version", in: object),
+                    permission: try requiredEnum("permission", in: object),
+                    restrictions: optionalStringSet("restrictions", in: object),
                     sizeBytes: try requiredInt64("sizeBytes", in: object),
                     createdAt: try requiredString("createdAt", in: object),
                     updatedAt: try requiredString("updatedAt", in: object),
@@ -325,10 +406,16 @@ enum GeoJSONModelParser {
 
     static func parsePrivateDocumentDetail(_ data: Data) throws -> GeoJSONPrivateDocumentDetail {
         try parseObject(data, label: "private document detail") { object in
-            GeoJSONPrivateDocumentDetail(
+            guard let ownerObject = object["owner"] as? [String: Any] else {
+                throw GeoJSONParsingError.missingField("owner")
+            }
+            return GeoJSONPrivateDocumentDetail(
                 documentID: try requiredString("documentId", in: object),
+                owner: try GeoJSONSharingModelParser.documentUser(ownerObject),
                 name: try requiredString("name", in: object),
                 version: try requiredInt("version", in: object),
+                permission: try requiredEnum("permission", in: object),
+                restrictions: optionalStringSet("restrictions", in: object),
                 sizeBytes: try requiredInt64("sizeBytes", in: object),
                 bbox: GeoJSONBoundingBox(jsonValue: object["bbox"]),
                 centroid: GeoJSONCoordinate(jsonValue: object["centroid"]),
@@ -387,7 +474,8 @@ enum GeoJSONModelParser {
                     bbox: GeoJSONBoundingBox(jsonValue: object["bbox"]),
                     centroid: GeoJSONCoordinate(jsonValue: object["centroid"]),
                     createdAt: try requiredString("createdAt", in: object),
-                    updatedAt: try requiredString("updatedAt", in: object)
+                    updatedAt: try requiredString("updatedAt", in: object),
+                    author: try optionalPublishedAuthor(in: object)
                 )
             }
             return GeoJSONPublishedDocumentListResponse(
@@ -412,7 +500,8 @@ enum GeoJSONModelParser {
                 reportCount: optionalInt("reportCount", in: object),
                 createdAt: optionalString("createdAt", in: object),
                 updatedAt: optionalString("updatedAt", in: object),
-                geoJSON: try publishedDetailGeoJSONString(in: object)
+                geoJSON: try publishedDetailGeoJSONString(in: object),
+                author: try optionalPublishedAuthor(in: object)
             )
         }
     }
@@ -513,11 +602,35 @@ enum GeoJSONModelParser {
         return dictionary
     }
 
+    private static func optionalStringSet(_ key: String, in object: [String: Any]) -> Set<String> {
+        let values = object[key] as? [String] ?? []
+        return Set(values.compactMap { value in
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        })
+    }
+
     private static func requiredArray(_ key: String, in object: [String: Any]) throws -> [Any] {
         guard let array = object[key] as? [Any] else {
             throw GeoJSONParsingError.missingField(key)
         }
         return array
+    }
+
+    private static func optionalPublishedAuthor(
+        in object: [String: Any]
+    ) throws -> GeoJSONPublishedAuthor? {
+        guard let rawAuthor = object["author"],
+              !(rawAuthor is NSNull) else {
+            return nil
+        }
+        let author = try dictionary(rawAuthor, label: "published document author")
+        return GeoJSONPublishedAuthor(
+            userID: try requiredString("userId", in: author),
+            username: optionalString("username", in: author),
+            displayName: optionalString("displayName", in: author),
+            avatarPath: optionalString("avatarPath", in: author)
+        )
     }
 
     private static func requiredString(_ key: String, in object: [String: Any]) throws -> String {

@@ -176,6 +176,48 @@ struct DrawingUITests {
         )
     }
 
+    @Test func rebaseSavedCanvasInfoDraftUpdatesPristineDraft() {
+        let previous = sampleSavedCanvas(name: "Old title", notes: "Old notes")
+        let updated = sampleSavedCanvas(name: "New title", notes: "New notes")
+
+        let rebased = rebaseSavedCanvasInfoDraft(
+            previousCanvas: previous,
+            updatedCanvas: updated,
+            title: "Old title",
+            notes: "Old notes"
+        )
+
+        #expect(rebased == CanvasInfoDraftValues(title: "New title", notes: "New notes"))
+    }
+
+    @Test func rebaseSavedCanvasInfoDraftPreservesUserEdits() {
+        let previous = sampleSavedCanvas(name: "Old title", notes: "Old notes")
+        let updated = sampleSavedCanvas(name: "Cloud title", notes: "Cloud notes")
+
+        let rebased = rebaseSavedCanvasInfoDraft(
+            previousCanvas: previous,
+            updatedCanvas: updated,
+            title: "My edit",
+            notes: "My unsaved notes"
+        )
+
+        #expect(rebased == CanvasInfoDraftValues(title: "My edit", notes: "My unsaved notes"))
+    }
+
+    @Test func rebaseSavedCanvasInfoDraftUsesExistingWhitespaceNormalization() {
+        let previous = sampleSavedCanvas(name: "Old title", notes: "Old notes")
+        let updated = sampleSavedCanvas(name: "New title", notes: "New notes")
+
+        let rebased = rebaseSavedCanvasInfoDraft(
+            previousCanvas: previous,
+            updatedCanvas: updated,
+            title: "  Old title  ",
+            notes: "  Old notes  "
+        )
+
+        #expect(rebased == CanvasInfoDraftValues(title: "New title", notes: "New notes"))
+    }
+
     @Test func canvasInfoConfirmLabelUsesCloseForDraftEditor() {
         #expect(
             canvasInfoConfirmLabel(
@@ -243,7 +285,8 @@ struct DrawingUITests {
         #expect(canvasPickerOpenWIPLabel() == "Open current WIP")
         #expect(canvasPickerEmptyMessage() == "No saved canvases for this region yet.")
         #expect(canvasSaveDialogTitle() == "Save canvas")
-        #expect(canvasSaveDialogSupportingText() == "A name is required. Saving with a different name creates a new canvas.")
+        #expect(canvasSaveDialogSupportingText() == "A name is required.")
+        #expect(defaultCanvasCopyName("  Field notes  ") == "Field notes - Copy")
         #expect(canvasInfoTitleFieldLabel() == "Title")
         #expect(canvasInfoRequiredTitleMessage() == "Title is required for saved canvases.")
     }

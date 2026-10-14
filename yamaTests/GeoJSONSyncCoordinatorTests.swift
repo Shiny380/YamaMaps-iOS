@@ -173,6 +173,97 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(api.updatedDocumentIDs == ["cloud-plan"])
     }
 
+    @Test func creatingCanvasCopyDropsCloudAndPublishMetadata() throws {
+        let store = InMemorySavedCanvasStore()
+        let source = SavedCanvas(
+            id: "source-plan",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Original", notes: "Keep these notes"),
+            createdAtEpochMilliseconds: 1_000,
+            updatedAtEpochMilliseconds: 1_000,
+            drawings: [],
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "cloud-source",
+                cloudVersion: 4,
+                ownerUserID: "user-1",
+                syncStatus: .clean
+            ),
+            publish: SavedCanvasPublishState(
+                publishedDocumentID: "published-1",
+                publishedSlug: "original-plan",
+                publishedTitle: "Published original"
+            )
+        )
+        try store.saveCanvas(source)
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: FakeGeoJSONPrivateCloudDataSource(),
+            scheduleTask: { _ in },
+            nowProvider: { 2_000 },
+            uuidProvider: { "copy-plan" }
+        )
+
+        let copied = try coordinator.createCanvasCopyAndScheduleSync(
+            userID: "user-1",
+            source: source,
+            name: "Original - Copy",
+            enableSync: false
+        )
+
+        #expect(copied.id == "copy-plan")
+        #expect(copied.name == "Original - Copy")
+        #expect(copied.notes == "Keep these notes")
+        #expect(!copied.cloud.syncEnabled)
+        #expect(copied.cloud.cloudDocumentID == nil)
+        #expect(!copied.publish.isPublished)
+        #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "source-plan") == source)
+        #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "copy-plan") != nil)
+    }
+
+    @Test func creatingCanvasCopyCanEnableFreshSync() throws {
+        let store = InMemorySavedCanvasStore()
+        let source = SavedCanvas(
+            id: "source-plan",
+            userID: "user-1",
+            regionID: "region-1",
+            info: CanvasInfo(title: "Original", notes: "notes"),
+            createdAtEpochMilliseconds: 1_000,
+            updatedAtEpochMilliseconds: 1_000,
+            drawings: [],
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "cloud-source",
+                cloudVersion: 4,
+                ownerUserID: "user-1",
+                syncStatus: .clean
+            ),
+            publish: SavedCanvasPublishState(publishedDocumentID: "published-1")
+        )
+        try store.saveCanvas(source)
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: FakeGeoJSONPrivateCloudDataSource(),
+            scheduleTask: { _ in },
+            nowProvider: { 2_000 },
+            uuidProvider: { "copy-plan" }
+        )
+
+        let copied = try coordinator.createCanvasCopyAndScheduleSync(
+            userID: "user-1",
+            source: source,
+            name: "Original - Copy",
+            enableSync: true
+        )
+
+        #expect(copied.cloud.syncEnabled)
+        #expect(copied.cloud.cloudDocumentID == nil)
+        #expect(copied.cloud.cloudSyncDirty)
+        #expect(copied.cloud.syncStatus == .dirty)
+        #expect(!copied.publish.isPublished)
+    }
+
     @Test func savingNewCanvasWithSyncCreatesNewCloudDocument() async throws {
         let store = InMemorySavedCanvasStore()
         let api = FakeGeoJSONPrivateCloudDataSource()
@@ -302,6 +393,75 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "doc-dirty")?.cloud.syncStatus == .conflict)
         #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "doc-dirty")?.cloud.cloudVersion == 1)
         #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "doc-dirty")?.cloud.cloudSizeBytes == 3_072)
+    }
+
+    @Test func outOfDatePromptOffersOnlySync() throws {
+        let canvas = sampleCanvas(
+            id: "doc-update",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "doc-update",
+                cloudVersion: 1,
+                cloudSyncDirty: false,
+                syncStatus: .outOfDate
+            )
+        )
+
+        let prompt = try #require(toGeoJSONSyncConflictPrompt(savedCanvas: canvas))
+
+        #expect(prompt.title == "Update available")
+        #expect(prompt.actions.map(\.label) == ["Sync"])
+        #expect(prompt.actions.map(\.action) == [.syncLocal])
+    }
+
+    @Test func applyAvailableUpdateDownloadsRemoteAndMarksCanvasClean() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "doc-update",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "doc-update",
+                cloudVersion: 1,
+                cloudSyncDirty: false,
+                syncStatus: .outOfDate
+            )
+        ))
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            listResponse: GeoJSONPrivateDocumentListResponse(documents: [
+                GeoJSONPrivateDocumentListItem(
+                    documentID: "doc-update",
+                    name: "Remote",
+                    version: 2,
+                    sizeBytes: 2_048,
+                    publishedSlug: nil
+                )
+            ]),
+            downloads: [
+                "doc-update": sampleGeoJSON(
+                    regionID: "region-1",
+                    canvasName: "Updated remote",
+                    featureID: "remote-feature"
+                )
+            ]
+        )
+        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api)
+
+        let updated = try #require(
+            try await coordinator.applyAvailableUpdate(
+                userID: "user-1",
+                regionID: "region-1",
+                canvasID: "doc-update"
+            )
+        )
+
+        #expect(updated.name == "Updated remote")
+        #expect(updated.drawings.map(\.id) == ["remote-feature"])
+        #expect(updated.cloud.cloudVersion == 2)
+        #expect(!updated.cloud.cloudSyncDirty)
+        #expect(updated.cloud.syncStatus == .clean)
+        #expect(api.requestedDownloadTokens.count == 1)
+        #expect(api.requestedDownloadTokens[0].0 == "doc-update")
+        #expect(api.requestedDownloadTokens[0].1 == nil)
     }
 
     @Test func disableSyncForPublishedDocClearsCloudAndPublishState() async throws {
@@ -440,6 +600,223 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(all.count == 2)
     }
 
+    @Test func restrictedConflictDoesNotOfferOrAllowCopyAndSync() async throws {
+        let store = InMemorySavedCanvasStore()
+        let restrictedCanvas = sampleCanvas(
+            id: "doc-restricted",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "doc-restricted",
+                cloudVersion: 1,
+                restrictions: [geoJSONDocumentRestrictionCopy],
+                cloudSyncDirty: true,
+                syncStatus: .conflict
+            )
+        )
+        try store.saveCanvas(restrictedCanvas)
+
+        let prompt = try #require(toGeoJSONSyncConflictPrompt(savedCanvas: restrictedCanvas))
+        #expect(!prompt.actions.map(\.label).contains("Copy and sync"))
+
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            listResponse: GeoJSONPrivateDocumentListResponse(documents: [
+                GeoJSONPrivateDocumentListItem(
+                    documentID: "doc-restricted",
+                    name: "Remote",
+                    version: 2,
+                    restrictions: [geoJSONDocumentRestrictionCopy],
+                    sizeBytes: 100,
+                    publishedSlug: nil
+                )
+            ])
+        )
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: api,
+            nowProvider: { 3_000 },
+            uuidProvider: { "copy-should-not-exist" }
+        )
+
+        do {
+            _ = try await coordinator.resolveConflict(
+                userID: "user-1",
+                regionID: "region-1",
+                canvasID: "doc-restricted",
+                action: .copyAndSync
+            )
+            Issue.record("Expected restricted copy-and-sync to fail")
+        } catch GeoJSONSharedPlanError.copyRestricted {
+            // Expected.
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+
+        #expect(
+            try store.loadCanvas(
+                userID: "user-1",
+                regionID: "region-1",
+                canvasID: "copy-should-not-exist"
+            ) == nil
+        )
+    }
+
+    @Test func savingViewerLinkedCanvasCreatesIndependentSyncedCopy() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "shared-viewer",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "shared-doc",
+                cloudVersion: 2,
+                cloudSizeBytes: 100,
+                ownerUserID: "owner-1",
+                permission: .viewer,
+                cloudSyncDirty: false,
+                syncStatus: .clean
+            )
+        ))
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            createResponse: GeoJSONPrivateDocumentUpsertResponse(
+                documentID: "copy-doc",
+                version: 0,
+                created: true
+            )
+        )
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: api,
+            scheduleTask: { _ in },
+            nowProvider: { 6_000 },
+            uuidProvider: { "viewer-copy" }
+        )
+
+        let copy = try await coordinator.saveCanvasAndScheduleSync(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: "shared-viewer",
+            name: "Viewer copy",
+            drawings: [],
+            syncNewCanvas: true
+        )
+
+        #expect(copy.id == "viewer-copy")
+        #expect(copy.cloud.cloudDocumentID == nil)
+        #expect(copy.cloud.syncEnabled)
+        #expect(copy.cloud.syncStatus == .dirty)
+        let original = try #require(
+            try store.loadCanvas(
+                userID: "user-1",
+                regionID: "region-1",
+                canvasID: "shared-viewer"
+            )
+        )
+        #expect(original.cloud.cloudDocumentID == "shared-doc")
+        #expect(original.cloud.permission == .viewer)
+        #expect(api.updatedDocumentIDs.isEmpty)
+    }
+
+    @Test func restrictedViewerCanvasCannotCreateIndependentCopy() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "shared-viewer-restricted",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "shared-doc",
+                cloudVersion: 2,
+                cloudSizeBytes: 100,
+                ownerUserID: "owner-1",
+                permission: .viewer,
+                restrictions: [geoJSONDocumentRestrictionCopy],
+                cloudSyncDirty: false,
+                syncStatus: .clean
+            )
+        ))
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: FakeGeoJSONPrivateCloudDataSource(),
+            scheduleTask: { _ in },
+            nowProvider: { 6_000 },
+            uuidProvider: { "viewer-copy" }
+        )
+
+        do {
+            _ = try await coordinator.saveCanvasAndScheduleSync(
+                userID: "user-1",
+                regionID: "region-1",
+                canvasID: "shared-viewer-restricted",
+                name: "Viewer copy",
+                drawings: [],
+                syncNewCanvas: true
+            )
+            Issue.record("Expected restricted viewer copy to fail")
+        } catch GeoJSONSharedPlanError.copyRestricted {
+            // Expected.
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+
+        #expect(
+            try store.loadCanvas(
+                userID: "user-1",
+                regionID: "region-1",
+                canvasID: "viewer-copy"
+            ) == nil
+        )
+    }
+
+    @Test func serverVersionConflictTransitionsDirectlyToConflictState() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "shared-edit",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "shared-edit",
+                cloudVersion: 4,
+                cloudSizeBytes: 100,
+                ownerUserID: "owner-1",
+                permission: .editor,
+                cloudSyncDirty: true,
+                syncStatus: .dirty
+            )
+        ))
+        let remote = GeoJSONPrivateDocumentListItem(
+            documentID: "shared-edit",
+            ownerUserID: "owner-1",
+            name: "Shared edit",
+            version: 4,
+            permission: .editor,
+            sizeBytes: 100
+        )
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            listResponse: GeoJSONPrivateDocumentListResponse(documents: [remote]),
+            updateError: GeoJSONHTTPError.conflict(statusCode: 409, responseBody: Data())
+        )
+        let coordinator = GeoJSONSyncCoordinator(
+            canvasStore: store,
+            cloudDataSource: api,
+            nowProvider: { 7_000 }
+        )
+
+        let result = try await coordinator.retrySync(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: "shared-edit"
+        )
+
+        #expect(result?.cloud.syncStatus == .conflict)
+        #expect(result?.cloud.syncErrorCode == nil)
+        #expect(result?.cloud.cloudSyncDirty == true)
+        let saved = try #require(
+            try store.loadCanvas(
+                userID: "user-1",
+                regionID: "region-1",
+                canvasID: "shared-edit"
+            )
+        )
+        #expect(saved.cloud.syncStatus == .conflict)
+        #expect(saved.cloud.syncErrorCode == nil)
+    }
+
     @Test func failedUploadPersistsErrorState() async throws {
         let store = InMemorySavedCanvasStore()
         try store.saveCanvas(sampleCanvas(
@@ -464,6 +841,336 @@ struct GeoJSONSyncCoordinatorTests {
         #expect(saved.cloud.syncErrorCode == .tooLarge)
         #expect(saved.cloud.cloudSyncDirty)
         #expect(saved.cloud.lastSyncAttemptAtEpochMilliseconds == 8_000)
+    }
+
+    @Test func reconcileValidLinkOnlyPlanAbsentFromDirectListKeepsIt() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "link-doc",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "link-doc",
+                cloudVersion: 2,
+                ownerUserID: "owner-1",
+                permission: .viewer,
+                shareToken: "share-token",
+                syncStatus: .clean
+            )
+        ))
+        let api = FakeGeoJSONPrivateCloudDataSource(details: [
+            "link-doc": privateDetail(
+                documentID: "link-doc",
+                version: 2,
+                permission: .viewer
+            )
+        ])
+        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api)
+
+        let result = try await coordinator.reconcileLibraryCanvases(userID: "user-1")
+
+        #expect(result.revokedShareLinkCount == 0)
+        #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "link-doc")?.cloud.shareToken == "share-token")
+        #expect(api.requestedDetailTokens.count == 1)
+        #expect(api.requestedDetailTokens[0].0 == "link-doc")
+        #expect(api.requestedDetailTokens[0].1 == "share-token")
+    }
+
+    @Test func reconcileOfflineLinkValidationKeepsCachedPlan() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "link-doc",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "link-doc",
+                cloudVersion: 2,
+                ownerUserID: "owner-1",
+                permission: .editor,
+                shareToken: "share-token",
+                syncStatus: .clean
+            )
+        ))
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            detailError: GeoJSONHTTPError.networkFailure(underlying: URLError(.notConnectedToInternet))
+        )
+        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api)
+
+        _ = try await coordinator.reconcileLibraryCanvases(userID: "user-1")
+
+        let retained = try #require(try store.loadCanvas(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: "link-doc"
+        ))
+        #expect(retained.cloud.shareToken == "share-token")
+    }
+
+    @Test func reconcileRevokedLinkWithoutDirectAccessRemovesPlan() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "link-doc",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "link-doc",
+                cloudVersion: 2,
+                ownerUserID: "owner-1",
+                permission: .viewer,
+                shareToken: "share-token",
+                syncStatus: .clean
+            )
+        ))
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            detailError: GeoJSONHTTPError.notFound(statusCode: 404, responseBody: Data())
+        )
+        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api)
+
+        let result = try await coordinator.reconcileLibraryCanvases(userID: "user-1")
+
+        #expect(result.revokedShareLinkCount == 1)
+        #expect(try store.loadCanvas(userID: "user-1", regionID: "region-1", canvasID: "link-doc") == nil)
+        #expect(result.userMessage == "This share link has expired or been revoked.")
+    }
+
+    @Test func revokedTokenFallsBackToDirectMembership() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "shared-doc",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "shared-doc",
+                cloudVersion: 4,
+                ownerUserID: "owner-1",
+                permission: .editor,
+                shareToken: "share-token",
+                directPermission: .viewer,
+                syncStatus: .clean
+            )
+        ))
+        let direct = GeoJSONPrivateDocumentListItem(
+            documentID: "shared-doc",
+            ownerUserID: "owner-1",
+            name: "Shared",
+            version: 4,
+            permission: .viewer,
+            sizeBytes: 100
+        )
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            listResponse: GeoJSONPrivateDocumentListResponse(documents: [direct]),
+            detailError: GeoJSONHTTPError.notFound(statusCode: 404, responseBody: Data())
+        )
+        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api)
+
+        _ = try await coordinator.reconcileLibraryCanvases(userID: "user-1")
+
+        let fallback = try #require(try store.loadCanvas(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: "shared-doc"
+        ))
+        #expect(fallback.cloud.shareToken == nil)
+        #expect(fallback.cloud.directPermission == nil)
+        #expect(fallback.effectiveCloudPermission == .viewer)
+    }
+
+    @Test func linkEditorSyncDoesNotRequireDirectListAvailability() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "link-edit",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "link-edit",
+                cloudVersion: 3,
+                ownerUserID: "owner-1",
+                permission: .editor,
+                shareToken: "editor-token",
+                cloudSyncDirty: true,
+                syncStatus: .dirty
+            )
+        ))
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            listError: GeoJSONHTTPError.networkFailure(
+                underlying: URLError(.notConnectedToInternet)
+            ),
+            updateResponse: GeoJSONPrivateDocumentUpsertResponse(
+                documentID: "link-edit",
+                version: 4,
+                created: false
+            ),
+            details: [
+                "link-edit": privateDetail(
+                    documentID: "link-edit",
+                    version: 3,
+                    permission: .editor
+                )
+            ]
+        )
+        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api)
+
+        _ = try await coordinator.retrySync(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: "link-edit"
+        )
+
+        #expect(api.updatedDocumentIDs == ["link-edit"])
+        #expect(api.updateShareTokens == ["editor-token"])
+    }
+
+    @Test func linkEditorSyncWritesWithToken() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "link-edit",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "link-edit",
+                cloudVersion: 3,
+                ownerUserID: "owner-1",
+                permission: .editor,
+                shareToken: "editor-token",
+                cloudSyncDirty: true,
+                syncStatus: .dirty
+            )
+        ))
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            updateResponse: GeoJSONPrivateDocumentUpsertResponse(
+                documentID: "link-edit",
+                version: 4,
+                created: false
+            ),
+            details: [
+                "link-edit": privateDetail(
+                    documentID: "link-edit",
+                    version: 3,
+                    permission: .editor
+                )
+            ]
+        )
+        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api)
+
+        _ = try await coordinator.retrySync(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: "link-edit"
+        )
+
+        #expect(api.updatedDocumentIDs == ["link-edit"])
+        #expect(api.updateShareTokens.count == 1)
+        #expect(api.updateShareTokens[0] == "editor-token")
+    }
+
+    @Test func linkViewerNeverUploadsAndDownloadsWithToken() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "link-view",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "link-view",
+                cloudVersion: 3,
+                ownerUserID: "owner-1",
+                permission: .viewer,
+                shareToken: "viewer-token",
+                cloudSyncDirty: true,
+                syncStatus: .dirty
+            )
+        ))
+        let api = FakeGeoJSONPrivateCloudDataSource(
+            downloads: [
+                "link-view": sampleGeoJSON(
+                    regionID: "region-1",
+                    canvasName: "Remote",
+                    featureID: "feature-1"
+                )
+            ],
+            details: [
+                "link-view": privateDetail(
+                    documentID: "link-view",
+                    version: 3,
+                    permission: .viewer
+                )
+            ]
+        )
+        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api)
+
+        _ = try await coordinator.retrySync(
+            userID: "user-1",
+            regionID: "region-1",
+            canvasID: "link-view"
+        )
+
+        #expect(api.updatedDocumentIDs.isEmpty)
+        #expect(api.requestedDownloadTokens.count == 1)
+        #expect(api.requestedDownloadTokens[0].1 == "viewer-token")
+    }
+
+    @Test func openShareLinkReusesExistingRemoteDocumentWithoutDuplicate() async throws {
+        let store = InMemorySavedCanvasStore()
+        try store.saveCanvas(sampleCanvas(
+            id: "local-existing",
+            cloud: SavedCanvasCloudState(
+                syncEnabled: true,
+                cloudDocumentID: "link-doc",
+                cloudVersion: 1,
+                ownerUserID: "owner-1",
+                permission: .viewer,
+                shareToken: "old-token",
+                syncStatus: .clean
+            )
+        ))
+        let api = FakeGeoJSONPrivateCloudDataSource(details: [
+            "link-doc": privateDetail(
+                documentID: "link-doc",
+                version: 2,
+                permission: .editor,
+                geoJSON: sampleGeoJSON(
+                    regionID: "region-1",
+                    canvasName: "Opened",
+                    featureID: "feature-1"
+                )
+            )
+        ])
+        let coordinator = GeoJSONSyncCoordinator(canvasStore: store, cloudDataSource: api)
+
+        let opened = try await coordinator.openShareLink(
+            userID: "user-1",
+            link: PendingGeoJSONShareLink(documentID: "link-doc", token: "new-token")
+        )
+
+        #expect(opened.id == "local-existing")
+        #expect(opened.cloud.shareToken == "new-token")
+        #expect(opened.effectiveCloudPermission == .editor)
+        #expect(opened.cloud.owner?.displayName == "Plan Owner")
+        #expect(opened.cloud.owner?.avatarPath == "owner-1/avatar.webp")
+        #expect(try store.loadAllCanvases(userID: "user-1").count == 1)
+    }
+
+    private func privateDetail(
+        documentID: String,
+        version: Int,
+        permission: GeoJSONDocumentPermission,
+        geoJSON: String? = nil
+    ) -> GeoJSONPrivateDocumentDetail {
+        GeoJSONPrivateDocumentDetail(
+            documentID: documentID,
+            owner: GeoJSONDocumentMemberUser(
+                userID: "owner-1",
+                username: "owner",
+                displayName: "Plan Owner",
+                avatarPath: "owner-1/avatar.webp"
+            ),
+            name: "Shared",
+            version: version,
+            permission: permission,
+            sizeBytes: 100,
+            bbox: nil,
+            centroid: nil,
+            createdAt: "2026-09-24T00:00:00Z",
+            updatedAt: "2026-09-25T00:00:00Z",
+            publishedSlug: nil,
+            geoJSON: geoJSON ?? sampleGeoJSON(
+                regionID: "region-1",
+                canvasName: "Shared",
+                featureID: "feature-1"
+            )
+        )
     }
 
     private func sampleCanvas(
@@ -533,13 +1240,25 @@ private final class InMemorySavedCanvasStore: SavedCanvasStoring {
         canvases[canvas.id] = canvas
         return canvas
     }
+
+    func deleteCanvas(userID: String, regionID: String, canvasID: String) throws {
+        guard let canvas = canvases[canvasID],
+              canvas.userID == userID,
+              canvas.regionID == regionID else {
+            return
+        }
+        canvases.removeValue(forKey: canvasID)
+    }
 }
 
 private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSource {
     var listResponse: GeoJSONPrivateDocumentListResponse
+    var listError: Error?
     var createResponse: GeoJSONPrivateDocumentUpsertResponse
     var updateResponse: GeoJSONPrivateDocumentUpsertResponse
     var downloads: [String: String]
+    var details: [String: GeoJSONPrivateDocumentDetail]
+    var detailError: Error?
     var createError: Error?
     var updateError: Error?
     var deleteError: Error?
@@ -548,31 +1267,65 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
     private(set) var downloadCallCount = 0
     private(set) var updatedDocumentIDs: [String] = []
     private(set) var deletedDocumentIDs: [String] = []
+    private(set) var requestedDetailTokens: [(String, String?)] = []
+    private(set) var requestedDownloadTokens: [(String, String?)] = []
+    private(set) var updateShareTokens: [String?] = []
 
     init(
         listResponse: GeoJSONPrivateDocumentListResponse = GeoJSONPrivateDocumentListResponse(documents: []),
+        listError: Error? = nil,
         createResponse: GeoJSONPrivateDocumentUpsertResponse = GeoJSONPrivateDocumentUpsertResponse(documentID: "created-doc", version: 0, created: true),
         updateResponse: GeoJSONPrivateDocumentUpsertResponse = GeoJSONPrivateDocumentUpsertResponse(documentID: "updated-doc", version: 9, created: false),
         downloads: [String: String] = [:],
+        details: [String: GeoJSONPrivateDocumentDetail] = [:],
+        detailError: Error? = nil,
         createError: Error? = nil,
         updateError: Error? = nil,
         deleteError: Error? = nil
     ) {
         self.listResponse = listResponse
+        self.listError = listError
         self.createResponse = createResponse
         self.updateResponse = updateResponse
         self.downloads = downloads
+        self.details = details
+        self.detailError = detailError
         self.createError = createError
         self.updateError = updateError
         self.deleteError = deleteError
     }
 
     func listPrivateDocuments() async throws -> GeoJSONPrivateDocumentListResponse {
-        listResponse
+        if let listError {
+            throw listError
+        }
+        return listResponse
+    }
+
+    func getPrivateDocumentDetail(
+        documentID: String,
+        shareToken: String?
+    ) async throws -> GeoJSONPrivateDocumentDetail {
+        requestedDetailTokens.append((documentID, shareToken))
+        if let detailError {
+            throw detailError
+        }
+        guard let detail = details[documentID] else {
+            throw StubFailure(message: "Missing detail for \(documentID)")
+        }
+        return detail
     }
 
     func downloadPrivateDocumentGeoJSON(documentID: String) async throws -> String {
+        try await downloadPrivateDocumentGeoJSON(documentID: documentID, shareToken: nil)
+    }
+
+    func downloadPrivateDocumentGeoJSON(
+        documentID: String,
+        shareToken: String?
+    ) async throws -> String {
         downloadCallCount += 1
+        requestedDownloadTokens.append((documentID, shareToken))
         guard let payload = downloads[documentID] else {
             throw StubFailure(message: "Missing download for \(documentID)")
         }
@@ -587,15 +1340,34 @@ private final class FakeGeoJSONPrivateCloudDataSource: GeoJSONPrivateCloudDataSo
         return createResponse
     }
 
-    func updatePrivateDocument(documentID: String, geoJSON: String) async throws -> GeoJSONPrivateDocumentUpsertResponse {
+    func updatePrivateDocument(
+        documentID: String,
+        geoJSON: String,
+        expectedVersion: Int?
+    ) async throws -> GeoJSONPrivateDocumentUpsertResponse {
+        try await updatePrivateDocument(
+            documentID: documentID,
+            geoJSON: geoJSON,
+            expectedVersion: expectedVersion,
+            shareToken: nil
+        )
+    }
+
+    func updatePrivateDocument(
+        documentID: String,
+        geoJSON: String,
+        expectedVersion: Int?,
+        shareToken: String?
+    ) async throws -> GeoJSONPrivateDocumentUpsertResponse {
         updatedDocumentIDs.append(documentID)
+        updateShareTokens.append(shareToken)
         if let updateError {
             throw updateError
         }
         return updateResponse
     }
 
-    func deletePrivateDocument(documentID: String) async throws {
+    func deletePrivateDocument(documentID: String, expectedVersion: Int?) async throws {
         if let deleteError {
             throw deleteError
         }

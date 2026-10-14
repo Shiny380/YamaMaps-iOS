@@ -10,6 +10,12 @@ protocol CommunityPublishedDataSource {
     ) async throws -> GeoJSONPublishedReportResponse
 }
 
+@MainActor
+protocol CommunityAvatarDataSource {
+    func cachedAvatarData(path: String?) -> Data?
+    func refreshAvatarData(path: String) async throws -> Data
+}
+
 protocol CommunityCanvasLibraryStoring {
     func loadAllCanvases(userID: String) throws -> [SavedCanvas]
     @discardableResult
@@ -26,6 +32,7 @@ protocol CommunityCanvasLibraryStoring {
 
 extension PublishedGeoJSONAPI: CommunityPublishedDataSource {}
 extension CanvasRepository: CommunityCanvasLibraryStoring {}
+extension ProfileRepository: CommunityAvatarDataSource {}
 
 struct CommunityInfoSheetState: Equatable, Sendable, Identifiable {
     let slug: String
@@ -98,9 +105,11 @@ final class CommunityScreenModel {
     var noticeMessage: String?
     private(set) var sessionState: CommunitySessionState = .unresolved
     private(set) var currentRegionFilter: CommunityRegionFilter?
+    private(set) var authorAvatarDataByPath: [String: Data] = [:]
 
     private let publishedDataSource: any CommunityPublishedDataSource
     private let canvasStore: any CommunityCanvasLibraryStoring
+    private let avatarDataSource: (any CommunityAvatarDataSource)?
     private let queueMapOpenRequest: (PendingCommunityMapOpenRequest) -> String?
 
     @ObservationIgnored
@@ -122,15 +131,19 @@ final class CommunityScreenModel {
     @ObservationIgnored
     private var listRequestGeneration = 0
     @ObservationIgnored
+    private var avatarLoadTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored
     private var needsReload = false
 
     init(
         publishedDataSource: any CommunityPublishedDataSource,
         canvasStore: any CommunityCanvasLibraryStoring,
+        avatarDataSource: (any CommunityAvatarDataSource)? = nil,
         queueMapOpenRequest: @escaping (PendingCommunityMapOpenRequest) -> String?
     ) {
         self.publishedDataSource = publishedDataSource
         self.canvasStore = canvasStore
+        self.avatarDataSource = avatarDataSource
         self.queueMapOpenRequest = queueMapOpenRequest
         self.nextOffset = 0
     }
@@ -139,6 +152,7 @@ final class CommunityScreenModel {
         searchTask?.cancel()
         infoSheetTask?.cancel()
         openTask?.cancel()
+        avatarLoadTasks.values.forEach { $0.cancel() }
     }
 
     var hasMoreResults: Bool {
@@ -184,6 +198,34 @@ final class CommunityScreenModel {
 
     var hasActiveFilters: Bool {
         !trimmedTitleQuery.isEmpty || effectiveRegionFilter != nil
+    }
+
+    func avatarData(path: String?) -> Data? {
+        guard let path = path?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !path.isEmpty else {
+            return nil
+        }
+        return authorAvatarDataByPath[path] ?? avatarDataSource?.cachedAvatarData(path: path)
+    }
+
+    func loadAvatarData(path: String) async -> Data? {
+        let normalizedPath = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedPath.isEmpty else {
+            return nil
+        }
+        if let cached = avatarData(path: normalizedPath) {
+            return cached
+        }
+        guard let avatarDataSource else {
+            return nil
+        }
+        do {
+            let data = try await avatarDataSource.refreshAvatarData(path: normalizedPath)
+            authorAvatarDataByPath[normalizedPath] = data
+            return data
+        } catch {
+            return nil
+        }
     }
 
     private var currentUserID: String? {
@@ -321,6 +363,7 @@ final class CommunityScreenModel {
                 requestedOffset: nextOffset
             )
             items.append(contentsOf: page.items)
+            primeAuthorAvatars(for: page.items)
             self.nextOffset = page.nextOffset
         } catch {
             guard requestGeneration == listRequestGeneration else {
@@ -460,7 +503,8 @@ final class CommunityScreenModel {
                 regionID: payload.regionID,
                 title: payload.canvasName,
                 notes: payload.canvasNotes,
-                drawings: payload.drawings
+                drawings: payload.drawings,
+                author: detail.author
             )
             guard !Task.isCancelled, openTaskGeneration == generation else {
                 return
@@ -574,6 +618,9 @@ final class CommunityScreenModel {
         noticeMessage = nil
         isFilterSheetPresented = false
         cachedDetails = [:]
+        avatarLoadTasks.values.forEach { $0.cancel() }
+        avatarLoadTasks = [:]
+        authorAvatarDataByPath = [:]
         needsReload = false
     }
 
@@ -634,6 +681,7 @@ final class CommunityScreenModel {
                 requestedOffset: 0
             )
             items = page.items
+            primeAuthorAvatars(for: page.items)
             nextOffset = page.nextOffset
             loadState = .loaded
         } catch {
@@ -660,6 +708,48 @@ final class CommunityScreenModel {
             return true
         }
         return false
+    }
+
+    private func primeAuthorAvatars(for pageItems: [CommunityListItem]) {
+        guard let avatarDataSource else {
+            return
+        }
+
+        let paths = Set(pageItems.compactMap { item -> String? in
+            guard let path = item.author?.avatarPath?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+                !path.isEmpty else {
+                return nil
+            }
+            return path
+        })
+
+        for path in paths {
+            guard authorAvatarDataByPath[path] == nil,
+                  avatarLoadTasks[path] == nil else {
+                continue
+            }
+
+            if let cached = avatarDataSource.cachedAvatarData(path: path) {
+                authorAvatarDataByPath[path] = cached
+                continue
+            }
+
+            avatarLoadTasks[path] = Task { [weak self] in
+                defer {
+                    self?.avatarLoadTasks[path] = nil
+                }
+                do {
+                    let data = try await avatarDataSource.refreshAvatarData(path: path)
+                    guard !Task.isCancelled else {
+                        return
+                    }
+                    self?.authorAvatarDataByPath[path] = data
+                } catch {
+                    // Avatar loading is best-effort; the row keeps its initials fallback.
+                }
+            }
+        }
     }
 
     private func loadDetail(slug: String) async throws -> GeoJSONPublishedDocumentDetail {

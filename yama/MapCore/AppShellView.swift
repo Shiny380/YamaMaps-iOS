@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @MainActor
 struct AppShellView: View {
@@ -8,6 +9,8 @@ struct AppShellView: View {
     private let sessionHealth: AuthSessionHealth
     private let pendingExternalOpenURL: URL?
     private let onConsumePendingExternalOpenURL: () -> Void
+    private let pendingGeoJSONShareLink: PendingGeoJSONShareLink?
+    private let onConsumePendingGeoJSONShareLink: (PendingGeoJSONShareLink) -> Void
     private let onSubmitFeedback: (String?, String?, String) async throws -> Void
     private let onSignOut: () async -> Void
 
@@ -18,6 +21,8 @@ struct AppShellView: View {
         communityMapOpenRouter: CommunityMapOpenRouter,
         pendingExternalOpenURL: URL? = nil,
         onConsumePendingExternalOpenURL: @escaping () -> Void = {},
+        pendingGeoJSONShareLink: PendingGeoJSONShareLink? = nil,
+        onConsumePendingGeoJSONShareLink: @escaping (PendingGeoJSONShareLink) -> Void = { _ in },
         onSubmitFeedback: @escaping (String?, String?, String) async throws -> Void,
         onSignOut: @escaping () async -> Void
     ) {
@@ -32,6 +37,8 @@ struct AppShellView: View {
         self.sessionHealth = sessionHealth
         self.pendingExternalOpenURL = pendingExternalOpenURL
         self.onConsumePendingExternalOpenURL = onConsumePendingExternalOpenURL
+        self.pendingGeoJSONShareLink = pendingGeoJSONShareLink
+        self.onConsumePendingGeoJSONShareLink = onConsumePendingGeoJSONShareLink
         self.onSubmitFeedback = onSubmitFeedback
         self.onSignOut = onSignOut
     }
@@ -41,11 +48,14 @@ struct AppShellView: View {
             controller: controller,
             pendingExternalOpenURL: pendingExternalOpenURL,
             onConsumePendingExternalOpenURL: onConsumePendingExternalOpenURL,
+            pendingGeoJSONShareLink: pendingGeoJSONShareLink,
+            onConsumePendingGeoJSONShareLink: onConsumePendingGeoJSONShareLink,
             onSubmitFeedback: onSubmitFeedback,
             onSignOut: onSignOut
         )
         .tint(controller.settingsState.activeColorPreset.color)
         .environment(\.appActiveColor, controller.settingsState.activeColorPreset.color)
+        .environment(\.publicProfileRepository, controller.publicProfileRepository)
         .task {
             communityMapOpenRouter.attachHandler(controller)
             controller.startSubscriptions()
@@ -70,6 +80,10 @@ struct AppShellView: View {
                 await controller.reconcileActivityCloud()
                 await controller.reconcileAutomaticActivitySync()
                 await controller.refreshLibraryFromServerIfLoaded()
+                if let pendingGeoJSONShareLink,
+                   await controller.handlePendingGeoJSONShareLink(pendingGeoJSONShareLink) {
+                    onConsumePendingGeoJSONShareLink(pendingGeoJSONShareLink)
+                }
             }
         }
         .onDisappear {
@@ -84,6 +98,8 @@ private struct AppShellRouteHostView: View {
     let controller: MapShellController
     let pendingExternalOpenURL: URL?
     let onConsumePendingExternalOpenURL: () -> Void
+    let pendingGeoJSONShareLink: PendingGeoJSONShareLink?
+    let onConsumePendingGeoJSONShareLink: (PendingGeoJSONShareLink) -> Void
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onSignOut: () async -> Void
 
@@ -96,20 +112,11 @@ private struct AppShellRouteHostView: View {
 
     var body: some View {
         TutorialOverlayHost(coordinator: controller.tutorialCoordinator) {
-            Group {
-                switch controller.activeShellRoute {
-                case .mainMenu:
-                    MainMenuShellView(
-                        controller: controller,
-                        onSubmitFeedback: onSubmitFeedback,
-                        onSignOut: onSignOut
-                    )
-                case .map:
-                    NavigationStack {
-                        MapScreenRouteView(controller: controller)
-                    }
-                }
-            }
+            MainMenuShellView(
+                controller: controller,
+                onSubmitFeedback: onSubmitFeedback,
+                onSignOut: onSignOut
+            )
         }
         .task(id: pendingExternalOpenURL) {
             guard let pendingExternalOpenURL else {
@@ -117,6 +124,16 @@ private struct AppShellRouteHostView: View {
             }
             controller.handleIncomingExternalFileOpen(url: pendingExternalOpenURL)
             onConsumePendingExternalOpenURL()
+        }
+        .task(id: pendingGeoJSONShareLink.map {
+            "\($0.documentID)|\($0.token)|\(controller.rootNavRegion?.id ?? "pending")"
+        }) {
+            guard let pendingGeoJSONShareLink else {
+                return
+            }
+            if await controller.handlePendingGeoJSONShareLink(pendingGeoJSONShareLink) {
+                onConsumePendingGeoJSONShareLink(pendingGeoJSONShareLink)
+            }
         }
         .sheet(
             item: Binding(
@@ -166,6 +183,19 @@ private struct AppShellRouteHostView: View {
         } message: {
             Text(controller.externalFileOpenNotice ?? "")
         }
+        .alert(
+            "Shared Plan",
+            isPresented: Binding(
+                get: { controller.shareLinkOpenNotice != nil },
+                set: { if !$0 { controller.dismissShareLinkOpenNotice() } }
+            )
+        ) {
+            Button("OK", role: .cancel) {
+                controller.dismissShareLinkOpenNotice()
+            }
+        } message: {
+            Text(controller.shareLinkOpenNotice ?? "")
+        }
     }
 }
 
@@ -196,6 +226,7 @@ private struct MapScreenRouteView: View {
             onLayerOpacityChange: controller.updateActiveLayerOpacity,
             onAllowLayeringChange: controller.updateActiveAllowLayering,
             onLockedLayerTap: controller.presentProFeaturePrompt,
+            onSharingProFeatureRequired: controller.presentProFeaturePrompt,
             onActivityStateChange: controller.changeActivityState,
             onRecordingChanged: { Task { await controller.queueAutomaticActivitySync() } },
             activitySyncStateForRecording: controller.activitySyncState,
@@ -224,10 +255,13 @@ private struct MapScreenRouteView: View {
             onRestoreRemoteActivity: controller.restoreRemoteActivity,
             onSaveCloudOnlyActivity: controller.saveCloudOnlyActivity,
             onSaveActiveCanvas: controller.saveActiveCanvas,
+            onCreateCanvasCopy: controller.createCanvasCopy,
+            onRefreshPlanSharing: controller.refreshPlanSharingState,
             onApplyDraftCanvasInfo: controller.applyDraftCanvasInfo,
             onUpdateSavedCanvasInfo: controller.updateSavedCanvasInfo,
             onManagedSavedCanvas: controller.applyManagedSavedCanvas,
             geoJSONSyncCoordinator: controller.geoJSONSyncCoordinator,
+            geoJSONSharingDataSource: controller.geoJSONSharingDataSource,
             canvasPublishController: controller.canvasPublishController,
             planRegionResolver: controller.makePlanRegionResolver(),
             onImportGeoJSONCanvas: controller.importGeoJSONCanvas,
@@ -241,6 +275,8 @@ private struct MapScreenRouteView: View {
             onClearDisplayedRoute: controller.clearDisplayedRoute,
             onQueuePendingRouteDisplay: controller.queuePendingRouteDisplay,
             onConsumeResolvedOpenAction: controller.consumeResolvedOpenAction,
+            cachedProfileAvatarData: controller.cachedProfileAvatarData(path:),
+            refreshProfileAvatarData: controller.refreshProfileAvatarData(path:),
             onStyleLoaded: controller.handleActiveStyleLoaded,
             onSaveCamera: controller.updateCamera
         )
@@ -253,10 +289,21 @@ private struct MainMenuShellView: View {
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onSignOut: () async -> Void
 
+    @State private var isProfileSettingsPresented = false
+    @State private var toastMessage: String?
+
     private var selectedTab: Binding<MainMenuTab> {
         Binding(
             get: { controller.selectedMainMenuTab },
-            set: { controller.selectMainMenuTab($0) }
+            set: { tab in
+                controller.selectMainMenuTab(tab)
+                if tab == .map && controller.selectedTarget == nil {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.easeInOut) {
+                        toastMessage = "No region open"
+                    }
+                }
+            }
         )
     }
 
@@ -280,6 +327,21 @@ private struct MainMenuShellView: View {
                 MainMenuNavigationContainer {
                     LibraryScreenView(controller: controller)
                 }
+            }
+
+            Tab(
+                MainMenuTab.map.presentation.title,
+                systemImage: MainMenuTab.map.presentation.systemImage,
+                value: MainMenuTab.map
+            ) {
+                NavigationStack {
+                    if controller.selectedTarget != nil {
+                        MapScreenRouteView(controller: controller)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .toolbar(controller.selectedTarget == nil ? .visible : .hidden, for: .tabBar)
             }
 
             Tab(value: MainMenuTab.community) {
@@ -310,42 +372,72 @@ private struct MainMenuShellView: View {
                 systemImage: MainMenuTab.profile.presentation.systemImage,
                 value: MainMenuTab.profile
             ) {
-                MainMenuNavigationContainer {
-                    PlaceholderFeatureScreen(
-                        title: MainMenuTab.profile.presentation.title,
-                        systemImage: MainMenuTab.profile.presentation.systemImage,
-                        message: MainMenuTab.profile.presentation.placeholderMessage ?? ""
-                    )
+                NavigationStack {
+                    Group {
+                        if let model = controller.profileScreenModel {
+                            ProfileScreenView(
+                                model: model,
+                                isOffline: controller.hasServerConnectionIssue,
+                                onOpenSettings: { isProfileSettingsPresented = true }
+                            )
+                        } else {
+                            PlaceholderFeatureScreen(
+                                title: "Profile",
+                                systemImage: "person.crop.circle",
+                                message: "Profile is unavailable."
+                            )
+                        }
+                    }
+                    .navigationDestination(isPresented: $isProfileSettingsPresented) {
+                        SettingsScreenView(
+                            state: controller.settingsState,
+                            showsSubscription: controller.areSubscriptionsEnabled,
+                            subscriptionStatus: controller.subscriptionStatus,
+                            isPro: controller.hasActiveProEntitlement,
+                            onOpenSubscription: controller.presentSubscriptionOptions,
+                            onSubmitFeedback: onSubmitFeedback,
+                            onActionDockSideChange: controller.setActionDockSide,
+                            onActiveColorPresetChange: controller.setActiveColorPreset,
+                            onAutomaticActivitySyncChange: controller.setAutomaticActivitySync,
+                            onApplyServerBaseURL: controller.applyDebugServerBaseURLOverride,
+                            onResetServerBaseURL: controller.resetDebugServerBaseURLOverride,
+                            hasOpenRegion: controller.selectedTarget != nil,
+                            onClearOpenRegion: { controller.selectTarget(nil) },
+                            onResetSavedCameras: controller.resetSavedCameras,
+                            onResetTutorials: controller.resetTutorials,
+                            onSignOut: onSignOut,
+                            onDeleteAccount: {
+                                try await controller.deleteAccount()
+                                await onSignOut()
+                            }
+                        )
+                    }
                 }
             }
-
-            Tab(
-                MainMenuTab.settings.presentation.title,
-                systemImage: MainMenuTab.settings.presentation.systemImage,
-                value: MainMenuTab.settings
-            ) {
-                MainMenuNavigationContainer {
-                    SettingsScreenView(
-                        state: controller.settingsState,
-                        showsSubscription: controller.areSubscriptionsEnabled,
-                        subscriptionStatus: controller.subscriptionStatus,
-                        isPro: controller.hasActiveProEntitlement,
-                        onOpenSubscription: controller.presentSubscriptionOptions,
-                        onSubmitFeedback: onSubmitFeedback,
-                        onActionDockSideChange: controller.setActionDockSide,
-                        onActiveColorPresetChange: controller.setActiveColorPreset,
-                        onAutomaticActivitySyncChange: controller.setAutomaticActivitySync,
-                        onApplyServerBaseURL: controller.applyDebugServerBaseURLOverride,
-                        onResetServerBaseURL: controller.resetDebugServerBaseURLOverride,
-                        onResetSavedCameras: controller.resetSavedCameras,
-                        onResetTutorials: controller.resetTutorials,
-                        onSignOut: onSignOut,
-                        onDeleteAccount: {
-                            try await controller.deleteAccount()
-                            await onSignOut()
-                        }
-                    )
-                }
+        }
+        .overlay(alignment: .bottom) {
+            if let toastMessage {
+                MapSceneToastView(message: toastMessage)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 28)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .task(id: controller.selectedMainMenuTab) {
+            guard controller.selectedMainMenuTab == .map, controller.selectedTarget == nil else { return }
+            // Let TabView apply the selection before returning to the previous tab.
+            await Task.yield()
+            guard !Task.isCancelled, controller.selectedMainMenuTab == .map,
+                  controller.selectedTarget == nil else { return }
+            controller.returnToMainMenuFromMap()
+        }
+        .task(id: toastMessage) {
+            guard let toastMessage else { return }
+            try? await Task.sleep(for: .seconds(3))
+            guard self.toastMessage == toastMessage else { return }
+            withAnimation(.easeInOut) {
+                self.toastMessage = nil
             }
         }
         .task {
