@@ -69,8 +69,12 @@ struct GeoJSONRemoteCacheStore: @unchecked Sendable {
         let existingSummary = cache.entries.first { $0.summary.documentID == summary.documentID }?.summary
         let mergedSummary = GeoJSONPrivateDocumentListItem(
             documentID: summary.documentID,
+            ownerUserID: summary.ownerUserID.isEmpty ? (existingSummary?.ownerUserID ?? "") : summary.ownerUserID,
+            owner: summary.owner ?? existingSummary?.owner,
             name: summary.name,
             version: summary.version,
+            permission: summary.permission,
+            restrictions: summary.restrictions,
             sizeBytes: summary.sizeBytes,
             createdAt: summary.createdAt ?? existingSummary?.createdAt,
             updatedAt: summary.updatedAt ?? existingSummary?.updatedAt,

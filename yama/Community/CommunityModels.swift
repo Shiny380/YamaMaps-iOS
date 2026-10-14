@@ -12,6 +12,7 @@ struct CommunityListItem: Equatable, Sendable, Identifiable {
     let description: String
     let updatedAt: String
     let bbox: GeoJSONBoundingBox?
+    var author: GeoJSONPublishedAuthor? = nil
 
     var id: String { slug }
     var displayTitle: String {
@@ -49,7 +50,8 @@ func toCommunityListItem(_ item: GeoJSONPublishedDocumentListItem) -> CommunityL
         title: item.title,
         description: item.description,
         updatedAt: item.updatedAt,
-        bbox: item.bbox
+        bbox: item.bbox,
+        author: item.author
     )
 }
 

@@ -13,6 +13,7 @@ struct MapUIPreferencesStore {
         static let actionDockPosition = "action_dock_position"
         static let activeColorPreset = "active_color_preset"
         static let automaticActivitySync = "automatic_activity_sync"
+        static let pinnedOnlineRegions = "pinned_online_regions"
     }
 
     private let storage: any MapUIPreferencesKeyValueStoring
@@ -57,6 +58,24 @@ struct MapUIPreferencesStore {
         } else {
             storage.set(activeColorPreset.rawValue, forKey: Keys.activeColorPreset)
         }
+    }
+
+    func storedPinnedOnlineRegions() -> [PinnedOnlineRegion] {
+        guard let raw = storage.string(forKey: Keys.pinnedOnlineRegions),
+              let data = raw.data(using: .utf8),
+              let pins = try? JSONDecoder().decode([PinnedOnlineRegion].self, from: data) else {
+            return []
+        }
+        return distinctOnlineRegionPins(pins)
+    }
+
+    func savePinnedOnlineRegions(_ pins: [PinnedOnlineRegion]) {
+        guard !pins.isEmpty else {
+            storage.removeObject(forKey: Keys.pinnedOnlineRegions)
+            return
+        }
+        guard let data = try? JSONEncoder().encode(pins) else { return }
+        storage.set(String(decoding: data, as: UTF8.self), forKey: Keys.pinnedOnlineRegions)
     }
 
     func storedAutomaticActivitySync() -> Bool {

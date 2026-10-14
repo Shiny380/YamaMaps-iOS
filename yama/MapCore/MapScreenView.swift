@@ -48,6 +48,7 @@ struct MapScreenView: View {
     let onLayerOpacityChange: (String, Double) -> Void
     let onAllowLayeringChange: (Bool) -> Void
     let onLockedLayerTap: (LayerGroup) -> Void
+    let onSharingProFeatureRequired: (GeoJSONSharingProFeature) -> Void
     let onActivityStateChange: (MapActivityState) -> Void
     let onRecordingChanged: () -> Void
     let activitySyncStateForRecording: (SavedRouteRecording) -> ActivitySyncState?
@@ -68,10 +69,13 @@ struct MapScreenView: View {
     let onRestoreRemoteActivity: (CloudOnlyActivityRow) async throws -> SavedRouteRecording?
     let onSaveCloudOnlyActivity: (CloudOnlyActivitySource, String, String) async throws -> SavedRouteRecording
     let onSaveActiveCanvas: (_ name: String, _ notes: String?, _ overwriteCanvasID: String?, _ intent: CanvasSaveIntent) async throws -> SavedCanvas?
+    let onCreateCanvasCopy: (SavedCanvas, String, Bool) async throws -> SavedCanvas
+    let onRefreshPlanSharing: () async -> Void
     let onApplyDraftCanvasInfo: (_ title: String, _ notes: String) -> Void
     let onUpdateSavedCanvasInfo: (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas
     let onManagedSavedCanvas: (SavedCanvas) -> Void
     let geoJSONSyncCoordinator: GeoJSONSyncCoordinator?
+    let geoJSONSharingDataSource: GeoJSONCloudAPI?
     let canvasPublishController: CanvasPublishController?
     let planRegionResolver: PlanRegionResolver
     let onImportGeoJSONCanvas: (ImportedCanvasPayload) throws -> SavedCanvas
@@ -85,6 +89,8 @@ struct MapScreenView: View {
     let onClearDisplayedRoute: () -> Void
     let onQueuePendingRouteDisplay: (PendingRouteDisplayRequest) -> Void
     let onConsumeResolvedOpenAction: () -> Void
+    let cachedProfileAvatarData: @MainActor @Sendable (String?) -> Data?
+    let refreshProfileAvatarData: @MainActor @Sendable (String) async -> Data?
     let onStyleLoaded: (String?, String?) -> Void
     let onSaveCamera: (SavedMapCamera, MapOpenKey) -> Void
 
@@ -166,6 +172,7 @@ struct MapScreenView: View {
         onLayerOpacityChange: @escaping (String, Double) -> Void,
         onAllowLayeringChange: @escaping (Bool) -> Void,
         onLockedLayerTap: @escaping (LayerGroup) -> Void,
+        onSharingProFeatureRequired: @escaping (GeoJSONSharingProFeature) -> Void,
         onActivityStateChange: @escaping (MapActivityState) -> Void,
         onRecordingChanged: @escaping () -> Void,
         activitySyncStateForRecording: @escaping (SavedRouteRecording) -> ActivitySyncState?,
@@ -186,10 +193,15 @@ struct MapScreenView: View {
         onRestoreRemoteActivity: @escaping (CloudOnlyActivityRow) async throws -> SavedRouteRecording?,
         onSaveCloudOnlyActivity: @escaping (CloudOnlyActivitySource, String, String) async throws -> SavedRouteRecording,
         onSaveActiveCanvas: @escaping (_ name: String, _ notes: String?, _ overwriteCanvasID: String?, _ intent: CanvasSaveIntent) async throws -> SavedCanvas?,
+        onCreateCanvasCopy: @escaping (SavedCanvas, String, Bool) async throws -> SavedCanvas = { _, _, _ in
+            throw SavedCanvasManagementUnavailableError()
+        },
+        onRefreshPlanSharing: @escaping () async -> Void = {},
         onApplyDraftCanvasInfo: @escaping (_ title: String, _ notes: String) -> Void,
         onUpdateSavedCanvasInfo: @escaping (_ savedCanvas: SavedCanvas, _ title: String, _ notes: String) async throws -> SavedCanvas,
         onManagedSavedCanvas: @escaping (SavedCanvas) -> Void,
         geoJSONSyncCoordinator: GeoJSONSyncCoordinator?,
+        geoJSONSharingDataSource: GeoJSONCloudAPI? = nil,
         canvasPublishController: CanvasPublishController?,
         planRegionResolver: PlanRegionResolver,
         onImportGeoJSONCanvas: @escaping (ImportedCanvasPayload) throws -> SavedCanvas,
@@ -203,6 +215,8 @@ struct MapScreenView: View {
         onClearDisplayedRoute: @escaping () -> Void,
         onQueuePendingRouteDisplay: @escaping (PendingRouteDisplayRequest) -> Void,
         onConsumeResolvedOpenAction: @escaping () -> Void,
+        cachedProfileAvatarData: @escaping @MainActor @Sendable (String?) -> Data? = { _ in nil },
+        refreshProfileAvatarData: @escaping @MainActor @Sendable (String) async -> Data? = { _ in nil },
         onStyleLoaded: @escaping (String?, String?) -> Void,
         onSaveCamera: @escaping (SavedMapCamera, MapOpenKey) -> Void
     ) {
@@ -226,6 +240,7 @@ struct MapScreenView: View {
         self.onLayerOpacityChange = onLayerOpacityChange
         self.onAllowLayeringChange = onAllowLayeringChange
         self.onLockedLayerTap = onLockedLayerTap
+        self.onSharingProFeatureRequired = onSharingProFeatureRequired
         self.onActivityStateChange = onActivityStateChange
         self.onRecordingChanged = onRecordingChanged
         self.activitySyncStateForRecording = activitySyncStateForRecording
@@ -246,10 +261,13 @@ struct MapScreenView: View {
         self.onRestoreRemoteActivity = onRestoreRemoteActivity
         self.onSaveCloudOnlyActivity = onSaveCloudOnlyActivity
         self.onSaveActiveCanvas = onSaveActiveCanvas
+        self.onCreateCanvasCopy = onCreateCanvasCopy
+        self.onRefreshPlanSharing = onRefreshPlanSharing
         self.onApplyDraftCanvasInfo = onApplyDraftCanvasInfo
         self.onUpdateSavedCanvasInfo = onUpdateSavedCanvasInfo
         self.onManagedSavedCanvas = onManagedSavedCanvas
         self.geoJSONSyncCoordinator = geoJSONSyncCoordinator
+        self.geoJSONSharingDataSource = geoJSONSharingDataSource
         self.canvasPublishController = canvasPublishController
         self.planRegionResolver = planRegionResolver
         self.onImportGeoJSONCanvas = onImportGeoJSONCanvas
@@ -263,6 +281,8 @@ struct MapScreenView: View {
         self.onClearDisplayedRoute = onClearDisplayedRoute
         self.onQueuePendingRouteDisplay = onQueuePendingRouteDisplay
         self.onConsumeResolvedOpenAction = onConsumeResolvedOpenAction
+        self.cachedProfileAvatarData = cachedProfileAvatarData
+        self.refreshProfileAvatarData = refreshProfileAvatarData
         self.onStyleLoaded = onStyleLoaded
         self.onSaveCamera = onSaveCamera
         _canvasCoordinator = State(initialValue: MapScreenCanvasCoordinator(
@@ -274,6 +294,8 @@ struct MapScreenView: View {
                 onLoadSavedCanvas: onLoadSavedCanvas,
                 onDeleteSavedCanvas: onDeleteSavedCanvas,
                 onSaveActiveCanvas: onSaveActiveCanvas,
+                onCreateCanvasCopy: onCreateCanvasCopy,
+                onRefreshPlanSharing: onRefreshPlanSharing,
                 onApplyDraftCanvasInfo: onApplyDraftCanvasInfo,
                 onUpdateSavedCanvasInfo: onUpdateSavedCanvasInfo,
                 onManagedSavedCanvas: onManagedSavedCanvas,
@@ -286,7 +308,13 @@ struct MapScreenView: View {
                 onImportGeoJSONCanvas: onImportGeoJSONCanvas,
                 onOpenRegionByID: onOpenRegionByID,
                 onClearDisplayedRoute: onClearDisplayedRoute,
-                onActivityStateChange: onActivityStateChange
+                onActivityStateChange: onActivityStateChange,
+                onPresentCanvasView: {
+                    applyCanvasViewPresentation(
+                        setDrawingCanvasVisible: onSetDrawingCanvasVisible,
+                        setActivityState: onActivityStateChange
+                    )
+                }
             )
         ))
     }
@@ -656,7 +684,8 @@ struct MapScreenView: View {
         )
     }
 
-    var body: some View {
+    @ViewBuilder
+    private var mapContent: some View {
         ZStack {
             MapScreenSurfaceView(
                 input: liveInput,
@@ -706,6 +735,8 @@ struct MapScreenView: View {
                 drawingCanvasState: drawingCanvasState,
                 selectedPoiDistanceDisplay: canvasCoordinator.trackingState.selectedPoiDistanceDisplay,
                 trackedLineTarget: canvasCoordinator.trackingState.trackedLineTarget,
+                canSaveCanvas: canvasCoordinator.canSaveCurrentCanvas,
+                canCopyOrExportCanvas: canvasCoordinator.canCopyOrExportCurrentCanvas,
                 displayedSavedRecording: displayedSavedRecording,
                 recordedDurationMilliseconds: recordedDurationMilliseconds,
                 recordingStats: recordingStats,
@@ -717,7 +748,7 @@ struct MapScreenView: View {
                 onDownloadRegionTap: beginOfflineRegionSelection,
                 onBearingBoxExpandedChange: handleBearingBoxExpandedChange,
                 onLocationTap: handleLocationButtonTap,
-                onPlanTap: onBeginDrawing,
+                onPlanTap: canvasCoordinator.beginPlanning,
                 onRecordTap: handleRecordTap,
                 onRecordingsTap: { onPresentSheet(.recordingPicker) },
                 onRecordingStatusTap: handleRecordingStatusChipTap,
@@ -731,7 +762,9 @@ struct MapScreenView: View {
                 onSetDrawingCanvasVisible: onSetDrawingCanvasVisible,
                 onSetDisplayedRouteVisible: onSetDisplayedRouteVisible,
                 onOpenCanvasPicker: canvasCoordinator.openCanvasPicker,
-                onOpenCanvasInfo: canvasCoordinator.openCanvasInfoEditor,
+                onOpenCanvasInfo: {
+                    canvasCoordinator.openCanvasInfoFromMap()
+                },
                 onOpenCanvasInfoFromMap: canvasCoordinator.openCanvasInfoFromMap,
                 onSaveCanvas: canvasCoordinator.openCanvasSaveDialog,
                 onExportCanvas: canvasCoordinator.openCanvasExport,
@@ -773,7 +806,11 @@ struct MapScreenView: View {
                 onToast: showToast
             )
         }
-        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var presentedMapContent: some View {
+        mapContent
+            .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: isShowingLayerSheet) {
             MapSceneLayerSheetView(
                 state: layerSheetState,
@@ -847,13 +884,15 @@ struct MapScreenView: View {
         .sheet(isPresented: $isPresentingCanvasCloseSaveDialog) {
             CanvasSaveDialogView(
                 canvasName: $canvasCloseSaveName,
-                showsCloudOnlyOptions: drawingCanvasSession.currentCloudOnlyPlanSource != nil,
+                showsCloudOnlyOptions: currentCanvasSaveMode().showsCloudOptions,
+                copyOnly: currentCanvasSaveMode().requiresCopy,
+                canCreateCopy: currentCanvasCanCopyOrExport(),
                 cloudOnlyPlanSaveChoice: $canvasCloseCloudOnlyPlanSaveChoice,
                 syncCopyToCloud: $canvasCloseSyncCopyToCloud,
                 onDismiss: dismissCanvasCloseSaveDialog,
                 onConfirm: confirmCanvasCloseSaveDialog
             )
-            .presentationDetents([.height(drawingCanvasSession.currentCloudOnlyPlanSource == nil ? 220 : 340), .large])
+            .presentationDetents([.height(currentCanvasSaveMode().showsCloudOptions ? 340 : 220), .large])
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: isShowingRecordingImportPicker) {
@@ -906,12 +945,22 @@ struct MapScreenView: View {
         } message: {
             Text("This feature is coming soon!\n\nPlan together with real-time collaborative editing.\n\nIf you're excited to try this, send some feedback in the settings page.")
         }
-        .mapScreenCanvasPresentations(
+    }
+
+    private var effectedMapContent: some View {
+        presentedMapContent
+            .mapScreenCanvasPresentations(
             coordinator: canvasCoordinator,
             actionDockSide: input.uiState.actionDockSide,
             planRows: mapPlanRows,
+            currentUserID: currentUserID,
+            sharingDataSource: geoJSONSharingDataSource,
+            currentUserHasActivePro: entitlements.hasActivePro,
+            onSharingProFeatureRequired: onSharingProFeatureRequired,
             onCloudPlanOpenRequested: openCloudPlan,
-            onCloudPlanRestoreRequested: restoreCloudPlan
+            onCloudPlanRestoreRequested: restoreCloudPlan,
+            cachedAvatarData: cachedProfileAvatarData,
+            refreshAvatarData: refreshProfileAvatarData
         )
         .mapScreenCanvasEffects(
             coordinator: canvasCoordinator,
@@ -931,6 +980,10 @@ struct MapScreenView: View {
                 return lastKnownLocation.map { PoiDistanceLocationFix($0) }
             }
         )
+    }
+
+    var body: some View {
+        effectedMapContent
         .task {
             isBearingBoxExpanded = input.bearingBoxState.isExpanded
             canvasCoordinator.onShowToast = showToast
@@ -1189,6 +1242,16 @@ struct MapScreenView: View {
                         setDrawingCanvasVisible: onSetDrawingCanvasVisible,
                         setActivityState: onActivityStateChange
                     )
+                    if shouldAutoOpenExternalPlanInfo(
+                        notes: savedCanvas.notes,
+                        ownerUserID: savedCanvas.cloud.ownerUserID,
+                        currentUserID: currentUserID
+                    ) {
+                        canvasCoordinator.openSavedCanvasInfo(
+                            savedCanvas,
+                            prefersCompactPresentation: true
+                        )
+                    }
                     onConsumeResolvedOpenAction()
                 }
             )
@@ -1229,6 +1292,7 @@ struct MapScreenView: View {
                     title: communityCanvas.title,
                     notes: communityCanvas.notes,
                     drawings: communityCanvas.drawings,
+                    author: communityCanvas.author,
                     drawingCanvasSession: drawingCanvasSession
                 )
                 requestGeometryCamera(target: resolveDrawingsGeometryCameraTarget(drawings: communityCanvas.drawings))
@@ -1237,6 +1301,15 @@ struct MapScreenView: View {
                     setActivityState: onActivityStateChange
                 )
                 onPresentSheet(nil)
+                if shouldAutoOpenCommunityPlanInfo(
+                    notes: communityCanvas.notes,
+                    authorUserID: communityCanvas.author?.userID,
+                    currentUserID: currentUserID
+                ) {
+                    Task { @MainActor in
+                        canvasCoordinator.openCanvasInfoEditor(prefersCompactPresentation: true)
+                    }
+                }
                 onConsumeResolvedOpenAction()
             }
             return
@@ -1255,6 +1328,13 @@ struct MapScreenView: View {
                     setActivityState: onActivityStateChange
                 )
                 onPresentSheet(nil)
+                if shouldAutoOpenExternalPlanInfo(
+                    notes: payload.notes,
+                    ownerUserID: payload.summary.ownerUserID,
+                    currentUserID: currentUserID
+                ) {
+                    canvasCoordinator.openCanvasInfoEditor(prefersCompactPresentation: true)
+                }
                 onConsumeResolvedOpenAction()
             }
             return
@@ -2245,6 +2325,27 @@ struct MapScreenView: View {
         }
     }
 
+    private func currentSavedCanvasForSave() -> SavedCanvas? {
+        guard let sourceID = drawingCanvasSession.currentCanvasSourceID else {
+            return nil
+        }
+        return savedCanvases.first { $0.id == sourceID }
+    }
+
+    private func currentCanvasSaveMode() -> CanvasSaveMode {
+        resolveCanvasSaveMode(
+            savedCanvas: currentSavedCanvasForSave(),
+            cloudOnlyPlanSource: drawingCanvasSession.currentCloudOnlyPlanSource
+        )
+    }
+
+    private func currentCanvasCanCopyOrExport() -> Bool {
+        if let savedCanvas = currentSavedCanvasForSave() {
+            return savedCanvas.canCopyOrExportCloudDocument
+        }
+        return drawingCanvasSession.currentCloudOnlyPlanSource?.summary.canCopyOrExport ?? true
+    }
+
     private func handleConfirmUnsavedCanvasSave() {
         let saveDecision = resolveCanvasCloseSaveDecision(
             currentCanvasID: drawingCanvasSession.currentCanvasSourceID,
@@ -2252,8 +2353,10 @@ struct MapScreenView: View {
             savedCanvases: savedCanvases
         )
 
+        let saveMode = currentCanvasSaveMode()
         if saveDecision.shouldOverwriteCurrent,
-           drawingCanvasSession.currentCloudOnlyPlanSource == nil {
+           drawingCanvasSession.currentCloudOnlyPlanSource == nil,
+           !saveMode.requiresCopy {
             Task {
                 do {
                     _ = try await onSaveActiveCanvas(
@@ -2275,7 +2378,7 @@ struct MapScreenView: View {
             currentCanvasName: drawingCanvasSession.currentCanvasName,
             savedCanvases: savedCanvases
         )
-        canvasCloseCloudOnlyPlanSaveChoice = .updateCloud
+        canvasCloseCloudOnlyPlanSaveChoice = saveMode.requiresCopy ? .createCopy : .updateCloud
         canvasCloseSyncCopyToCloud = false
         onHidePendingCanvasCloseDialog()
         isPresentingCanvasCloseSaveDialog = true
@@ -2298,10 +2401,15 @@ struct MapScreenView: View {
         Task {
             do {
                 let intent = resolveCanvasSaveIntent(
+                    savedCanvas: currentSavedCanvasForSave(),
                     cloudOnlyPlanSource: drawingCanvasSession.currentCloudOnlyPlanSource,
                     choice: canvasCloseCloudOnlyPlanSaveChoice,
                     syncCopyToCloud: canvasCloseSyncCopyToCloud
                 )
+                if case .createCopy = intent, !currentCanvasCanCopyOrExport() {
+                    showToast("Copying and exporting are disabled for this shared plan.")
+                    return
+                }
                 _ = try await onSaveActiveCanvas(
                     requestedName,
                     drawingCanvasSession.currentCanvasNotes,
@@ -2457,6 +2565,8 @@ private struct MapScreenChromeView: View {
     let drawingCanvasState: DrawingCanvasState
     let selectedPoiDistanceDisplay: String?
     let trackedLineTarget: TrackedLineTarget?
+    let canSaveCanvas: Bool
+    let canCopyOrExportCanvas: Bool
     let displayedSavedRecording: DisplayedSavedRecording?
     let recordedDurationMilliseconds: Int64?
     let recordingStats: RecordedRouteStats?
@@ -2527,6 +2637,29 @@ private struct MapScreenChromeView: View {
 
     private var chromeStatusState: MapSceneChromeStatusState {
         MapSceneChromeStatusState(input: input)
+    }
+
+    private var hasWideActionAccessory: Bool {
+        shouldShowBrowseSelectedDrawingPalette(
+            activityState: input.uiState.activityState,
+            isActionDockExpanded: actionDockState.isExpanded,
+            isDrawingCanvasVisible: input.uiState.isDrawingCanvasVisible,
+            selectedDrawing: selectedDrawing
+        ) || shouldShowSavedRoutePalette(
+            activityState: input.uiState.activityState,
+            isActionDockExpanded: actionDockState.isExpanded,
+            displayedSavedRoute: displayedSavedRecording
+        )
+    }
+
+    private var backButtonPlacement: MapBackButtonPlacement {
+        resolveMapBackButtonPlacement(
+            actionDockSide: chromePlacement.actionDockSide,
+            activityState: input.uiState.activityState,
+            isActionDockExpanded: actionDockState.isExpanded,
+            showsActionArea: chromePlacement.showsActionArea,
+            hasWideActionAccessory: hasWideActionAccessory
+        )
     }
 
     var body: some View {
@@ -2604,6 +2737,12 @@ private struct MapScreenChromeView: View {
                     )
             }
 
+            if backButtonPlacement == .bottomLeading {
+                mapBackButton
+                    .padding(16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            }
+
             if let toastMessage {
                 MapSceneToastView(message: toastMessage)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -2673,7 +2812,7 @@ private struct MapScreenChromeView: View {
             onLocationTap: onLocationTap
         )
 
-        ZStack(alignment: chromePlacement.actionDockSide.actionAreaAlignment) {
+        let actionArea = ZStack(alignment: chromePlacement.actionDockSide.actionAreaAlignment) {
             if actionDockState.isExpanded {
                 Color.clear
                     .contentShape(Rectangle())
@@ -2751,6 +2890,27 @@ private struct MapScreenChromeView: View {
                 dock
             }
         }
+
+        if backButtonPlacement == .afterActionArea {
+            HStack(alignment: .bottom, spacing: 8) {
+                actionArea
+                mapBackButton
+            }
+        } else {
+            actionArea
+        }
+    }
+
+    private var mapBackButton: some View {
+        Button(action: onBack) {
+            Image(systemName: "chevron.backward")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(MapChromeStyle.foreground)
+                .frame(width: MapChromeLayout.utilityButtonSize, height: MapChromeLayout.utilityButtonSize)
+                .background(MapChromeStyle.secondaryBackground, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back")
     }
 
     @ViewBuilder
@@ -2783,6 +2943,8 @@ private struct MapScreenChromeView: View {
                 selectedDrawing: selectedDrawing,
                 trackedLineTarget: trackedLineTarget
             ),
+            canSave: canSaveCanvas,
+            canCopyOrExport: canCopyOrExportCanvas,
             onToolSelected: { drawingCanvasState.setTool($0) },
             onColorSelected: { drawingCanvasState.setColor($0) },
             onOpenCanvasPicker: onOpenCanvasPicker,

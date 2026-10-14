@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 @MainActor
@@ -87,6 +88,8 @@ struct CommunityScreenView: View {
                             ForEach(model.items) { item in
                                 CommunityPlanRowView(
                                     item: item,
+                                    cachedAvatarData: { path in model.avatarData(path: path) },
+                                    refreshAvatarData: { path in await model.loadAvatarData(path: path) },
                                     canSaveToLocal: canSavePublishedDocumentToLocal(
                                         slug: item.slug,
                                         ownedPublishedSlugs: model.ownedPublishedSlugs
@@ -147,6 +150,8 @@ struct CommunityScreenView: View {
             CommunityInfoSheetView(
                 state: state,
                 actionDockSide: actionDockSide,
+                cachedAvatarData: { path in model.avatarData(path: path) },
+                refreshAvatarData: { path in await model.loadAvatarData(path: path) },
                 onRetry: { model.openInfoSheet(slug: state.slug) }
             )
         }
@@ -331,10 +336,13 @@ func communityPlanRowMenuActions(canSaveToLocal: Bool) -> [CommunityPlanRowMenuA
     return [.info]
 }
 
+@MainActor
 private struct CommunityPlanRowView: View {
     @Environment(\.appActiveColor) private var activeColor
 
     let item: CommunityListItem
+    let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
+    let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
     let canSaveToLocal: Bool
     let isActionInProgress: Bool
     let onOpen: () -> Void
@@ -344,7 +352,7 @@ private struct CommunityPlanRowView: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(item.displayTitle)
                     .font(.headline)
                     .multilineTextAlignment(.leading)
@@ -355,12 +363,13 @@ private struct CommunityPlanRowView: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                 }
-                if let updatedAt = formatLibraryPublishedDateTime(item.updatedAt) {
-                    Text(updatedAt)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 4)
-                }
+
+                CommunityPlanAuthorIdentityView(
+                    author: item.author,
+                    secondaryText: formatLibraryPublishedDate(item.updatedAt),
+                    cachedAvatarData: cachedAvatarData,
+                    refreshAvatarData: refreshAvatarData
+                )
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -403,9 +412,69 @@ private struct CommunityPlanRowView: View {
     }
 }
 
+@MainActor
+private struct CommunityPlanAuthorIdentityView: View {
+    let author: GeoJSONPublishedAuthor?
+    let secondaryText: String?
+    let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
+    let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
+
+    private var hasProfile: Bool {
+        let displayName = author?.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let username = author?.username?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return displayName?.isEmpty == false || username?.isEmpty == false
+    }
+
+    var body: some View {
+        if hasProfile {
+            PublishedAuthorIdentityView(
+                author: author,
+                secondaryText: secondaryText,
+                avatarSize: 40,
+                cachedAvatarData: cachedAvatarData,
+                refreshAvatarData: refreshAvatarData
+            )
+        } else {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(Color.secondary.opacity(0.12))
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(width: 40, height: 40)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    Spacer(minLength: 0)
+                    Text("Anon User")
+                        .font(.caption)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 2)
+                    if let secondaryText,
+                       !secondaryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(secondaryText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(height: 40)
+            }
+        }
+    }
+}
+
+@MainActor
 private struct CommunityInfoSheetView: View {
     let state: CommunityInfoSheetState
     let actionDockSide: MapActionDockSide
+    let cachedAvatarData: @MainActor @Sendable (String?) -> Data?
+    let refreshAvatarData: @MainActor @Sendable (String) async -> Data?
     let onRetry: () -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -423,6 +492,16 @@ private struct CommunityInfoSheetView: View {
                     )
                 } else if let detail = state.detail {
                     List {
+                        Section {
+                            PublishedAuthorIdentityView(
+                                author: detail.author,
+                                secondaryText: publishedAuthorUsername(detail.author),
+                                avatarSize: 44,
+                                cachedAvatarData: cachedAvatarData,
+                                refreshAvatarData: refreshAvatarData
+                            )
+                        }
+
                         Section {
                             SelectableTextView(
                                 text: detail.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled plan" : detail.title,

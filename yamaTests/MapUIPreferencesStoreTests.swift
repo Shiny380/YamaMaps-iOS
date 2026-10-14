@@ -29,6 +29,39 @@ struct MapUIPreferencesStoreTests {
         #expect(storage.values["action_dock_position"] == nil)
     }
 
+    @Test func pinnedRegionsRoundTripAndCanBeCleared() {
+        let storage = MapUIPreferencesStoreTestStorage()
+        let store = MapUIPreferencesStore(storage: storage)
+        let pins = [
+            PinnedOnlineRegion(providerID: "jp", pathNames: ["Nagano"], regionID: ""),
+            PinnedOnlineRegion(providerID: "jp", pathNames: ["Nagano", "Hakuba"], regionID: "hakuba")
+        ]
+
+        store.savePinnedOnlineRegions(pins)
+        #expect(store.storedPinnedOnlineRegions() == pins)
+
+        store.savePinnedOnlineRegions([])
+        #expect(store.storedPinnedOnlineRegions().isEmpty)
+        #expect(storage.values["pinned_online_regions"] == nil)
+    }
+
+    @Test func duplicatePinIdentitiesAreRemovedWhenLoading() {
+        let storage = MapUIPreferencesStoreTestStorage()
+        let store = MapUIPreferencesStore(storage: storage)
+        let original = PinnedOnlineRegion(providerID: "jp", pathNames: ["Old", "Hakuba"], regionID: "hakuba")
+        let moved = PinnedOnlineRegion(providerID: "jp", pathNames: ["New", "Hakuba"], regionID: "hakuba")
+        let parent = PinnedOnlineRegion(providerID: "jp", pathNames: ["Nagano"], regionID: "")
+
+        store.savePinnedOnlineRegions([original, moved, parent])
+        #expect(store.storedPinnedOnlineRegions() == [original, parent])
+    }
+
+    @Test func malformedPinnedRegionPreferencesDoNotCrash() {
+        let storage = MapUIPreferencesStoreTestStorage()
+        storage.values["pinned_online_regions"] = "{invalid"
+        #expect(MapUIPreferencesStore(storage: storage).storedPinnedOnlineRegions().isEmpty)
+    }
+
     @Test func savingActiveColorStoresNonDefaultRawValue() {
         let storage = MapUIPreferencesStoreTestStorage()
         let store = MapUIPreferencesStore(storage: storage)

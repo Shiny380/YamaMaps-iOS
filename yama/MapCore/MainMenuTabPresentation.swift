@@ -12,13 +12,19 @@ extension MainMenuTab {
         case .regions:
             MainMenuTabPresentation(
                 title: "Regions",
-                systemImage: "map",
+                systemImage: "globe",
                 placeholderMessage: nil
             )
         case .library:
             MainMenuTabPresentation(
                 title: "Library",
                 systemImage: "books.vertical",
+                placeholderMessage: nil
+            )
+        case .map:
+            MainMenuTabPresentation(
+                title: "Map",
+                systemImage: "map.fill",
                 placeholderMessage: nil
             )
         case .community:
@@ -31,12 +37,6 @@ extension MainMenuTab {
             MainMenuTabPresentation(
                 title: "Profile",
                 systemImage: "person.crop.circle",
-                placeholderMessage: "Profile features coming soon."
-            )
-        case .settings:
-            MainMenuTabPresentation(
-                title: "Settings",
-                systemImage: "gearshape",
                 placeholderMessage: nil
             )
         }

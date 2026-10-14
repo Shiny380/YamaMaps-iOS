@@ -27,12 +27,23 @@ struct CanvasInfoSheetAvailability {
     }
 }
 
+@MainActor
 struct CanvasInfoSheetView: View {
     let canvas: () -> SavedCanvas
     @Binding var title: String
     @Binding var notes: String
     let requiresNonBlankTitle: Bool
+    var infoHasChanges: Bool? = nil
+    var infoConfirmLabel: String? = nil
     let stats: [CanvasInfoStatItem]
+    var isEditable = true
+    var sharingContext: GeoJSONDocumentSharingContext? = nil
+    var sharingDataSource: (any GeoJSONSharingDataSource)? = nil
+    var currentUserHasActivePro = false
+    var onSharingProFeatureRequired: (GeoJSONSharingProFeature) -> Void = { _ in }
+    var onLeftSharedPlan: () async -> Void = {}
+    var onCreateCopy: ((_ name: String, _ enableSync: Bool) -> Void)? = nil
+    var onSaveSharedCopy: (() async -> Void)? = nil
     let onCancel: () -> Void
     let onDismiss: () -> Void
     let onApplyChanges: () async throws -> Void
@@ -46,6 +57,10 @@ struct CanvasInfoSheetView: View {
     let onRebuildPublishedSnapshot: (SavedCanvas) async throws -> SavedCanvas
     let onUnpublishRequested: (SavedCanvas) async throws -> SavedCanvas
     let availability: CanvasInfoSheetAvailability
+    var showsPublishedAuthor = false
+    var publishedAuthor: GeoJSONPublishedAuthor? = nil
+    var cachedAvatarData: @MainActor @Sendable (String?) -> Data? = { _ in nil }
+    var refreshAvatarData: @MainActor @Sendable (String) async -> Data? = { _ in nil }
 
     @State private var publishSectionState: SavedCanvasPublishSectionState = .ready
     @State private var activePublishAction: SavedCanvasPublishAction?
@@ -53,6 +68,7 @@ struct CanvasInfoSheetView: View {
     @State private var publishErrorMessage: String?
     @State private var isPresentingDisableSyncConfirmation = false
     @State private var isPresentingPublishDialog = false
+    @State private var isPresentingCopyDialog = false
     @State private var isEditingPublishMetadata = false
     @State private var editablePublishedTitle = ""
     @State private var editablePublishedDescription = ""
@@ -71,8 +87,17 @@ struct CanvasInfoSheetView: View {
     }
 
     private var hasChanges: Bool {
-        currentCanvas.name.trimmingCharacters(in: .whitespacesAndNewlines) != title.trimmingCharacters(in: .whitespacesAndNewlines) ||
-            currentCanvas.notes.trimmingCharacters(in: .whitespacesAndNewlines) != notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let infoHasChanges {
+            return infoHasChanges
+        }
+        return isEditable && (
+            currentCanvas.name.trimmingCharacters(in: .whitespacesAndNewlines) != title.trimmingCharacters(in: .whitespacesAndNewlines) ||
+                currentCanvas.notes.trimmingCharacters(in: .whitespacesAndNewlines) != notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+    }
+
+    private var resolvedInfoConfirmLabel: String {
+        infoConfirmLabel ?? "Apply"
     }
 
     private var publishStatusMessage: String? {
@@ -93,7 +118,7 @@ struct CanvasInfoSheetView: View {
     }
 
     private var canManagePublish: Bool {
-        currentCanvas.syncEnabled
+        currentCanvas.syncEnabled && currentCanvas.canManageCloudPublication
     }
 
     private var disableSyncDialogCopy: DestructiveActionDialogCopy {
@@ -103,14 +128,38 @@ struct CanvasInfoSheetView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if showsPublishedAuthor {
+                    Section {
+                        PublishedAuthorIdentityView(
+                            author: publishedAuthor,
+                            secondaryText: publishedAuthorUsername(publishedAuthor),
+                            avatarSize: 44,
+                            cachedAvatarData: cachedAvatarData,
+                            refreshAvatarData: refreshAvatarData
+                        )
+                    }
+                }
+
                 CanvasInfoDetailsSectionView(
                     title: $title,
                     notes: $notes,
                     requiresNonBlankTitle: requiresNonBlankTitle,
+                    isEditable: isEditable,
                     focusedField: $canvasInfoFocusedField
                 )
 
                 CanvasInfoStatsSectionView(stats: stats)
+
+                if onCreateCopy != nil {
+                    Section("Actions") {
+                        Button {
+                            isPresentingCopyDialog = true
+                        } label: {
+                            Label("Create Copy", systemImage: "doc.on.doc")
+                        }
+                        .disabled(!currentCanvas.canCopyOrExportCloudDocument)
+                    }
+                }
 
                 if let cloudNotice = availability.cloudNotice {
                     Section("Cloud") {
@@ -132,6 +181,50 @@ struct CanvasInfoSheetView: View {
                         onDisableSyncRequested: { isPresentingDisableSyncConfirmation = true },
                         onRetrySyncRequested: { runSyncAction(.retry) { await onRetrySyncRequested(currentCanvas) } },
                         onResolveSyncRequested: { onResolveSyncRequested(currentCanvas) }
+                    )
+                }
+
+                if currentCanvas.isLinkOnlyCloudAccess {
+                    Section("Sharing") {
+                        if let owner = currentCanvas.cloud.owner {
+                            GeoJSONOwnerIdentityRow(
+                                owner: owner,
+                                cachedAvatarData: cachedAvatarData,
+                                refreshAvatarData: refreshAvatarData
+                            )
+                        }
+                        LabeledContent("Access") {
+                            Text("Shared via link")
+                                .foregroundStyle(.secondary)
+                        }
+                        LabeledContent("Permission") {
+                            Text(currentCanvas.effectiveCloudPermission.label)
+                                .foregroundStyle(.secondary)
+                        }
+                        if let onSaveSharedCopy {
+                            Button {
+                                Task { await onSaveSharedCopy() }
+                            } label: {
+                                Label("Save a copy", systemImage: "doc.on.doc")
+                                    .foregroundStyle(
+                                        currentCanvas.canCopyOrExportCloudDocument
+                                            ? Color.accentColor
+                                            : Color.secondary
+                                    )
+                            }
+                            .disabled(!currentCanvas.canCopyOrExportCloudDocument)
+                        }
+                    }
+                } else if let sharingContext, let sharingDataSource {
+                    GeoJSONDocumentSharingSection(
+                        context: sharingContext,
+                        dataSource: sharingDataSource,
+                        cachedAvatarData: cachedAvatarData,
+                        refreshAvatarData: refreshAvatarData,
+                        currentUserHasActivePro: currentUserHasActivePro,
+                        onProFeatureRequired: onSharingProFeatureRequired,
+                        onLeft: onLeftSharedPlan,
+                        onSaveCopy: onSaveSharedCopy
                     )
                 }
 
@@ -165,6 +258,18 @@ struct CanvasInfoSheetView: View {
                     )
                 }
             }
+            .sheet(isPresented: $isPresentingCopyDialog) {
+                CanvasCopyDialogView(
+                    sourceName: currentCanvas.name,
+                    onDismiss: { isPresentingCopyDialog = false },
+                    onConfirm: { name, enableSync in
+                        isPresentingCopyDialog = false
+                        onCreateCopy?(name, enableSync)
+                    }
+                )
+                .presentationDetents([.height(260), .medium])
+                .presentationDragIndicator(.visible)
+            }
             .navigationTitle("Canvas info")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -181,7 +286,7 @@ struct CanvasInfoSheetView: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    if hasChanges {
+                    if hasChanges && resolvedInfoConfirmLabel == "Apply" {
                         Button {
                             Task { await applyInfoChanges() }
                         } label: {
@@ -189,10 +294,13 @@ struct CanvasInfoSheetView: View {
                                 ProgressView()
                                     .controlSize(.small)
                             } else {
-                                Text("Apply")
+                                Text(resolvedInfoConfirmLabel)
                             }
                         }
                         .disabled(isTitleMissing || isApplyingInfoChanges)
+                    } else if hasChanges {
+                        Button(resolvedInfoConfirmLabel, action: onDismiss)
+                            .disabled(isTitleMissing)
                     } else {
                         Button("Done", action: onDismiss)
                     }
@@ -213,7 +321,9 @@ struct CanvasInfoSheetView: View {
             )
             .task(id: [currentCanvas.id, currentCanvas.cloud.cloudDocumentID ?? "", currentCanvas.publish.publishedDocumentID ?? "", currentCanvas.publish.publishedSlug ?? ""].joined(separator: "|")) {
                 syncPublishEditorState()
-                guard shouldAutoRefreshPublishState(canvas: currentCanvas), activePublishAction == nil else {
+                guard availability.publishUnavailableMessage == nil,
+                      shouldAutoRefreshPublishState(canvas: currentCanvas),
+                      activePublishAction == nil else {
                     publishSectionState = canManagePublish ? .ready : .unavailable
                     publishErrorMessage = nil
                     return
@@ -428,7 +538,7 @@ private struct SavedCanvasSyncSectionView: View {
                     isPending: activeAction == .enable,
                     action: onEnableSyncRequested
                 )
-            } else {
+            } else if !savedCanvas.isSharedPlan {
                 SavedCanvasSectionActionButton(
                     "Disable sync",
                     role: .destructive,
@@ -447,7 +557,7 @@ private struct SavedCanvasSyncSectionView: View {
             }
             if syncState.conflictPrompt != nil {
                 SavedCanvasSectionActionButton(
-                    "Review sync options",
+                    syncState.badge == .outOfDate ? "Sync" : "Review sync options",
                     isEnabled: activeAction == nil,
                     action: onResolveSyncRequested
                 )

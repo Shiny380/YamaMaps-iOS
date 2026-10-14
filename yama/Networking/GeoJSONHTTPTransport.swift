@@ -4,6 +4,7 @@ enum GeoJSONHTTPError: Error, Equatable {
     case invalidRequest(statusCode: Int, responseBody: Data)
     case unauthorized(statusCode: Int, responseBody: Data)
     case notFound(statusCode: Int, responseBody: Data)
+    case conflict(statusCode: Int, responseBody: Data)
     case documentTooLarge(statusCode: Int, responseBody: Data)
     case serverFailure(statusCode: Int, responseBody: Data)
     case unexpectedResponse(statusCode: Int, responseBody: Data)
@@ -15,6 +16,7 @@ enum GeoJSONHTTPError: Error, Equatable {
         case let (.invalidRequest(lhsStatusCode, lhsBody), .invalidRequest(rhsStatusCode, rhsBody)),
              let (.unauthorized(lhsStatusCode, lhsBody), .unauthorized(rhsStatusCode, rhsBody)),
              let (.notFound(lhsStatusCode, lhsBody), .notFound(rhsStatusCode, rhsBody)),
+             let (.conflict(lhsStatusCode, lhsBody), .conflict(rhsStatusCode, rhsBody)),
              let (.documentTooLarge(lhsStatusCode, lhsBody), .documentTooLarge(rhsStatusCode, rhsBody)),
              let (.serverFailure(lhsStatusCode, lhsBody), .serverFailure(rhsStatusCode, rhsBody)),
              let (.unexpectedResponse(lhsStatusCode, lhsBody), .unexpectedResponse(rhsStatusCode, rhsBody)):
@@ -64,6 +66,8 @@ enum GeoJSONHTTPTransport {
             .unauthorized(statusCode: statusCode, responseBody: responseBody)
         case 404:
             .notFound(statusCode: statusCode, responseBody: responseBody)
+        case 409:
+            .conflict(statusCode: statusCode, responseBody: responseBody)
         case 413:
             .documentTooLarge(statusCode: statusCode, responseBody: responseBody)
         case 500 ..< 600:

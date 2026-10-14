@@ -154,6 +154,7 @@ private func parseInitialTileSources(root: [String: Any]) -> [String: TileSource
     guard let sourceJSONByID = root["sources"] as? [String: [String: Any]] else {
         return [:]
     }
+    let sourceLabels = root["source-labels"] as? [String: Any]
 
     return sourceJSONByID.reduce(into: [:]) { partial, entry in
         let sourceID = entry.key
@@ -161,10 +162,7 @@ private func parseInitialTileSources(root: [String: Any]) -> [String: TileSource
         let type = (sourceJSON["type"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         partial[sourceID] = TileSource(
             id: sourceID,
-            label: sourceID.replacingOccurrences(of: "[_-]", with: " ", options: .regularExpression)
-                .split(separator: " ")
-                .map { $0.prefix(1).uppercased() + $0.dropFirst() }
-                .joined(separator: " "),
+            label: resolveSourceLabel(sourceID: sourceID, sourceLabels: sourceLabels),
             type: type,
             isRaster: type == "raster",
             layers: [],
@@ -172,6 +170,23 @@ private func parseInitialTileSources(root: [String: Any]) -> [String: TileSource
             provider: ((sourceJSON["metadata"] as? [String: Any])?["provider"] as? String)
         )
     }
+}
+
+private func resolveSourceLabel(
+    sourceID: String,
+    sourceLabels: [String: Any]?
+) -> String {
+    if let customLabel = sourceLabels?[sourceID] as? String {
+        let trimmed = customLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            return trimmed
+        }
+    }
+    return sourceID
+        .replacingOccurrences(of: "[_-]", with: " ", options: .regularExpression)
+        .split(separator: " ")
+        .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+        .joined(separator: " ")
 }
 
 private func parseSourceLegend(sourceJSON: [String: Any]) -> SourceLegend? {

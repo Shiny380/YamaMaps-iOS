@@ -144,6 +144,29 @@ func hasCanvasInfoChanges(
     }
 }
 
+struct CanvasInfoDraftValues: Equatable {
+    let title: String
+    let notes: String
+}
+
+func rebaseSavedCanvasInfoDraft(
+    previousCanvas: SavedCanvas,
+    updatedCanvas: SavedCanvas,
+    title: String,
+    notes: String
+) -> CanvasInfoDraftValues {
+    let hasDraftChanges = hasCanvasInfoChanges(
+        target: .savedCanvas(previousCanvas),
+        currentCanvasName: nil,
+        currentCanvasNotes: "",
+        title: title,
+        notes: notes
+    )
+    return hasDraftChanges
+        ? CanvasInfoDraftValues(title: title, notes: notes)
+        : CanvasInfoDraftValues(title: updatedCanvas.name, notes: updatedCanvas.notes)
+}
+
 func canvasInfoConfirmLabel(
     target: CanvasInfoEditorTarget?,
     currentCanvasName: String?,
@@ -180,7 +203,12 @@ func canvasSaveDialogTitle() -> String {
 }
 
 func canvasSaveDialogSupportingText() -> String {
-    "A name is required. Saving with a different name creates a new canvas."
+    "A name is required."
+}
+
+func defaultCanvasCopyName(_ originalName: String) -> String {
+    let baseName = originalName.trimmingCharacters(in: .whitespacesAndNewlines)
+    return "\(baseName.isEmpty ? "Untitled" : baseName) - Copy"
 }
 
 func canvasInfoTitleFieldLabel() -> String {
@@ -361,6 +389,8 @@ struct DrawingPaletteView: View {
     let canvasState: DrawingCanvasState
     let selectedPoiDistanceDisplay: String?
     let isTrackingSelectedLine: Bool
+    var canSave = true
+    var canCopyOrExport = true
     let onToolSelected: (DrawingToolMode) -> Void
     let onColorSelected: (DrawingColor) -> Void
     let onOpenCanvasPicker: () -> Void
@@ -409,10 +439,14 @@ struct DrawingPaletteView: View {
                 isEnabled: selectedDrawing != nil,
                 action: onDeleteSelectedDrawing
             ),
-            DrawingPaletteActionSpec(kind: .save, isEnabled: canvasState.hasCanvasContent, action: onSave),
+            DrawingPaletteActionSpec(
+                kind: .save,
+                isEnabled: canvasState.hasCanvasContent && canSave,
+                action: onSave
+            ),
             DrawingPaletteActionSpec(
                 kind: .export,
-                isEnabled: canExportCommittedDrawings(
+                isEnabled: canCopyOrExport && canExportCommittedDrawings(
                     hasCommittedDrawings: canvasState.hasDrawings,
                     hasActiveStroke: canvasState.hasActiveStroke
                 ),
@@ -609,6 +643,7 @@ private struct DrawingPaletteOverflowToggleButton: View {
 
 struct CanvasPickerSheetView: View {
     let rows: [LibraryPlanRow]
+    let currentUserID: String
     let currentCanvasID: String?
     let regionName: String?
     let hasWipCanvas: Bool
@@ -618,6 +653,7 @@ struct CanvasPickerSheetView: View {
     let onImport: () -> Void
     let onCanvasSelected: (SavedCanvas) -> Void
     let onCanvasExportRequested: (SavedCanvas) -> Void
+    var onCanvasCopyRequested: ((SavedCanvas, String, Bool) -> Void)? = nil
     let onCanvasInfoRequested: (SavedCanvas) -> Void
     let onCanvasDeleteRequested: (SavedCanvas, Bool) async -> Void
     let onCloudPlanOpenRequested: (CloudOnlyPlanRow) async -> Void
@@ -626,10 +662,19 @@ struct CanvasPickerSheetView: View {
     let canvasInfoSheet: (SavedCanvas) -> AnyView
     @State private var selectedCanvasInfo: SavedCanvas?
     @State private var pendingDeleteConfirmation: SavedCanvasDeleteConfirmationState?
+    @State private var ownershipFilter: PlanOwnershipFilter = .all
+
+    private var filteredRows: [LibraryPlanRow] {
+        rows.filter { ownershipFilter.includes(isShared: planRowIsShared($0, currentUserID: currentUserID)) }
+    }
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    PlanOwnershipFilterView(selection: $ownershipFilter)
+                }
+
                 if hasWipCanvas {
                     Section("Current draft") {
                         Button(canvasPickerOpenWIPLabel(), action: onOpenWipCanvas)
@@ -637,17 +682,18 @@ struct CanvasPickerSheetView: View {
                 }
 
                 Section {
-                    if rows.isEmpty {
+                    if filteredRows.isEmpty {
                         Text(canvasPickerEmptyMessage())
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(rows, id: \.id) { row in
+                        ForEach(filteredRows, id: \.id) { row in
                             switch row {
                             case let .local(local):
                                 LibraryCanvasRowView(
                                     row: local,
                                     onOpenRequested: { onCanvasSelected(local.canvas) },
                                     onExportRequested: { onCanvasExportRequested(local.canvas) },
+                                    onCopyRequested: onCanvasCopyRequested,
                                     onInfoRequested: {
                                         selectedCanvasInfo = local.canvas
                                         onCanvasInfoRequested(local.canvas)
@@ -658,6 +704,7 @@ struct CanvasPickerSheetView: View {
                             case let .cloud(cloud):
                                 LibraryCloudOnlyPlanRowView(
                                     row: cloud,
+                                    currentUserID: currentUserID,
                                     onOpenRequested: { await onCloudPlanOpenRequested(cloud) },
                                     onRestoreRequested: { await onCloudPlanRestoreRequested(cloud) }
                                 )
@@ -706,9 +753,80 @@ struct CanvasPickerSheetView: View {
     }
 }
 
+struct CanvasCopyDialogView: View {
+    let sourceName: String
+    let onDismiss: () -> Void
+    let onConfirm: (_ name: String, _ enableSync: Bool) -> Void
+
+    @State private var name: String
+    @State private var enableSync = false
+    @State private var nameSelection: TextSelection?
+    @FocusState private var isNameFocused: Bool
+
+    init(
+        sourceName: String,
+        onDismiss: @escaping () -> Void,
+        onConfirm: @escaping (_ name: String, _ enableSync: Bool) -> Void
+    ) {
+        self.sourceName = sourceName
+        self.onDismiss = onDismiss
+        self.onConfirm = onConfirm
+        _name = State(initialValue: defaultCanvasCopyName(sourceName))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Plan name", text: $name, selection: $nameSelection)
+                        .focused($isNameFocused)
+                        .textInputAutocapitalization(.sentences)
+                }
+                Section {
+                    Toggle("Enable Sync", isOn: $enableSync)
+                } footer: {
+                    Text("Create a separate cloud plan after creation.")
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Create Copy")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                isNameFocused = true
+            }
+            .onChange(of: isNameFocused) { _, isFocused in
+                guard isFocused else { return }
+                nameSelection = TextSelection(range: name.startIndex..<name.endIndex)
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        isNameFocused = false
+                    }
+                }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: onDismiss)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Create Copy") {
+                        onConfirm(
+                            name.trimmingCharacters(in: .whitespacesAndNewlines),
+                            enableSync
+                        )
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+}
+
 struct CanvasSaveDialogView: View {
     @Binding var canvasName: String
     let showsCloudOnlyOptions: Bool
+    var copyOnly = false
+    var canCreateCopy = true
     @Binding var cloudOnlyPlanSaveChoice: CloudOnlyPlanSaveChoice
     @Binding var syncCopyToCloud: Bool
     let onDismiss: () -> Void
@@ -726,16 +844,30 @@ struct CanvasSaveDialogView: View {
                 }
                 if showsCloudOnlyOptions {
                     Section("Save destination") {
-                        Picker("Save destination", selection: $cloudOnlyPlanSaveChoice) {
-                            ForEach(CloudOnlyPlanSaveChoice.allCases) { choice in
-                                Text(choice.label).tag(choice)
+                        if copyOnly {
+                            Text(
+                                canCreateCopy
+                                    ? "Saving creates a separate copy of this shared plan."
+                                    : "Copying/exporting is restricted for this shared plan."
+                            )
+                            .foregroundStyle(.secondary)
+                        } else if canCreateCopy {
+                            Picker("Save destination", selection: $cloudOnlyPlanSaveChoice) {
+                                ForEach(CloudOnlyPlanSaveChoice.allCases) { choice in
+                                    Text(choice.label).tag(choice)
+                                }
                             }
+                            .labelsHidden()
+                            .pickerStyle(.segmented)
+                            .accessibilityLabel("Save destination")
+                        } else {
+                            LabeledContent("Save destination", value: CloudOnlyPlanSaveChoice.updateCloud.label)
+                            Text("Create local copy is unavailable.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
                         }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .accessibilityLabel("Save destination")
 
-                        if cloudOnlyPlanSaveChoice == .createCopy {
+                        if canCreateCopy && (copyOnly || cloudOnlyPlanSaveChoice == .createCopy) {
                             Toggle("Sync to cloud", isOn: $syncCopyToCloud)
                         }
                     }
@@ -747,6 +879,10 @@ struct CanvasSaveDialogView: View {
                 isNameFocused = false
             }
             .onAppear {
+                if !canCreateCopy {
+                    cloudOnlyPlanSaveChoice = .updateCloud
+                    syncCopyToCloud = false
+                }
                 isNameFocused = true
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -762,7 +898,10 @@ struct CanvasSaveDialogView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: onConfirm)
-                        .disabled(canvasName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(
+                            canvasName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                (copyOnly && !canCreateCopy)
+                        )
                 }
             }
         }
@@ -778,6 +917,7 @@ struct CanvasInfoDetailsSectionView: View {
     @Binding var title: String
     @Binding var notes: String
     let requiresNonBlankTitle: Bool
+    var isEditable = true
     @FocusState.Binding var focusedField: CanvasInfoDetailsField?
 
     private var isTitleMissing: Bool {
@@ -786,12 +926,17 @@ struct CanvasInfoDetailsSectionView: View {
 
     var body: some View {
         Section("Details") {
-            TextField(canvasInfoTitleFieldLabel(), text: $title)
-                .focused($focusedField, equals: .title)
-            TextField("Notes", text: $notes, axis: .vertical)
-                .focused($focusedField, equals: .notes)
-                .lineLimit(4, reservesSpace: true)
-            if isTitleMissing {
+            if isEditable {
+                TextField(canvasInfoTitleFieldLabel(), text: $title)
+                    .focused($focusedField, equals: .title)
+                TextField("Notes", text: $notes, axis: .vertical)
+                    .focused($focusedField, equals: .notes)
+                    .lineLimit(4, reservesSpace: true)
+            } else {
+                LabeledContent("Title", value: title.isEmpty ? "—" : title)
+                LabeledContent("Notes", value: notes.isEmpty ? "—" : notes)
+            }
+            if isTitleMissing && isEditable {
                 Text(canvasInfoRequiredTitleMessage())
                     .font(.footnote)
                     .foregroundStyle(.red)

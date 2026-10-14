@@ -2,18 +2,13 @@ import Foundation
 
 func resolveCanvasIDForSave(
     currentCanvasID: String?,
-    currentCanvasName: String?,
-    requestedName: String
+    currentCanvasName _: String?,
+    requestedName _: String
 ) -> String? {
-    let normalizedRequestedName = requestedName.trimmingCharacters(in: .whitespacesAndNewlines)
-    let normalizedCurrentName = currentCanvasName?.trimmingCharacters(in: .whitespacesAndNewlines)
-
+    // Renaming edits the current plan. Creating a copy is an explicit save intent.
     guard let currentCanvasID,
-          let normalizedCurrentName,
-          !normalizedCurrentName.isEmpty,
-          normalizedCurrentName == normalizedRequestedName else {
+          !currentCanvasID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
         return nil
     }
-
     return currentCanvasID
 }

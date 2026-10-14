@@ -83,11 +83,23 @@ private struct LibraryCanvasInfoEditorState {
     }
 
     mutating func apply(_ savedCanvas: SavedCanvas, overwriteDraftValues: Bool = false) {
+        let previousCanvas = self.savedCanvas
         self.savedCanvas = savedCanvas
-        if overwriteDraftValues {
+
+        guard !overwriteDraftValues, let previousCanvas else {
             title = savedCanvas.name
             notes = savedCanvas.notes
+            return
         }
+
+        let rebasedDraft = rebaseSavedCanvasInfoDraft(
+            previousCanvas: previousCanvas,
+            updatedCanvas: savedCanvas,
+            title: title,
+            notes: notes
+        )
+        title = rebasedDraft.title
+        notes = rebasedDraft.notes
     }
 
     mutating func dismiss() {
@@ -154,6 +166,7 @@ struct LibraryScreenView: View {
     @SceneStorage(librarySelectedTabStorageKey)
     private var selectedTabRawValue = resolveLibraryTab(savedKey: nil)
     @State private var toastMessage: String?
+    @State private var planOwnershipFilter: PlanOwnershipFilter = .all
     @State private var syncFeedbackID = 0
     @State private var isSyncFeedbackSuccess = false
     @State private var canvasInfoEditor = LibraryCanvasInfoEditorState()
@@ -244,6 +257,8 @@ struct LibraryScreenView: View {
     private var libraryContent: some View {
         LibraryScreenContentView(
             selectedTab: selectedTab,
+            planOwnershipFilter: $planOwnershipFilter,
+            currentUserID: controller.user.id,
             isLoading: controller.libraryStore.isLoadingInitial,
             emptyMessage: emptyMessage,
             content: controller.libraryStore.content,
@@ -255,6 +270,15 @@ struct LibraryScreenView: View {
             },
             onCanvasOpenRequested: openCanvas,
             onCanvasExportRequested: openCanvasExportDialog,
+            onCanvasCopyRequested: { row, name, enableSync in
+                Task {
+                    await createCanvasCopy(
+                        row.canvas,
+                        name: name,
+                        enableSync: enableSync
+                    )
+                }
+            },
             onCanvasInfoRequested: openCanvasInfoEditor,
             onCanvasDeleteRequested: deleteCanvas,
             onCloudPlanOpenRequested: openCloudPlan,
@@ -496,6 +520,10 @@ struct LibraryScreenView: View {
     }
 
     private func openCanvasExportDialog(_ row: LibraryCanvasRow) {
+        guard row.canvas.canCopyOrExportCloudDocument else {
+            showToast("Copying and exporting are disabled for this shared plan.")
+            return
+        }
         let exportContext = buildSavedCanvasExportContext(row.canvas)
         canvasExportContext = exportContext
         canvasExportFileName = buildDrawingExportFileName(
@@ -593,6 +621,12 @@ struct LibraryScreenView: View {
     }
 
     private func requestConflictResolution(_ savedCanvas: SavedCanvas) {
+        if savedCanvas.cloud.syncStatus == .outOfDate {
+            Task {
+                await resolveCanvasConflict(savedCanvas, action: .syncLocal)
+            }
+            return
+        }
         guard let prompt = buildLibraryCanvasSyncUIState(canvas: savedCanvas).conflictPrompt else {
             return
         }
@@ -634,7 +668,14 @@ struct LibraryScreenView: View {
         do {
             let updatedCanvas = try await canvasManagementActions.resolveSyncConflict(savedCanvas, action)
             canvasInfoEditor.apply(updatedCanvas)
-            showSyncToast(buildLibraryConflictResolutionSuccessMessage(action: action), isSuccess: true)
+            if action == .syncLocal, updatedCanvas.cloud.syncStatus == .conflict {
+                showSyncToast(
+                    "This plan changed locally and in the cloud. Review the conflict before syncing.",
+                    isSuccess: false
+                )
+            } else {
+                showSyncToast(buildLibraryConflictResolutionSuccessMessage(action: action), isSuccess: true)
+            }
         } catch {
             showSyncToast(resolveLibraryActionErrorMessage(error, fallback: "Couldn't resolve sync right now."), isSuccess: false)
         }
@@ -713,6 +754,28 @@ struct LibraryScreenView: View {
         }
     }
 
+    private func createCanvasCopy(
+        _ canvas: SavedCanvas,
+        name: String,
+        enableSync: Bool
+    ) async {
+        do {
+            _ = try await controller.createCanvasCopy(
+                canvas,
+                name: name,
+                enableSync: enableSync
+            )
+            showToast("Plan copy created.")
+        } catch {
+            showToast(
+                resolveLibraryActionErrorMessage(
+                    error,
+                    fallback: "Couldn't create a copy."
+                )
+            )
+        }
+    }
+
     private func libraryRecordingInfoSheet(_ editor: RecordingInfoEditorSession) -> some View {
         RecordingInfoEditorView(
             confirmLabel: recordingInfoConfirmLabel(editor: editor, title: recordingInfoTitle, notes: recordingInfoNotes),
@@ -730,12 +793,62 @@ struct LibraryScreenView: View {
     }
 
     private func libraryCanvasInfoSheet(_ savedCanvas: SavedCanvas) -> some View {
-        CanvasInfoSheetView(
+        let currentCanvas = canvasInfoEditor.savedCanvas ?? savedCanvas
+        let sharingContext: GeoJSONDocumentSharingContext? = {
+            guard let documentID = currentCanvas.cloud.cloudDocumentID,
+                  !currentCanvas.isLinkOnlyCloudAccess else {
+                return nil
+            }
+            return GeoJSONDocumentSharingContext(
+                documentID: documentID,
+                ownerUserID: currentCanvas.cloud.ownerUserID ?? currentCanvas.userID,
+                permission: currentCanvas.effectiveCloudPermission,
+                currentUserID: controller.user.id,
+                restrictions: currentCanvas.cloud.restrictions
+            )
+        }()
+        let onLeftSharedPlan: () async -> Void = {
+            try? await controller.deleteSavedCanvas(currentCanvas, deleteCloudCopy: false)
+            dismissCanvasInfoEditor()
+            await controller.refreshPlanSharingState()
+            await reloadLibrary()
+        }
+        return CanvasInfoSheetView(
             canvas: { canvasInfoEditor.savedCanvas ?? savedCanvas },
             title: $canvasInfoEditor.title,
             notes: $canvasInfoEditor.notes,
             requiresNonBlankTitle: canvasInfoEditor.target?.requiresNonBlankTitle == true,
             stats: buildCanvasInfoStats(drawings: savedCanvas.drawings),
+            isEditable: currentCanvas.canEditCloudDocument,
+            sharingContext: sharingContext,
+            sharingDataSource: controller.geoJSONSharingDataSource,
+            currentUserHasActivePro: controller.entitlements.hasActivePro,
+            onSharingProFeatureRequired: { feature in
+                Task { @MainActor in
+                    do {
+                        try await applyCanvasInfoChanges()
+                    } catch {
+                        showToast(resolveLibraryActionErrorMessage(
+                            error,
+                            fallback: "Couldn't update plan info right now."
+                        ))
+                        return
+                    }
+                    dismissCanvasInfoEditor()
+                    await Task.yield()
+                    controller.presentProFeaturePrompt(for: feature)
+                }
+            },
+            onLeftSharedPlan: onLeftSharedPlan,
+            onCreateCopy: { name, enableSync in
+                Task {
+                    await createCanvasCopy(
+                        currentCanvas,
+                        name: name,
+                        enableSync: enableSync
+                    )
+                }
+            },
             onCancel: cancelCanvasInfoDismiss,
             onDismiss: requestCanvasInfoDismiss,
             onApplyChanges: { try await applyCanvasInfoChanges() },
@@ -757,7 +870,13 @@ struct LibraryScreenView: View {
             onPatchPublishMetadata: { canvas, request in try await patchPublishMetadata(canvas, request: request) },
             onRebuildPublishedSnapshot: rebuildPublishedSnapshot,
             onUnpublishRequested: unpublishDocument,
-            availability: CanvasInfoSheetAvailability()
+            availability: CanvasInfoSheetAvailability(
+                publishUnavailableMessage: currentCanvas.isLinkOnlyCloudAccess
+                    ? "Publishing isn't available for plans shared via link."
+                    : nil
+            ),
+            cachedAvatarData: controller.cachedProfileAvatarData(path:),
+            refreshAvatarData: controller.refreshProfileAvatarData(path:)
         )
     }
 

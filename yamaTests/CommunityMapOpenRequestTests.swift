@@ -3,6 +3,39 @@ import Testing
 
 @MainActor
 struct CommunityMapOpenRequestTests {
+    @Test func communityPlanInfoAutoOpenTreatsMissingAuthorAsExternal() {
+        #expect(shouldAutoOpenCommunityPlanInfo(
+            notes: "Important notes",
+            authorUserID: nil,
+            currentUserID: "viewer"
+        ))
+        #expect(shouldAutoOpenCommunityPlanInfo(
+            notes: "Important notes",
+            authorUserID: "   ",
+            currentUserID: "viewer"
+        ))
+        #expect(shouldAutoOpenCommunityPlanInfo(
+            notes: "Important notes",
+            authorUserID: "owner",
+            currentUserID: "viewer"
+        ))
+        #expect(!shouldAutoOpenCommunityPlanInfo(
+            notes: "Important notes",
+            authorUserID: "owner",
+            currentUserID: "owner"
+        ))
+        #expect(!shouldAutoOpenCommunityPlanInfo(
+            notes: "   ",
+            authorUserID: nil,
+            currentUserID: "viewer"
+        ))
+        #expect(!shouldAutoOpenCommunityPlanInfo(
+            notes: "Important notes",
+            authorUserID: nil,
+            currentUserID: nil
+        ))
+    }
+
     @Test func resolvePendingCommunityMapOpenActionWaitsForTargetRegion() throws {
         let request = PendingCommunityMapOpenRequest(
             requestToken: 1,
@@ -26,6 +59,12 @@ struct CommunityMapOpenRequestTests {
             color: .red,
             info: CanvasInfo(title: "POI", notes: "")
         )
+        let author = GeoJSONPublishedAuthor(
+            userID: "user-1",
+            username: "dan",
+            displayName: "Daniel",
+            avatarPath: "user-1/avatar.webp"
+        )
         let session = DrawingCanvasSessionState()
         session.currentCanvasSourceID = "canvas-1"
 
@@ -34,6 +73,7 @@ struct CommunityMapOpenRequestTests {
             title: "Published",
             notes: "Remote",
             drawings: [drawing],
+            author: author,
             drawingCanvasSession: session
         )
 
@@ -46,5 +86,7 @@ struct CommunityMapOpenRequestTests {
         #expect(session.currentCanvasBaseline.kind == .published)
         #expect(session.currentCanvasBaseline.canvasID == nil)
         #expect(session.currentCanvasBaseline.drawings.count == 1)
+        #expect(session.currentCommunityPublishedAuthor == author)
+        #expect(session.draft(forRegionID: "region-9")?.communityPublishedAuthor == author)
     }
 }

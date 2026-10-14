@@ -74,6 +74,29 @@ struct ServerEndpointBuilder {
         try url(pathSegments: ["be", "geojson", documentID, "publish"])
     }
 
+    func geoJSONDocumentMembersURL(documentID: String) throws -> URL {
+        try url(pathSegments: ["be", "geojson", documentID, "members"])
+    }
+
+    func geoJSONDocumentMemberURL(documentID: String, userID: String) throws -> URL {
+        try url(pathSegments: ["be", "geojson", documentID, "members", userID])
+    }
+
+    func geoJSONDocumentShareLinksURL(documentID: String) throws -> URL {
+        try url(pathSegments: ["be", "geojson", documentID, "share-links"])
+    }
+
+    func geoJSONDocumentShareLinkURL(documentID: String, linkID: String) throws -> URL {
+        try url(pathSegments: ["be", "geojson", documentID, "share-links", linkID])
+    }
+
+    func userSearchURL(query: String) throws -> URL {
+        try url(
+            pathSegments: ["be", "users", "search"],
+            queryItems: [QueryItem(name: "q", value: query)]
+        )
+    }
+
     func publishedGeoJSONListURL(
         title: String? = nil,
         bbox: String? = nil,

@@ -409,7 +409,7 @@ func buildLibraryCanvasSyncUIState(canvas: SavedCanvas) -> LibraryCanvasSyncUISt
     case .outOfDate:
         return LibraryCanvasSyncUIState(
             badge: .outOfDate,
-            label: "Cloud newer",
+            label: "Update available",
             retryAvailable: false,
             conflictPrompt: toGeoJSONSyncConflictPrompt(savedCanvas: canvas)
         )
@@ -444,7 +444,7 @@ func buildLibraryCanvasSyncDetailMessage(canvas: SavedCanvas) -> String {
     case .syncing:
         return "Syncing..."
     case .outOfDate:
-        return "Newer private cloud version is available. Review sync options before editing further."
+        return "A newer cloud version is available. Sync to update this plan."
     case .conflict:
         return "This plan changed both locally and in cloud. Choose how to resolve conflict."
     case .error:
@@ -485,7 +485,7 @@ func buildLibraryDeleteCanvasSuccessMessage(deleteCloudCopy: Bool) -> String {
 func buildLibraryConflictResolutionSuccessMessage(action: GeoJSONSyncConflictAction) -> String {
     switch action {
     case .syncLocal:
-        "Local plan replaced with cloud version."
+        "Plan updated to latest cloud version."
     case .copyAndSync:
         "Created local copy, then synced cloud version."
     case .overwriteLocal:
@@ -605,6 +605,13 @@ func formatLibraryPublishedDateTime(_ value: String?) -> String? {
         return nil
     }
     return libraryDate(from: value).map(DateFormatter.libraryUpdatedAt.string(from:)) ?? value
+}
+
+func formatLibraryPublishedDate(_ value: String?) -> String? {
+    guard let value = value?.trimmedNonEmpty else {
+        return nil
+    }
+    return libraryDate(from: value).map(DateFormatter.libraryDateOnly.string(from:)) ?? value
 }
 
 func formatLibraryCloudDateTime(_ value: String?) -> String? {
@@ -730,6 +737,13 @@ private extension DateFormatter {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
+        return formatter
+    }()
+
+    static let libraryDateOnly: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
         return formatter
     }()
 }

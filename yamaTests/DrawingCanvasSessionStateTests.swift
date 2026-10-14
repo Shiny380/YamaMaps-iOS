@@ -98,6 +98,29 @@ struct DrawingCanvasSessionStateTests {
         #expect(session.currentCanvasBaseline == .empty)
     }
 
+    @Test func publishedAuthorSurvivesDraftSnapshotAndRestore() {
+        let author = GeoJSONPublishedAuthor(
+            userID: "user-1",
+            username: "dan",
+            displayName: "Daniel",
+            avatarPath: "user-1/avatar.webp"
+        )
+        let session = DrawingCanvasSessionState()
+        session.loadedCanvasRegionID = "region-1"
+        session.currentCommunityPublishedAuthor = author
+        session.currentCanvasBaseline = CanvasDraftBaseline(
+            kind: .published,
+            info: CanvasInfo(title: "Community", notes: ""),
+            drawings: []
+        )
+
+        session.cacheCurrentDraft()
+        session.currentCommunityPublishedAuthor = nil
+        session.loadDraftForRegion("region-1")
+
+        #expect(session.currentCommunityPublishedAuthor == author)
+    }
+
     @Test func currentCanvasNameBlankValueNormalizesToNil() {
         let session = DrawingCanvasSessionState()
 
