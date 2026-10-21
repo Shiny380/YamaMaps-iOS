@@ -88,7 +88,7 @@ struct NavRegion: Equatable, Sendable {
     var displayName: String {
         guard let nonLatinName = nameNonLatin?.trimmingCharacters(in: .whitespacesAndNewlines),
               !nonLatinName.isEmpty else { return name }
-        return "\(nonLatinName) | \(name)"
+        return "\(nonLatinName)  ·  \(name)"
     }
 
     var flagEmoji: String? {

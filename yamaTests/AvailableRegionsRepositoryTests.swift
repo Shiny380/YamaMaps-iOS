@@ -123,10 +123,10 @@ struct AvailableRegionsRepositoryTests {
 
         #expect(japan.name == "Japan")
         #expect(japan.nameNonLatin == "日本")
-        #expect(japan.displayName == "日本 | Japan")
+        #expect(japan.displayName == "日本  ·  Japan")
         #expect(hakuba.name == "Hakuba")
         #expect(hakuba.nameNonLatin == "白馬")
-        #expect(hakuba.displayName == "白馬 | Hakuba")
+        #expect(hakuba.displayName == "白馬  ·  Hakuba")
     }
 
     @Test func parseProvidersFallsBackWhenNonLatinNamesAreMissingOrBlank() throws {
@@ -173,12 +173,12 @@ struct AvailableRegionsRepositoryTests {
         #expect(japan.name == "Japan")
         #expect(japan.countryCode == "JP")
         #expect(japan.flagEmoji == "🇯🇵")
-        #expect(japan.displayName == "日本 | Japan")
-        #expect(japan.displayLabel == "🇯🇵 日本 | Japan")
+        #expect(japan.displayName == "日本  ·  Japan")
+        #expect(japan.displayLabel == "🇯🇵 日本  ·  Japan")
 
         let hakuba = try #require(japan.subRegions.first)
         #expect(hakuba.flagEmoji == nil)
-        #expect(hakuba.displayLabel == "白馬 | Hakuba")
+        #expect(hakuba.displayLabel == "白馬  ·  Hakuba")
         #expect(providers[0].navRegions[1].displayLabel == "🇦🇺 Australia")
     }
 
