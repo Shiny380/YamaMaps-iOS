@@ -99,6 +99,55 @@ struct AvailableRegionsRepositoryTests {
         #expect(providerB.name == "provider-b")
     }
 
+
+    @Test func parseProvidersDisplaysOptionalNonLatinNamesRecursively() throws {
+        let payload = """
+        {
+          "provider-a": {
+            "nav_regions": [
+              {
+                "name": "Japan",
+                "name:nonlatin": " 日本 ",
+                "subRegions": [
+                  { "name": "Hakuba", "name:nonlatin": "白馬", "available": false }
+                ]
+              }
+            ]
+          }
+        }
+        """
+
+        let providers = try #require(AvailableRegionsRepository.parseProviders(from: Data(payload.utf8)))
+        let japan = try #require(providers.first?.navRegions.first)
+        let hakuba = try #require(japan.subRegions.first)
+
+        #expect(japan.name == "Japan")
+        #expect(japan.nameNonLatin == "日本")
+        #expect(japan.displayName == "日本 | Japan")
+        #expect(hakuba.name == "Hakuba")
+        #expect(hakuba.nameNonLatin == "白馬")
+        #expect(hakuba.displayName == "白馬 | Hakuba")
+    }
+
+    @Test func parseProvidersFallsBackWhenNonLatinNamesAreMissingOrBlank() throws {
+        let payload = """
+        {
+          "provider-a": {
+            "nav_regions": [
+              { "name": "Australia", "available": false },
+              { "name": "Japan", "name:nonlatin": "  ", "available": false },
+              { "name": "Korea", "name:nonlatin": null, "available": false }
+            ]
+          }
+        }
+        """
+
+        let providers = try #require(AvailableRegionsRepository.parseProviders(from: Data(payload.utf8)))
+        let regions = providers[0].navRegions
+        #expect(regions.map(\.displayName) == ["Australia", "Japan", "Korea"])
+        #expect(regions.allSatisfy { $0.nameNonLatin == nil })
+    }
+
     @Test func parseProvidersPreservesTopLevelJSONOrder() throws {
         let payload = """
         {

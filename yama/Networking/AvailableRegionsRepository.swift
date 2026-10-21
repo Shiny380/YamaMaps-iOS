@@ -47,6 +47,7 @@ extension RegionBounds {
 struct NavRegion: Equatable, Sendable {
     let id: String
     let name: String
+    let nameNonLatin: String?
     let bounds: RegionBounds?
     let available: Bool
     let subRegions: [NavRegion]
@@ -64,10 +65,12 @@ struct NavRegion: Equatable, Sendable {
         availableStyleIDs: [String],
         defaultStyleID: String?,
         info: NavRegionInfo?,
-        access: EntitlementAccessLevel = .free
+        access: EntitlementAccessLevel = .free,
+        nameNonLatin: String? = nil
     ) {
         self.id = id
         self.name = name
+        self.nameNonLatin = nameNonLatin
         self.bounds = bounds
         self.available = available
         self.subRegions = subRegions
@@ -75,6 +78,12 @@ struct NavRegion: Equatable, Sendable {
         self.defaultStyleID = defaultStyleID
         self.info = info
         self.access = access
+    }
+
+    var displayName: String {
+        guard let nonLatinName = nameNonLatin?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !nonLatinName.isEmpty else { return name }
+        return "\(nonLatinName) | \(name)"
     }
 }
 
@@ -242,6 +251,7 @@ struct AvailableRegionsRepository {
         let id = ((json["tile_id"] as? String) ?? "")
         let name = ((json["name"] as? String) ?? "")
         guard !name.isEmpty else { return nil }
+        let nonLatinName = (json["name:nonlatin"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
 
         let available = (json["available"] as? Bool) ?? true
         var subRegions: [NavRegion] = []
@@ -277,7 +287,8 @@ struct AvailableRegionsRepository {
             availableStyleIDs: availableStyleIDs,
             defaultStyleID: defaultStyleID.isEmpty ? nil : defaultStyleID,
             info: info,
-            access: EntitlementAccessLevel(rawServerValue: json["access"] as? String)
+            access: EntitlementAccessLevel(rawServerValue: json["access"] as? String),
+            nameNonLatin: nonLatinName?.isEmpty == false ? nonLatinName : nil
         )
     }
 
