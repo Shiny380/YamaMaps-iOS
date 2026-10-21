@@ -203,6 +203,30 @@ struct AvailableRegionsRepositoryTests {
         #expect(regions.allSatisfy { $0.flagEmoji == nil })
     }
 
+
+    @Test func regionLabelsSupportAllNameModesAndFlagVisibility() {
+        let region = NavRegion(
+            id: "japan", name: "Japan", bounds: nil, available: false,
+            subRegions: [], availableStyleIDs: [], defaultStyleID: nil, info: nil,
+            nameNonLatin: "日本", countryCode: "JP"
+        )
+        let labels = RegionNameDisplayMode.allCases.map {
+            region.formattedDisplayLabel(preferences: RegionDisplayPreferences(nameMode: $0))
+        }
+        #expect(labels == ["🇯🇵 日本  ·  Japan", "🇯🇵 Japan", "🇯🇵 日本", "🇯🇵 Japan  ·  日本"])
+        #expect(region.formattedDisplayLabel(
+            preferences: RegionDisplayPreferences(nameMode: .englishNative, showFlags: false)
+        ) == "Japan  ·  日本")
+
+        let englishOnly = NavRegion(
+            id: "nz", name: "New Zealand", bounds: nil, available: false,
+            subRegions: [], availableStyleIDs: [], defaultStyleID: nil, info: nil
+        )
+        #expect(englishOnly.formattedDisplayLabel(
+            preferences: RegionDisplayPreferences(nameMode: .nativeOnly, showFlags: false)
+        ) == "New Zealand")
+    }
+
     @Test func parseProvidersPreservesTopLevelJSONOrder() throws {
         let payload = """
         {

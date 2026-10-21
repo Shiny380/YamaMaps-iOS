@@ -30,6 +30,9 @@ struct SettingsScreenView: View {
     let onSignOut: () async -> Void
     let onDeleteAccount: () async throws -> Void
 
+    @AppStorage(MapUIPreferencesStore.regionNameModeKey) private var regionNameMode: RegionNameDisplayMode = .nativeEnglish
+    @AppStorage(MapUIPreferencesStore.regionShowFlagsKey) private var showRegionFlags = true
+
     @State private var isFeedbackDialogPresented = false
     @State private var isSigningOut = false
     @State private var isDeleteAccountConfirmationPresented = false
@@ -95,6 +98,8 @@ struct SettingsScreenView: View {
                     actionDockSection
                     Divider()
                     activeColorSection
+                    Divider()
+                    regionDisplaySection
                     Divider()
                     automaticActivitySyncSection
                     Divider()
@@ -286,6 +291,44 @@ struct SettingsScreenView: View {
                 }
             }
         })
+    }
+
+    private var regionDisplaySection: some View {
+        VStack(alignment: .leading, spacing: SettingsScreenLayout.sectionSpacing) {
+            Text("Region display")
+                .font(.headline)
+
+            HStack(spacing: 12) {
+                Text("Region names")
+                Spacer(minLength: 8)
+                Menu {
+                    ForEach(RegionNameDisplayMode.allCases, id: \.self) { mode in
+                        Button(mode.title) { regionNameMode = mode }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(regionNameMode.title)
+                            .foregroundStyle(.primary)
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(AppTheme.chromeSecondary, lineWidth: 1)
+                    )
+                }
+            }
+
+            Divider()
+
+            Toggle("Show country flags", isOn: $showRegionFlags)
+                .tint(state.activeColorPreset.color)
+        }
+        .padding(.horizontal, SettingsScreenLayout.horizontalPadding)
+        .padding(.vertical, SettingsScreenLayout.horizontalPadding)
     }
 
     private var automaticActivitySyncSection: some View {

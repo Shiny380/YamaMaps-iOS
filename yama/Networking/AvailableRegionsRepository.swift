@@ -44,6 +44,29 @@ extension RegionBounds {
     }
 }
 
+enum RegionNameDisplayMode: String, CaseIterable, Sendable {
+    case nativeEnglish, englishOnly, nativeOnly, englishNative
+
+    var title: String {
+        switch self {
+        case .nativeEnglish: "Native + English"
+        case .englishNative: "English + Native"
+        case .englishOnly: "English only"
+        case .nativeOnly: "Native only"
+        }
+    }
+}
+
+struct RegionDisplayPreferences: Equatable, Sendable {
+    let nameMode: RegionNameDisplayMode
+    let showFlags: Bool
+
+    init(nameMode: RegionNameDisplayMode = .nativeEnglish, showFlags: Bool = true) {
+        self.nameMode = nameMode
+        self.showFlags = showFlags
+    }
+}
+
 struct NavRegion: Equatable, Sendable {
     private static let isoCountryCodes = Set(Locale.Region.isoRegions.map(\.identifier))
 
@@ -99,7 +122,24 @@ struct NavRegion: Equatable, Sendable {
     }
 
     var displayLabel: String {
-        flagEmoji.map { "\($0) \(displayName)" } ?? displayName
+        formattedDisplayLabel(preferences: RegionDisplayPreferences())
+    }
+
+    func formattedDisplayLabel(preferences: RegionDisplayPreferences) -> String {
+        let native = nameNonLatin?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let nativeName = native?.isEmpty == false ? native : nil
+        let names: String
+        switch preferences.nameMode {
+        case .nativeEnglish:
+            names = nativeName.map { "\($0)  ·  \(name)" } ?? name
+        case .englishNative:
+            names = nativeName.map { "\(name)  ·  \($0)" } ?? name
+        case .englishOnly:
+            names = name
+        case .nativeOnly:
+            names = nativeName ?? name
+        }
+        return preferences.showFlags ? (flagEmoji.map { "\($0) \(names)" } ?? names) : names
     }
 }
 

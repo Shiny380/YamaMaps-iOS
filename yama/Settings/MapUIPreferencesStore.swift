@@ -9,6 +9,9 @@ protocol MapUIPreferencesKeyValueStoring {
 extension UserDefaults: MapUIPreferencesKeyValueStoring {}
 
 struct MapUIPreferencesStore {
+    static let regionNameModeKey = "region_name_mode"
+    static let regionShowFlagsKey = "region_show_flags"
+
     private enum Keys {
         static let actionDockPosition = "action_dock_position"
         static let activeColorPreset = "active_color_preset"
