@@ -115,7 +115,7 @@ private struct RegionsOnlineContentView: View {
                         }
                     } header: {
                         RegionNavigationHeader(
-                            title: currentRegion.displayName,
+                            title: currentRegion.displayLabel,
                             canNavigateBack: canNavigateBack,
                             onBackClick: controller.navigateBackFromCurrentRegion
                         )
@@ -306,7 +306,7 @@ private struct RegionRow: View {
         HStack(spacing: 8) {
             Button(action: onTap) {
                 HStack(spacing: 8) {
-                    Text(region.displayName)
+                    Text(region.displayLabel)
                         .font(.headline)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -424,7 +424,7 @@ private struct RegionInfoSheet: View {
                     }
                 }
             }
-            .navigationTitle(region.displayName)
+            .navigationTitle(region.displayLabel)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

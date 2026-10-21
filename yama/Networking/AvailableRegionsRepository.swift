@@ -45,9 +45,12 @@ extension RegionBounds {
 }
 
 struct NavRegion: Equatable, Sendable {
+    private static let isoCountryCodes = Set(Locale.Region.isoRegions.map(\.identifier))
+
     let id: String
     let name: String
     let nameNonLatin: String?
+    let countryCode: String?
     let bounds: RegionBounds?
     let available: Bool
     let subRegions: [NavRegion]
@@ -66,11 +69,13 @@ struct NavRegion: Equatable, Sendable {
         defaultStyleID: String?,
         info: NavRegionInfo?,
         access: EntitlementAccessLevel = .free,
-        nameNonLatin: String? = nil
+        nameNonLatin: String? = nil,
+        countryCode: String? = nil
     ) {
         self.id = id
         self.name = name
         self.nameNonLatin = nameNonLatin
+        self.countryCode = countryCode
         self.bounds = bounds
         self.available = available
         self.subRegions = subRegions
@@ -84,6 +89,17 @@ struct NavRegion: Equatable, Sendable {
         guard let nonLatinName = nameNonLatin?.trimmingCharacters(in: .whitespacesAndNewlines),
               !nonLatinName.isEmpty else { return name }
         return "\(nonLatinName) | \(name)"
+    }
+
+    var flagEmoji: String? {
+        guard let code = countryCode?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+              code.utf8.count == 2,
+              Self.isoCountryCodes.contains(code) else { return nil }
+        return code.utf8.map { String(UnicodeScalar(0x1F1E6 + Int($0) - 65)!) }.joined()
+    }
+
+    var displayLabel: String {
+        flagEmoji.map { "\($0) \(displayName)" } ?? displayName
     }
 }
 
@@ -252,6 +268,7 @@ struct AvailableRegionsRepository {
         let name = ((json["name"] as? String) ?? "")
         guard !name.isEmpty else { return nil }
         let nonLatinName = (json["name:nonlatin"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let countryCode = (json["country_code"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
 
         let available = (json["available"] as? Bool) ?? true
         var subRegions: [NavRegion] = []
@@ -288,7 +305,8 @@ struct AvailableRegionsRepository {
             defaultStyleID: defaultStyleID.isEmpty ? nil : defaultStyleID,
             info: info,
             access: EntitlementAccessLevel(rawServerValue: json["access"] as? String),
-            nameNonLatin: nonLatinName?.isEmpty == false ? nonLatinName : nil
+            nameNonLatin: nonLatinName?.isEmpty == false ? nonLatinName : nil,
+            countryCode: countryCode?.isEmpty == false ? countryCode : nil
         )
     }
 

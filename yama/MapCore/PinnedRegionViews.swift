@@ -10,7 +10,7 @@ struct PinnedRegionCard: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 4) {
-                Text(region.displayName)
+                Text(region.displayLabel)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -56,7 +56,7 @@ struct PinnedRegionReorderSheet: View {
         NavigationStack {
             List {
                 ForEach(controller.resolvedPinnedOnlineRegions, id: \.pin) { entry in
-                    Text(entry.region.displayName)
+                    Text(entry.region.displayLabel)
                         .font(.body)
                 }
                 .onMove(perform: controller.reorderPinnedOnlineRegions)
