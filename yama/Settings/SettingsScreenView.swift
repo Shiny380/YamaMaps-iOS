@@ -32,6 +32,7 @@ struct SettingsScreenView: View {
 
     @AppStorage(MapUIPreferencesStore.regionNameModeKey) private var regionNameMode: RegionNameDisplayMode = .nativeEnglish
     @AppStorage(MapUIPreferencesStore.regionShowFlagsKey) private var showRegionFlags = true
+    @AppStorage(MapUIPreferencesStore.mapLabelDisplayModeKey) private var mapLabelDisplayMode: MapLabelDisplayMode = .nativeEnglish
 
     @State private var isFeedbackDialogPresented = false
     @State private var isSigningOut = false
@@ -98,6 +99,8 @@ struct SettingsScreenView: View {
                     actionDockSection
                     SettingsRowDivider()
                     activeColorSection
+                    SettingsRowDivider()
+                    mapLabelDisplaySection
                     SettingsRowDivider()
                     regionDisplaySection
                     SettingsRowDivider()
@@ -270,6 +273,32 @@ struct SettingsScreenView: View {
                     )
                     Text(state.activeColorPreset.title)
                         .font(.body)
+                        .foregroundStyle(.primary)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(AppTheme.chromeSecondary, lineWidth: 1)
+                )
+            }
+        })
+    }
+
+    private var mapLabelDisplaySection: some View {
+        SettingsListRow(title: "Map label display", trailing: {
+            Menu {
+                Picker("Map label display", selection: $mapLabelDisplayMode) {
+                    ForEach(MapLabelDisplayMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(mapLabelDisplayMode.title)
                         .foregroundStyle(.primary)
                     Image(systemName: "chevron.down")
                         .font(.caption.weight(.semibold))

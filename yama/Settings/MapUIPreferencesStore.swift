@@ -11,6 +11,7 @@ extension UserDefaults: MapUIPreferencesKeyValueStoring {}
 struct MapUIPreferencesStore {
     static let regionNameModeKey = "region_name_mode"
     static let regionShowFlagsKey = "region_show_flags"
+    static let mapLabelDisplayModeKey = "map_label_display_mode"
 
     private enum Keys {
         static let actionDockPosition = "action_dock_position"
@@ -61,6 +62,15 @@ struct MapUIPreferencesStore {
         } else {
             storage.set(activeColorPreset.rawValue, forKey: Keys.activeColorPreset)
         }
+    }
+
+    func storedMapLabelDisplayMode() -> MapLabelDisplayMode {
+        MapLabelDisplayMode(rawValue: storage.string(forKey: Self.mapLabelDisplayModeKey) ?? "")
+            ?? .nativeEnglish
+    }
+
+    func saveMapLabelDisplayMode(_ mode: MapLabelDisplayMode) {
+        storage.set(mode.rawValue, forKey: Self.mapLabelDisplayModeKey)
     }
 
     func storedPinnedOnlineRegions() -> [PinnedOnlineRegion] {
