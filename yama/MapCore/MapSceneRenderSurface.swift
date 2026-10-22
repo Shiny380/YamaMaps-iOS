@@ -518,14 +518,12 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
 
             applyLayerSettings(layerGroups: desiredLayerGroups, mapView: mapView)
             lastAppliedLayerGroups = desiredLayerGroups
-            if let styleJSON {
-                applyMapLabelDisplay(
-                    to: style,
-                    originalStyleJSON: styleJSON,
-                    mode: desiredLabelDisplayMode
-                )
-                appliedLabelDisplayMode = desiredLabelDisplayMode
-            }
+            applyMapLabelDisplay(
+                to: style,
+                originalStyleJSON: styleJSON,
+                mode: desiredLabelDisplayMode
+            )
+            appliedLabelDisplayMode = desiredLabelDisplayMode
             applyActiveRecordingOverlay(
                 desiredActiveRecordingPoints,
                 to: mapView,
