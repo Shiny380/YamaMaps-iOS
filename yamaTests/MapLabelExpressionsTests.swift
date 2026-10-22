@@ -90,11 +90,31 @@ struct MapLabelExpressionsTests {
             #expect(evaluate(changed.expression, properties: values) as? String == expected)
             #expect(evaluate(changed.expression, properties: ["route_1_ref": "R12"]) as? String == "R12")
 
+            // The separate route label follows the SAME mode as the trail name.
             var onlyRoute = values
             onlyRoute.removeValue(forKey: "name:nonlatin")
             onlyRoute.removeValue(forKey: "name:latin")
-            let route = evaluate(changed.expression, properties: onlyRoute) as? String ?? ""
-            #expect(route.contains("Route"))
+            let expectedRoute: String
+            switch mode {
+            case .nativeEnglish: expectedRoute = "ルート\nRoute"
+            case .englishNative: expectedRoute = "Route\nルート"
+            case .nativeOnly: expectedRoute = "ルート"
+            case .englishOnly: expectedRoute = "Route"
+            }
+            #expect(evaluate(changed.expression, properties: onlyRoute) as? String ==
+                    expectedRoute)
+
+            // Either script remains usable if the preferred script is absent.
+            #expect(evaluate(changed.expression, properties: [
+                "route_1_name:nonlatin": "ルート"
+            ]) as? String == "ルート")
+            #expect(evaluate(changed.expression, properties: [
+                "route_1_name:latin": "Route"
+            ]) as? String == "Route")
+            // Preserve the route-specific fallback and outer reference fallback.
+            #expect(evaluate(changed.expression, properties: [
+                "route_1_name": "Generic route"
+            ]) as? String == "Generic route")
         }
     }
 
