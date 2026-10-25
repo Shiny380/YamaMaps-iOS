@@ -394,12 +394,17 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                let originalLabelStyleJSON,
                let currentStyle = mapView.style,
                currentStyle === originalLabelStyle {
-                applyMapLabelDisplay(
+                // Restoring the default from a custom mode must put the original
+                // expressions back; a fresh default style needs no changes.
+                let applied = applyMapLabelDisplay(
                     to: currentStyle,
                     originalStyleJSON: originalLabelStyleJSON,
-                    mode: labelDisplayMode
+                    mode: labelDisplayMode,
+                    restoringDefault: labelDisplayMode == .nativeEnglish
                 )
-                appliedLabelDisplayMode = labelDisplayMode
+                if applied {
+                    appliedLabelDisplayMode = labelDisplayMode
+                }
             }
 
             if force || lastAppliedLayerGroups != state.layerGroups {
@@ -518,12 +523,14 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
 
             applyLayerSettings(layerGroups: desiredLayerGroups, mapView: mapView)
             lastAppliedLayerGroups = desiredLayerGroups
-            applyMapLabelDisplay(
+            let applied = applyMapLabelDisplay(
                 to: style,
                 originalStyleJSON: styleJSON,
                 mode: desiredLabelDisplayMode
             )
-            appliedLabelDisplayMode = desiredLabelDisplayMode
+            if applied {
+                appliedLabelDisplayMode = desiredLabelDisplayMode
+            }
             applyActiveRecordingOverlay(
                 desiredActiveRecordingPoints,
                 to: mapView,
