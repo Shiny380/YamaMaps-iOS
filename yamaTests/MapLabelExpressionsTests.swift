@@ -33,6 +33,39 @@ struct MapLabelExpressionsTests {
         }
     }
 
+    @Test func allUpdatedLabelExpressionsAreValidJSONForNativeBridge() throws {
+        for name in ["basic", "terrain", "mapbox-terrain", "satellite"] {
+            let originalJSON = try fixture(name)
+            let data = try #require(originalJSON.data(using: .utf8))
+            let root = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let originalLayers = try #require(root["layers"] as? [[String: Any]])
+
+            for mode in MapLabelDisplayMode.allCases {
+                let updates = try #require(mapLabelStyleUpdates(
+                    originalStyleJSON: originalJSON, mode: mode
+                ))
+                for update in updates.layers {
+                    // The native bridge accepts JSON array expressions, not NSExpression.
+                    let data = try JSONSerialization.data(withJSONObject: update.textField)
+                    let roundTrip = try #require(
+                        JSONSerialization.jsonObject(with: data) as? [Any]
+                    )
+                    #expect(try json(roundTrip) == json(update.textField))
+
+                    if mode == .nativeEnglish {
+                        let original = try #require(originalLayers.first {
+                            $0["id"] as? String == update.layerID
+                        })
+                        let layout = try #require(original["layout"] as? [String: Any])
+                        let textField = try #require(layout["text-field"] as? [Any])
+                        // Reverting from any custom mode exactly restores the style.
+                        #expect(try json(roundTrip) == json(textField))
+                    }
+                }
+            }
+        }
+    }
+
     @Test func orderAndEmptyFieldFallbacksWorkForAllFourModes() throws {
         let source = try textField("basic", layerID: "poi_label")
         let names = [
