@@ -1,0 +1,219 @@
+import Foundation
+import Network
+import Observation
+
+/// Notices are read locally first; acknowledgements are synchronised whenever
+/// the authenticated session and connectivity are available.
+@MainActor
+@Observable
+final class AnnouncementCoordinator {
+    private let userID: String
+    private let installedBuild: Int
+    private let store: AnnouncementLocalStore
+    private let remote: any AnnouncementRemote
+    private let now: () -> Date
+    private let monitorNetwork: Bool
+
+    @ObservationIgnored private var connectivity: AnnouncementConnectivityMonitor?
+    @ObservationIgnored private var cached = AnnouncementCacheState()
+    @ObservationIgnored private var started = false
+    @ObservationIgnored private var cacheLoaded = false
+    @ObservationIgnored private var sessionReady = false
+    @ObservationIgnored private var isRefreshing = false
+    @ObservationIgnored private var isSyncing = false
+    @ObservationIgnored private var dismissedForSession = false
+
+    private(set) var currentAnnouncement: Announcement?
+    private(set) var hasNext = false
+    private(set) var isAcknowledging = false
+    private(set) var acknowledgementError: String?
+    private(set) var hasCompletedStartupCheck = false
+
+    var canStartTutorials: Bool {
+        hasCompletedStartupCheck && currentAnnouncement == nil
+    }
+
+    init(
+        userID: String,
+        installedBuild: Int = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0,
+        store: AnnouncementLocalStore = AnnouncementLocalStore(),
+        remote: any AnnouncementRemote = SupabaseAnnouncementRemote(),
+        monitorNetwork: Bool = true,
+        now: @escaping () -> Date = Date.init
+    ) {
+        self.userID = userID
+        self.installedBuild = installedBuild
+        self.store = store
+        self.remote = remote
+        self.monitorNetwork = monitorNetwork
+        self.now = now
+    }
+
+    func start(sessionReady: Bool) async {
+        guard !started else { return }
+        started = true
+        self.sessionReady = sessionReady
+
+        do {
+            cached = try await store.read(userID: userID)
+            cacheLoaded = true
+            publish()
+        } catch {
+            // Do not replace inaccessible persisted state with a blank cursor.
+            hasCompletedStartupCheck = true
+            return
+        }
+
+        if monitorNetwork {
+            connectivity = AnnouncementConnectivityMonitor { [weak self] in
+                Task { @MainActor [weak self] in
+                    await self?.synchronisePending()
+                }
+            }
+        }
+
+        if self.sessionReady { await refresh() }
+        hasCompletedStartupCheck = true
+    }
+
+    func updateSessionReady(_ ready: Bool) async {
+        sessionReady = ready
+        if ready && cacheLoaded {
+            await refresh()
+        }
+    }
+
+    func applicationDidBecomeActive() async {
+        guard cacheLoaded && sessionReady else { return }
+        await refresh()
+    }
+
+    func stopMonitoring() {
+        connectivity?.stop()
+        connectivity = nil
+    }
+
+    func dismiss() {
+        guard !isAcknowledging else { return }
+        dismissedForSession = true
+        currentAnnouncement = nil
+        hasNext = false
+        acknowledgementError = nil
+    }
+
+    func acknowledgeCurrent() async {
+        guard !isAcknowledging, let item = currentAnnouncement else { return }
+        isAcknowledging = true
+        acknowledgementError = nil
+        defer { isAcknowledging = false }
+
+        do {
+            // Atomic local persistence is the commit point. Never wait for the RPC.
+            cached = try await store.update(userID: userID) {
+                $0.recordAcknowledgement(item.id)
+            }
+            publish()
+            Task { await synchronisePending() }
+        } catch {
+            acknowledgementError = "Unable to save this announcement as read. Try again."
+        }
+    }
+
+    func synchronisePending() async {
+        guard cacheLoaded && sessionReady && !isSyncing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+
+        do {
+            let serverCursor = try await remote.readCursor()
+            cached = try await store.update(userID: userID) {
+                $0.confirmServerCursor(serverCursor)
+            }
+            publish()
+
+            // Re-read after every request: the user may acknowledge another
+            // announcement while an earlier RPC is in flight.
+            while let id = cached.pendingAcknowledgements.first {
+                let confirmed = try await remote.acknowledge(id)
+                cached = try await store.update(userID: userID) {
+                    $0.confirmServerCursor(confirmed)
+                }
+                publish()
+            }
+        } catch {
+            // Keep the durable queue. Foreground, session recovery or a network
+            // transition will retry without interrupting the user.
+        }
+    }
+
+    private func refresh() async {
+        guard cacheLoaded && sessionReady && !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+
+        await synchronisePending()
+
+        do {
+            let serverCursor = try await remote.readCursor()
+            cached = try await store.update(userID: userID) {
+                $0.confirmServerCursor(serverCursor)
+            }
+            publish()
+
+            // This scan cursor is NOT the acknowledgement cursor.
+            // It advances by the last fetched ID, including filtered entries.
+            var scanCursor = max(serverCursor, cached.acknowledgedThrough)
+            while true {
+                let page = try await remote.fetchAnnouncements(after: scanCursor, limit: 20)
+                guard !page.isEmpty else { break }
+                cached = try await store.update(userID: userID) { $0.merge(page) }
+                publish()
+                scanCursor = page[page.count - 1].id
+
+                let blocked = page.contains { item in
+                    !item.isExpired(at: now()) &&
+                        ((item.minimumIOSBuild ?? 0) > installedBuild || !item.isSupportedMarkdown)
+                }
+                if blocked || page.count < 20 { break }
+            }
+        } catch {
+            // Continue displaying cached announcements when offline.
+        }
+    }
+
+    private func publish() {
+        guard !dismissedForSession else { return }
+        let queue = pendingMarkdownAnnouncements(
+            state: cached,
+            installedBuild: installedBuild,
+            now: now()
+        )
+        let currentID = currentAnnouncement?.id
+        currentAnnouncement = queue.first(where: { $0.id == currentID }) ?? queue.first
+        hasNext = currentAnnouncement.map { item in
+            queue.contains(where: { $0.id > item.id })
+        } ?? false
+    }
+}
+
+/// NWPathMonitor runs only while the authenticated app shell is alive.
+/// iOS cannot guarantee execution after force-quit; the queue survives and
+/// synchronises at the next launch/foreground.
+private final class AnnouncementConnectivityMonitor {
+    private let monitor = NWPathMonitor()
+
+    init(onConnected: @escaping @Sendable () -> Void) {
+        monitor.pathUpdateHandler = { path in
+            if path.status == .satisfied { onConnected() }
+        }
+        monitor.start(queue: DispatchQueue(label: "com.yamamaps.announcements.connectivity"))
+    }
+
+    func stop() {
+        monitor.cancel()
+    }
+
+    deinit {
+        monitor.cancel()
+    }
+}
