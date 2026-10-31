@@ -33,9 +33,16 @@ struct AnnouncementDetailSheetView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
-                Text(announcement.title)
-                    .font(.title2.weight(.semibold))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(announcement.title)
+                        .font(.title2.weight(.semibold))
+                    if let date = announcement.publicationDateLabel {
+                        Text(date)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
@@ -54,6 +61,9 @@ struct AnnouncementDetailSheetView: View {
             ScrollView {
                 Markdown(announcement.bodyMarkdown ?? announcement.summary)
                     .markdownTheme(.gitHub)
+                    // MarkdownUI's GitHub theme defaults to 16pt body text.
+                    // Increase the root text size without changing heading ratios.
+                    .markdownTextStyle { FontSize(18) }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(20)
             }
