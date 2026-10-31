@@ -1,0 +1,47 @@
+import Foundation
+import Testing
+@testable import yama
+
+struct AnnouncementLocalStoreTests {
+    private func announcement(_ id: Int) -> Announcement {
+        Announcement(
+            id: id, title: "Notice", summary: "Preview", contentFormat: "markdown",
+            bodyMarkdown: "**Hello**", expiresAt: nil, minimumIOSBuild: nil
+        )
+    }
+
+    @Test func durableCacheSurvivesRecreationAndIsIsolatedByUser() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let first = AnnouncementLocalStore(directory: folder)
+        try await first.update(userID: "user-one") { state in
+            state.merge([announcement(12)])
+            state.recordAcknowledgement(12)
+        }
+
+        let reopened = AnnouncementLocalStore(directory: folder)
+        let restored = try await reopened.read(userID: "user-one")
+        #expect(restored.acknowledgedThrough == 12)
+        #expect(restored.pendingAcknowledgements == [12])
+        #expect(restored.announcements.map(\.id) == [12])
+        #expect(try await reopened.read(userID: "user-two") == AnnouncementCacheState())
+
+        try await reopened.update(userID: "user-one") { $0.confirmServerCursor(12) }
+        #expect(try await first.read(userID: "user-one").pendingAcknowledgements.isEmpty)
+    }
+
+    @Test func inaccessibleExistingStateNeverSilentlyResetsCursor() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let store = AnnouncementLocalStore(directory: folder)
+        try await store.update(userID: "user-a") { $0.recordAcknowledgement(5) }
+        let file = try #require(FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first)
+        try Data("{broken".utf8).write(to: file, options: .atomic)
+
+        await #expect(throws: (any Error).self) {
+            _ = try await store.read(userID: "user-a")
+        }
+    }
+}
