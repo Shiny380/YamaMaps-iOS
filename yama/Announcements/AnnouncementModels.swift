@@ -1,7 +1,8 @@
 import Foundation
 
-/// An announcement ID is an ordered read cursor, not an independent read receipt.
-struct Announcement: Codable, Equatable, Identifiable, Sendable {
+/// Immutable announcement data is independent of the main actor so the local store
+/// can encode/decode it safely on its own actor. IDs are ordered read cursors.
+nonisolated struct Announcement: Codable, Equatable, Identifiable, Sendable {
     let id: Int
     let title: String
     let summary: String
@@ -50,7 +51,9 @@ struct Announcement: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-struct AnnouncementCacheState: Codable, Equatable, Sendable {
+/// Persistent, Sendable cache snapshot used by the background storage actor.
+/// Explicitly opt out of the project's default MainActor isolation.
+nonisolated struct AnnouncementCacheState: Codable, Equatable, Sendable {
     var acknowledgedThrough = 0
     var pendingAcknowledgements: [Int] = []
     var announcements: [Announcement] = []
