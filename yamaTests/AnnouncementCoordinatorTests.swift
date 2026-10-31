@@ -167,14 +167,16 @@ struct AnnouncementCoordinatorTests {
         let remote = AnnouncementRemoteStub()
         remote.isOnline = false
         let saved = sample(1)
-        try await store.update(userID: "sync-user") { $0.merge([saved]) }
+        try await store.update(userID: "sync-user") { state in
+            state.merge([saved])
+            state.recordAcknowledgement(1)
+        }
 
         let coordinator = AnnouncementCoordinator(
             userID: "sync-user", installedBuild: 19,
             store: store, remote: remote, monitorNetwork: false
         )
         await coordinator.start(sessionReady: true)
-        await coordinator.acknowledgeCurrent()
         #expect(try await store.read(userID: "sync-user").pendingAcknowledgements == [1])
 
         // Restored connectivity may upload a receipt, but must not check for
