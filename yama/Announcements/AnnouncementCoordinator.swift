@@ -67,7 +67,7 @@ final class AnnouncementCoordinator {
         if monitorNetwork {
             connectivity = AnnouncementConnectivityMonitor { [weak self] in
                 Task { @MainActor [weak self] in
-                    await self?.synchronisePending()
+                    await self?.refresh()
                 }
             }
         }
