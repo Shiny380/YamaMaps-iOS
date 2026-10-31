@@ -61,9 +61,14 @@ struct AnnouncementDetailSheetView: View {
             ScrollView {
                 Markdown(announcement.bodyMarkdown ?? announcement.summary)
                     .markdownTheme(.gitHub)
-                    // MarkdownUI's GitHub theme defaults to 16pt body text.
-                    // Increase the root text size without changing heading ratios.
-                    .markdownTextStyle { FontSize(18) }
+                    // The GitHub theme hardcodes 16pt at its root.
+                    // Override its base style to 18pt, retaining relative
+                    // heading sizes and Dynamic Type scaling.
+                    .markdownTextStyle(\.text) {
+                        FontSize(18)
+                        ForegroundColor(.primary)
+                        BackgroundColor(.clear)
+                    }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(20)
             }
