@@ -202,7 +202,7 @@ final class AnnouncementCoordinator {
     ) {
         // Awaited actor calls can resume out of order on MainActor. Never
         // regress the UI to a snapshot predating a later local acknowledgement.
-        guard (updated.revision ?? 0) >= (cached.revision ?? 0) else { return }
+        guard shouldAcceptCacheSnapshot(current: cached, incoming: updated) else { return }
         cached = updated
         if publishChanges {
             publish()
