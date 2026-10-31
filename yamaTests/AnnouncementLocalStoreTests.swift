@@ -34,6 +34,17 @@ struct AnnouncementLocalStoreTests {
         #expect(try await first.read(userID: "user-one").pendingAcknowledgements.isEmpty)
     }
 
+    @Test func legacyCacheWithoutRevisionIsStillDecodable() throws {
+        let oldCache = Data("""
+        {"acknowledgedThrough":2,"pendingAcknowledgements":[2],
+         "announcements":[]}
+        """.utf8)
+        let state = try JSONDecoder().decode(AnnouncementCacheState.self, from: oldCache)
+        #expect(state.acknowledgedThrough == 2)
+        #expect(state.pendingAcknowledgements == [2])
+        #expect(state.revision == nil)
+    }
+
     @Test func concurrentUpdatesAreSerializedAndPersistRevision() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
