@@ -1,0 +1,74 @@
+import Foundation
+
+/// An announcement ID is an ordered read cursor, not an independent read receipt.
+struct Announcement: Codable, Equatable, Identifiable, Sendable {
+    let id: Int
+    let title: String
+    let summary: String
+    let contentFormat: String
+    let bodyMarkdown: String?
+    let expiresAt: String?
+    let minimumIOSBuild: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, summary
+        case contentFormat = "content_format"
+        case bodyMarkdown = "body_markdown"
+        case expiresAt = "expires_at"
+        case minimumIOSBuild = "min_ios_build"
+    }
+
+    func isExpired(at date: Date) -> Bool {
+        guard let expiresAt else { return false }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let expiry = parser.date(from: expiresAt) ?? {
+            parser.formatOptions = [.withInternetDateTime]
+            return parser.date(from: expiresAt)
+        }()
+        return expiry.map { $0 <= date } ?? false
+    }
+
+    var isSupportedMarkdown: Bool {
+        contentFormat == "markdown" && bodyMarkdown?.isEmpty == false
+    }
+}
+
+struct AnnouncementCacheState: Codable, Equatable, Sendable {
+    var acknowledgedThrough = 0
+    var pendingAcknowledgements: [Int] = []
+    var announcements: [Announcement] = []
+
+    mutating func recordAcknowledgement(_ id: Int) {
+        guard id > acknowledgedThrough else { return }
+        acknowledgedThrough = id
+        pendingAcknowledgements = Array(Set(pendingAcknowledgements + [id])).sorted()
+    }
+
+    mutating func confirmServerCursor(_ serverCursor: Int) {
+        acknowledgedThrough = max(acknowledgedThrough, serverCursor)
+        pendingAcknowledgements.removeAll { $0 <= serverCursor }
+    }
+
+    mutating func merge(_ fetched: [Announcement]) {
+        var byID = Dictionary(uniqueKeysWithValues: announcements.map { ($0.id, $0) })
+        for item in fetched { byID[item.id] = item }
+        announcements = byID.values.sorted { $0.id < $1.id }
+    }
+}
+
+/// Stop at the first incompatible or as-yet-unsupported entry. Expired rows can
+/// be skipped; the server RPC also skips those gaps when acknowledging.
+func pendingMarkdownAnnouncements(
+    state: AnnouncementCacheState,
+    installedBuild: Int,
+    now: Date = Date()
+) -> [Announcement] {
+    var pending: [Announcement] = []
+    for item in state.announcements.sorted(by: { $0.id < $1.id }) {
+        if item.id <= state.acknowledgedThrough || item.isExpired(at: now) { continue }
+        if (item.minimumIOSBuild ?? 0) > installedBuild || !item.isSupportedMarkdown { break }
+        pending.append(item)
+    }
+    return pending
+}
