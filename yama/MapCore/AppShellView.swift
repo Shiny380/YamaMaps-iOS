@@ -127,6 +127,8 @@ private struct AppShellRouteHostView: View {
                     controller.selectedMainMenuTab != .map &&
                     controller.proFeaturePrompt == nil &&
                     controller.activeExternalFileOpenRequest == nil &&
+                    controller.tutorialCoordinator.activeTutorial == nil &&
+                    pendingExternalOpenURL == nil &&
                     pendingGeoJSONShareLink == nil
             },
             set: { if !$0 { announcements.dismiss() } }
