@@ -15,7 +15,7 @@ private struct AnnouncementCursorRow: Decodable {
     }
 }
 
-private struct AnnouncementAcknowledgement: Encodable {
+private struct AnnouncementAcknowledgement: Encodable, Sendable {
     let announcementID: Int
 
     enum CodingKeys: String, CodingKey {
