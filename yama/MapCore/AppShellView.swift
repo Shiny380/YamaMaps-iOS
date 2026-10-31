@@ -120,18 +120,28 @@ private struct AppShellRouteHostView: View {
         )
     }
 
+    private var canPresentAnnouncement: Bool {
+        controller.selectedMainMenuTab != .map &&
+            controller.proFeaturePrompt == nil &&
+            controller.activeExternalFileOpenRequest == nil &&
+            controller.tutorialCoordinator.activeTutorial == nil &&
+            pendingExternalOpenURL == nil &&
+            pendingGeoJSONShareLink == nil
+    }
+
     private var isAnnouncementPresented: Binding<Bool> {
         Binding(
             get: {
-                announcements.currentAnnouncement != nil &&
-                    controller.selectedMainMenuTab != .map &&
-                    controller.proFeaturePrompt == nil &&
-                    controller.activeExternalFileOpenRequest == nil &&
-                    controller.tutorialCoordinator.activeTutorial == nil &&
-                    pendingExternalOpenURL == nil &&
-                    pendingGeoJSONShareLink == nil
+                announcements.currentAnnouncement != nil && canPresentAnnouncement
             },
-            set: { if !$0 { announcements.dismiss() } }
+            set: { isPresented in
+                // Hiding the sheet for another presentation or the Map tab
+                // is not an explicit dismissal; keep the notice unread.
+                if !isPresented, canPresentAnnouncement,
+                   announcements.currentAnnouncement != nil {
+                    announcements.dismiss()
+                }
+            }
         )
     }
 
