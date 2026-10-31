@@ -65,7 +65,8 @@ struct AnnouncementCoordinatorTests {
         let remote = AnnouncementRemoteStub()
         remote.items = [sample(1), sample(2)]
         remote.isOnline = false
-        try await store.update(userID: "user1") { $0.merge(remote.items) }
+        let cachedItems = remote.items
+        try await store.update(userID: "user1") { $0.merge(cachedItems) }
 
         let coordinator = AnnouncementCoordinator(
             userID: "user1", installedBuild: 19, store: store,
@@ -96,7 +97,8 @@ struct AnnouncementCoordinatorTests {
         let store = AnnouncementLocalStore(directory: folder)
         let remote = AnnouncementRemoteStub()
         remote.isOnline = false
-        try await store.update(userID: "user1") { $0.merge([sample(4)]) }
+        let cachedItem = sample(4)
+        try await store.update(userID: "user1") { $0.merge([cachedItem]) }
 
         let first = AnnouncementCoordinator(
             userID: "user1", installedBuild: 19, store: store, remote: remote, monitorNetwork: false
@@ -178,7 +180,8 @@ struct AnnouncementCoordinatorTests {
         let store = AnnouncementLocalStore(directory: folder)
         let remote = AnnouncementRemoteStub()
         remote.isOnline = false
-        try await store.update(userID: "write-user") { $0.merge([sample(1)]) }
+        let cachedItem = sample(1)
+        try await store.update(userID: "write-user") { $0.merge([cachedItem]) }
 
         let coordinator = AnnouncementCoordinator(
             userID: "write-user", installedBuild: 19,
