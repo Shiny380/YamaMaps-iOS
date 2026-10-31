@@ -5,6 +5,7 @@ import UIKit
 struct AppShellView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var controller: MapShellController
+    @State private var announcementCoordinator: AnnouncementCoordinator
     private let communityMapOpenRouter: CommunityMapOpenRouter
     private let sessionHealth: AuthSessionHealth
     private let pendingExternalOpenURL: URL?
@@ -33,6 +34,7 @@ struct AppShellView: View {
                 communityMapOpenRouter: communityMapOpenRouter
             )
         )
+        _announcementCoordinator = State(initialValue: AnnouncementCoordinator(userID: user.id))
         self.communityMapOpenRouter = communityMapOpenRouter
         self.sessionHealth = sessionHealth
         self.pendingExternalOpenURL = pendingExternalOpenURL
@@ -46,6 +48,7 @@ struct AppShellView: View {
     var body: some View {
         AppShellRouteHostView(
             controller: controller,
+            announcements: announcementCoordinator,
             pendingExternalOpenURL: pendingExternalOpenURL,
             onConsumePendingExternalOpenURL: onConsumePendingExternalOpenURL,
             pendingGeoJSONShareLink: pendingGeoJSONShareLink,
@@ -53,6 +56,10 @@ struct AppShellView: View {
             onSubmitFeedback: onSubmitFeedback,
             onSignOut: onSignOut
         )
+        .task {
+            // Runs after the authenticated app shell has been constructed.
+            await announcementCoordinator.start(sessionReady: sessionHealth == .healthy)
+        }
         .tint(controller.settingsState.activeColorPreset.color)
         .environment(\.appActiveColor, controller.settingsState.activeColorPreset.color)
         .environment(\.publicProfileRepository, controller.publicProfileRepository)
@@ -63,11 +70,11 @@ struct AppShellView: View {
             controller.flushPendingCommunityMapOpenRequestIfPossible()
         }
         .onChange(of: sessionHealth) { previous, current in
-            guard didRecoverSession(from: previous, to: current) else {
-                return
-            }
             Task {
-                await controller.refreshEntitlementsAfterSessionRecovery()
+                await announcementCoordinator.updateSessionReady(current == .healthy)
+                if didRecoverSession(from: previous, to: current) {
+                    await controller.refreshEntitlementsAfterSessionRecovery()
+                }
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -75,6 +82,7 @@ struct AppShellView: View {
                 return
             }
             Task {
+                await announcementCoordinator.applicationDidBecomeActive()
                 await controller.refreshSubscriptionsOnForeground()
                 await controller.refreshEntitlementsIfNeeded()
                 await controller.reconcileActivityCloud()
@@ -88,6 +96,7 @@ struct AppShellView: View {
         }
         .onDisappear {
             controller.stopSubscriptions()
+            announcementCoordinator.stopMonitoring()
             communityMapOpenRouter.detachHandler(controller)
         }
     }
@@ -96,6 +105,7 @@ struct AppShellView: View {
 @MainActor
 private struct AppShellRouteHostView: View {
     let controller: MapShellController
+    @Bindable var announcements: AnnouncementCoordinator
     let pendingExternalOpenURL: URL?
     let onConsumePendingExternalOpenURL: () -> Void
     let pendingGeoJSONShareLink: PendingGeoJSONShareLink?
@@ -110,10 +120,24 @@ private struct AppShellRouteHostView: View {
         )
     }
 
+    private var isAnnouncementPresented: Binding<Bool> {
+        Binding(
+            get: {
+                announcements.currentAnnouncement != nil &&
+                    controller.selectedMainMenuTab != .map &&
+                    controller.proFeaturePrompt == nil &&
+                    controller.activeExternalFileOpenRequest == nil &&
+                    pendingGeoJSONShareLink == nil
+            },
+            set: { if !$0 { announcements.dismiss() } }
+        )
+    }
+
     var body: some View {
         TutorialOverlayHost(coordinator: controller.tutorialCoordinator) {
             MainMenuShellView(
                 controller: controller,
+                canStartTutorials: announcements.canStartTutorials,
                 onSubmitFeedback: onSubmitFeedback,
                 onSignOut: onSignOut
             )
@@ -134,6 +158,9 @@ private struct AppShellRouteHostView: View {
             if await controller.handlePendingGeoJSONShareLink(pendingGeoJSONShareLink) {
                 onConsumePendingGeoJSONShareLink(pendingGeoJSONShareLink)
             }
+        }
+        .sheet(isPresented: isAnnouncementPresented) {
+            AnnouncementSheetView(coordinator: announcements)
         }
         .sheet(
             item: Binding(
@@ -286,6 +313,7 @@ private struct MapScreenRouteView: View {
 @MainActor
 private struct MainMenuShellView: View {
     let controller: MapShellController
+    let canStartTutorials: Bool
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onSignOut: () async -> Void
 
@@ -440,7 +468,8 @@ private struct MainMenuShellView: View {
                 self.toastMessage = nil
             }
         }
-        .task {
+        .task(id: canStartTutorials) {
+            guard canStartTutorials else { return }
             controller.startMainMenuTutorial()
         }
     }
