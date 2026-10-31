@@ -21,6 +21,18 @@ private final class AnnouncementRemoteStub: AnnouncementRemote {
         return Array(items.filter { $0.id > id }.sorted { $0.id < $1.id }.prefix(limit))
     }
 
+    func fetchHistory(through id: Int, before: Int?, limit: Int) async throws -> [Announcement] {
+        guard isOnline else { throw URLError(.notConnectedToInternet) }
+        return Array(
+            items.filter {
+                $0.id <= id && (before == nil || $0.id < before!) &&
+                    $0.contentFormat == "markdown"
+            }
+            .sorted { $0.id > $1.id }
+            .prefix(limit)
+        )
+    }
+
     func acknowledge(_ id: Int) async throws -> Int {
         guard isOnline else { throw URLError(.notConnectedToInternet) }
         if id > cursor {
