@@ -22,6 +22,11 @@ struct AnnouncementHistoryView: View {
                             Text(announcement.title)
                                 .font(.headline)
                                 .foregroundStyle(.primary)
+                            if let date = announcement.publicationDateLabel {
+                                Text(date)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
                             Text(announcement.summary)
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
