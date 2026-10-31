@@ -50,7 +50,7 @@ struct AnnouncementLocalStoreTests {
 
         let saved = try await store.read(userID: "same-user")
         #expect(saved.acknowledgedThrough == 1)
-        #expect(saved.announcements.map(\\.id) == [1])
+        #expect(saved.announcements.map(\.id) == [1])
         #expect(saved.revision == 2)
     }
 
