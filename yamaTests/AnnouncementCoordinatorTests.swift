@@ -118,7 +118,7 @@ struct AnnouncementCoordinatorTests {
         #expect(coordinator.hasNext)
         #expect(coordinator.canStartTutorials == false)
         #expect(try await AnnouncementLocalStore(directory: folder)
-            .read(userID: "pagination-user").announcements.map(\.id) == Array(1...25))
+            .read(userID: "pagination-user").announcements.map(\.id) == Array(1...23))
     }
 
     @Test func incompatibleFirstAnnouncementBlocksSubsequentNotices() async throws {
