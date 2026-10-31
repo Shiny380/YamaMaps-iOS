@@ -14,6 +14,12 @@ func historyNextBeforeID(_ page: [Announcement], limit: Int) -> Int? {
     page.count == limit ? page.last?.id : nil
 }
 
+func mergeHistory(_ existing: [Announcement], _ fetched: [Announcement]) -> [Announcement] {
+    var byID = Dictionary(uniqueKeysWithValues: existing.map { ($0.id, $0) })
+    for item in fetched { byID[item.id] = item }
+    return byID.values.sorted { $0.id > $1.id }
+}
+
 /// A separate history reader: no calls to the acknowledgement RPC.
 @MainActor
 @Observable
@@ -50,6 +56,8 @@ final class AnnouncementHistoryController {
             upperBound = state.acknowledgedThrough
             announcements = cachedAnnouncementHistory(state)
         } catch {
+            // Retry must reopen the cache rather than overwrite inaccessible data.
+            started = false
             errorMessage = "Unable to load saved announcements."
             return
         }
@@ -58,7 +66,11 @@ final class AnnouncementHistoryController {
 
     func retry() async {
         guard !isLoading else { return }
-        await loadPage(reset: nextPageID == nil)
+        if !started {
+            await start()
+        } else {
+            await loadPage(reset: nextPageID == nil)
+        }
     }
 
     func loadMore() async {
@@ -82,9 +94,13 @@ final class AnnouncementHistoryController {
                     $0.confirmServerCursor(serverCursor)
                 }
                 upperBound = max(upperBound, state.acknowledgedThrough)
+                // Previously fetched content may have become read on another device.
+                announcements = mergeHistory(
+                    announcements,
+                    cachedAnnouncementHistory(state)
+                )
             }
             guard upperBound > 0 else {
-                if reset { announcements = [] }
                 nextPageID = nil
                 hasMore = false
                 return
@@ -99,15 +115,8 @@ final class AnnouncementHistoryController {
             // Persist bodies for later offline viewing. The cache update does
             // not touch the acknowledgement cursor or queued acknowledgements.
             try await store.update(userID: userID) { $0.merge(page) }
-            if reset {
-                announcements = page
-            } else {
-                var itemsByID = Dictionary(
-                    uniqueKeysWithValues: announcements.map { ($0.id, $0) }
-                )
-                for item in page { itemsByID[item.id] = item }
-                announcements = itemsByID.values.sorted { $0.id > $1.id }
-            }
+            // Never discard previously cached pages when reloading page one.
+            announcements = mergeHistory(announcements, page)
             nextPageID = historyNextBeforeID(page, limit: announcementHistoryPageSize)
             hasMore = nextPageID != nil
         } catch is CancellationError {
