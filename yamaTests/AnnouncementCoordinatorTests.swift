@@ -1,0 +1,139 @@
+import Foundation
+import Testing
+@testable import yama
+
+@MainActor
+private final class AnnouncementRemoteStub: AnnouncementRemote {
+    var items: [Announcement] = []
+    var cursor = 0
+    var isOnline = true
+    var fetchedAfter: [Int] = []
+    var acknowledged: [Int] = []
+
+    func readCursor() async throws -> Int {
+        guard isOnline else { throw URLError(.notConnectedToInternet) }
+        return cursor
+    }
+
+    func fetchAnnouncements(after id: Int, limit: Int) async throws -> [Announcement] {
+        guard isOnline else { throw URLError(.notConnectedToInternet) }
+        fetchedAfter.append(id)
+        return Array(items.filter { $0.id > id }.sorted { $0.id < $1.id }.prefix(limit))
+    }
+
+    func acknowledge(_ id: Int) async throws -> Int {
+        guard isOnline else { throw URLError(.notConnectedToInternet) }
+        if id > cursor {
+            acknowledged.append(id)
+            cursor = id
+        }
+        return cursor
+    }
+}
+
+@MainActor
+struct AnnouncementCoordinatorTests {
+    private func sample(_ id: Int, build: Int? = nil) -> Announcement {
+        Announcement(
+            id: id, title: "Announcement \(id)", summary: "Summary",
+            contentFormat: "markdown", bodyMarkdown: "Content \(id)",
+            expiresAt: nil, minimumIOSBuild: build
+        )
+    }
+
+    private func newFolder() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    }
+
+    @Test func offlineAcknowledgementAdvancesImmediatelyAndSyncsAfterRestart() async throws {
+        let folder = newFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let store = AnnouncementLocalStore(directory: folder)
+        let remote = AnnouncementRemoteStub()
+        remote.items = [sample(1), sample(2)]
+        remote.isOnline = false
+        try await store.update(userID: "user1") { $0.merge(remote.items) }
+
+        let coordinator = AnnouncementCoordinator(
+            userID: "user1", installedBuild: 19, store: store,
+            remote: remote, monitorNetwork: false
+        )
+        await coordinator.start(sessionReady: false)
+        #expect(coordinator.currentAnnouncement?.id == 1)
+        #expect(coordinator.hasNext)
+
+        await coordinator.acknowledgeCurrent()
+        #expect(coordinator.currentAnnouncement?.id == 2)
+        #expect(try await store.read(userID: "user1").pendingAcknowledgements == [1])
+
+        let restored = AnnouncementCoordinator(
+            userID: "user1", installedBuild: 19, store: AnnouncementLocalStore(directory: folder),
+            remote: remote, monitorNetwork: false
+        )
+        remote.isOnline = true
+        await restored.start(sessionReady: true)
+        #expect(remote.acknowledged == [1])
+        #expect(restored.currentAnnouncement?.id == 2)
+        #expect(try await store.read(userID: "user1").pendingAcknowledgements.isEmpty)
+    }
+
+    @Test func dismissingSheetLeavesAnnouncementUnreadForNextSession() async throws {
+        let folder = newFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = AnnouncementLocalStore(directory: folder)
+        let remote = AnnouncementRemoteStub()
+        remote.isOnline = false
+        try await store.update(userID: "user1") { $0.merge([sample(4)]) }
+
+        let first = AnnouncementCoordinator(
+            userID: "user1", installedBuild: 19, store: store, remote: remote, monitorNetwork: false
+        )
+        await first.start(sessionReady: false)
+        first.dismiss()
+        #expect(first.currentAnnouncement == nil)
+        #expect(try await store.read(userID: "user1").acknowledgedThrough == 0)
+
+        let second = AnnouncementCoordinator(
+            userID: "user1", installedBuild: 19, store: store, remote: remote, monitorNetwork: false
+        )
+        await second.start(sessionReady: false)
+        #expect(second.currentAnnouncement?.id == 4)
+    }
+
+    @Test func scanUsesFetchedIDAcrossPagesAndStopsAtIncompatibleBuild() async throws {
+        let folder = newFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let remote = AnnouncementRemoteStub()
+        remote.items = (1...25).map { sample($0, build: $0 == 23 ? 30 : nil) }
+        let coordinator = AnnouncementCoordinator(
+            userID: "pagination-user", installedBuild: 19,
+            store: AnnouncementLocalStore(directory: folder),
+            remote: remote, monitorNetwork: false
+        )
+        await coordinator.start(sessionReady: true)
+
+        #expect(remote.fetchedAfter == [0, 20])
+        #expect(coordinator.currentAnnouncement?.id == 1)
+        #expect(coordinator.hasNext)
+        #expect(coordinator.canStartTutorials == false)
+        #expect(try await AnnouncementLocalStore(directory: folder)
+            .read(userID: "pagination-user").announcements.map(\.id) == Array(1...25))
+    }
+
+    @Test func incompatibleFirstAnnouncementBlocksSubsequentNotices() async throws {
+        let folder = newFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let remote = AnnouncementRemoteStub()
+        remote.items = [sample(1, build: 30), sample(2)]
+        let coordinator = AnnouncementCoordinator(
+            userID: "blocked-user", installedBuild: 19,
+            store: AnnouncementLocalStore(directory: folder),
+            remote: remote, monitorNetwork: false
+        )
+        await coordinator.start(sessionReady: true)
+        #expect(coordinator.currentAnnouncement == nil)
+        #expect(coordinator.canStartTutorials)
+        #expect(remote.acknowledged.isEmpty)
+    }
+}
