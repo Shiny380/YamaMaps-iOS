@@ -172,7 +172,9 @@ final class AnnouncementCoordinator {
 
             // This scan cursor is NOT the acknowledgement cursor.
             // It advances by the last fetched ID, including filtered entries.
-            var scanCursor = max(serverCursor, cached.acknowledgedThrough)
+            let scanStart = max(serverCursor, cached.acknowledgedThrough)
+            var scanCursor = scanStart
+            var fetched: [Announcement] = []
             while true {
                 let page = try await remote.fetchAnnouncements(after: scanCursor, limit: 20)
                 guard !page.isEmpty else { break }
@@ -182,6 +184,7 @@ final class AnnouncementCoordinator {
                         ((item.minimumIOSBuild ?? 0) > installedBuild || !item.isSupportedMarkdown)
                 }
                 let consumed = blockedIndex.map { Array(page.prefix($0 + 1)) } ?? page
+                fetched.append(contentsOf: consumed)
                 // Persist each page for offline recovery, but don't update
                 // the sheet's Next/Done state until the scan completes.
                 acceptCacheSnapshot(try await store.update(userID: userID) {
@@ -191,6 +194,11 @@ final class AnnouncementCoordinator {
 
                 if blockedIndex != nil || page.count < 20 { break }
             }
+            // A complete scan is authoritative for still-unread notices:
+            // stale cached blocked rows may have been deactivated remotely.
+            acceptCacheSnapshot(try await store.update(userID: userID) {
+                $0.reconcileUnread(after: scanStart, with: fetched)
+            }, publishChanges: false)
         } catch {
             // Continue displaying cached announcements when offline.
         }
