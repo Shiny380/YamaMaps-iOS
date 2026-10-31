@@ -34,6 +34,26 @@ struct AnnouncementLocalStoreTests {
         #expect(try await first.read(userID: "user-one").pendingAcknowledgements.isEmpty)
     }
 
+    @Test func concurrentUpdatesAreSerializedAndPersistRevision() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = AnnouncementLocalStore(directory: folder)
+        let item = announcement(1)
+
+        async let first: AnnouncementCacheState = store.update(userID: "same-user") {
+            $0.recordAcknowledgement(1)
+        }
+        async let second: AnnouncementCacheState = store.update(userID: "same-user") {
+            $0.merge([item])
+        }
+        _ = try await (first, second)
+
+        let saved = try await store.read(userID: "same-user")
+        #expect(saved.acknowledgedThrough == 1)
+        #expect(saved.announcements.map(\\.id) == [1])
+        #expect(saved.revision == 2)
+    }
+
     @Test func inaccessibleExistingStateNeverSilentlyResetsCursor() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
