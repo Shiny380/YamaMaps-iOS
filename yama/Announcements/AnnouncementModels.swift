@@ -9,6 +9,8 @@ struct Announcement: Codable, Equatable, Identifiable, Sendable {
     let bodyMarkdown: String?
     let expiresAt: String?
     let minimumIOSBuild: Int?
+    /// Optional to decode snapshots saved before publication dates were fetched.
+    var publishedAt: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, title, summary
@@ -16,6 +18,20 @@ struct Announcement: Codable, Equatable, Identifiable, Sendable {
         case bodyMarkdown = "body_markdown"
         case expiresAt = "expires_at"
         case minimumIOSBuild = "min_ios_build"
+        case publishedAt = "published_at"
+    }
+
+    var publishedDate: Date? {
+        guard let publishedAt else { return nil }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = parser.date(from: publishedAt) { return date }
+        parser.formatOptions = [.withInternetDateTime]
+        return parser.date(from: publishedAt)
+    }
+
+    var publicationDateLabel: String? {
+        publishedDate?.formatted(date: .abbreviated, time: .omitted)
     }
 
     func isExpired(at date: Date) -> Bool {
