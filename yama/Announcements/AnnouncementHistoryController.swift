@@ -39,7 +39,7 @@ final class AnnouncementHistoryController {
 
     init(
         userID: String,
-        store: AnnouncementLocalStore = AnnouncementLocalStore(),
+        store: AnnouncementLocalStore = .shared,
         remote: (any AnnouncementRemote)? = nil
     ) {
         self.userID = userID
