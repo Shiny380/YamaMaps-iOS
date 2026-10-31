@@ -61,7 +61,7 @@ struct SupabaseAnnouncementRemote: AnnouncementRemote {
         let client = try authenticatedClient()
         return try await client
             .from("announcements")
-            .select("id,title,summary,content_format,body_markdown,expires_at,min_ios_build")
+            .select("id,title,summary,content_format,body_markdown,published_at,expires_at,min_ios_build")
             .gt("id", value: id)
             .order("id", ascending: true)
             .limit(limit)
@@ -73,7 +73,7 @@ struct SupabaseAnnouncementRemote: AnnouncementRemote {
         let client = try authenticatedClient()
         var query = client
             .from("announcements")
-            .select("id,title,summary,content_format,body_markdown,expires_at,min_ios_build")
+            .select("id,title,summary,content_format,body_markdown,published_at,expires_at,min_ios_build")
             .lte("id", value: id)
             .eq("content_format", value: "markdown")
         if let before {
