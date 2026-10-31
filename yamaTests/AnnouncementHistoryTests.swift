@@ -97,8 +97,9 @@ struct AnnouncementHistoryTests {
         let folder = directory()
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = AnnouncementLocalStore(directory: folder)
+        let savedAnnouncements = [sample(1), sample(2)]
         try await store.update(userID: "offline-user") { state in
-            state.merge([sample(1), sample(2)])
+            state.merge(savedAnnouncements)
             state.recordAcknowledgement(1)
         }
 
