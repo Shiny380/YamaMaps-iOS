@@ -211,6 +211,28 @@ struct AnnouncementCoordinatorTests {
         #expect(try await store.read(userID: "sync-user").pendingAcknowledgements.isEmpty)
     }
 
+    @Test func reattachingShellRestoresSessionWithoutExtraDiscovery() async throws {
+        let folder = newFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let remote = AnnouncementRemoteStub()
+        remote.items = [sample(1)]
+
+        let coordinator = AnnouncementCoordinator(
+            userID: "reattached-user", installedBuild: 19,
+            store: AnnouncementLocalStore(directory: folder),
+            remote: remote, monitorNetwork: false
+        )
+        await coordinator.start(sessionReady: true)
+        #expect(remote.fetchedAfter == [0])
+
+        coordinator.stopMonitoring()
+        await coordinator.start(sessionReady: true)
+        #expect(remote.fetchedAfter == [0])
+
+        await coordinator.refreshOnRegionsPull()
+        #expect(remote.fetchedAfter == [0, 0])
+    }
+
     @Test func queuedAcknowledgementsSynchroniseInOrder() async throws {
         let folder = newFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
