@@ -166,15 +166,17 @@ final class AnnouncementCoordinator {
             while true {
                 let page = try await remote.fetchAnnouncements(after: scanCursor, limit: 20)
                 guard !page.isEmpty else { break }
-                cached = try await store.update(userID: userID) { $0.merge(page) }
-                publish()
-                scanCursor = page[page.count - 1].id
-
-                let blocked = page.contains { item in
+                // Only consume up through the first incompatible row.
+                let blockedIndex = page.firstIndex { item in
                     !item.isExpired(at: now()) &&
                         ((item.minimumIOSBuild ?? 0) > installedBuild || !item.isSupportedMarkdown)
                 }
-                if blocked || page.count < 20 { break }
+                let consumed = blockedIndex.map { Array(page.prefix($0 + 1)) } ?? page
+                cached = try await store.update(userID: userID) { $0.merge(consumed) }
+                publish()
+                scanCursor = page[page.count - 1].id
+
+                if blockedIndex != nil || page.count < 20 { break }
             }
         } catch {
             // Continue displaying cached announcements when offline.
