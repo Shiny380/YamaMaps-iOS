@@ -24,15 +24,29 @@ private struct AnnouncementAcknowledgement: Encodable {
 }
 
 /// Uses the existing Supabase session, token refresh and publishable key.
+enum AnnouncementAPIError: Error {
+    case wrongAccount
+}
+
 struct SupabaseAnnouncementRemote: AnnouncementRemote {
+    private let userID: String
     private let clientProvider: SupabaseClientProvider
 
-    init(clientProvider: SupabaseClientProvider = .shared) {
+    init(userID: String, clientProvider: SupabaseClientProvider = .shared) {
+        self.userID = userID
         self.clientProvider = clientProvider
     }
 
-    func readCursor() async throws -> Int {
+    private func authenticatedClient() throws -> SupabaseClient {
         let client = try clientProvider.requireClient()
+        guard client.auth.currentUser?.id.uuidString.lowercased() == userID.lowercased() else {
+            throw AnnouncementAPIError.wrongAccount
+        }
+        return client
+    }
+
+    func readCursor() async throws -> Int {
+        let client = try authenticatedClient()
         let rows: [AnnouncementCursorRow] = try await client
             .from("user_state")
             .select("last_read_announcement_id")
@@ -43,7 +57,7 @@ struct SupabaseAnnouncementRemote: AnnouncementRemote {
     }
 
     func fetchAnnouncements(after id: Int, limit: Int = 20) async throws -> [Announcement] {
-        let client = try clientProvider.requireClient()
+        let client = try authenticatedClient()
         return try await client
             .from("announcements")
             .select("id,title,summary,content_format,body_markdown,expires_at,min_ios_build")
@@ -55,7 +69,7 @@ struct SupabaseAnnouncementRemote: AnnouncementRemote {
     }
 
     func acknowledge(_ id: Int) async throws -> Int {
-        let client = try clientProvider.requireClient()
+        let client = try authenticatedClient()
         let cursor: Int = try await client
             .rpc("mark_announcement_read", params: AnnouncementAcknowledgement(announcementID: id))
             .execute()
