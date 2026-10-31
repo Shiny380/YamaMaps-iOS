@@ -50,7 +50,15 @@ final class AnnouncementCoordinator {
     }
 
     func start(sessionReady: Bool) async {
-        guard !started else { return }
+        if started {
+            // SwiftUI can remove and reattach the shell without recreating
+            // its @State coordinator. Restore session/ack monitoring, but do
+            // not treat reappearance as a new announcement discovery trigger.
+            self.sessionReady = sessionReady
+            startConnectivityMonitorIfNeeded()
+            await synchronisePending()
+            return
+        }
         started = true
         self.sessionReady = sessionReady
 
@@ -63,17 +71,19 @@ final class AnnouncementCoordinator {
             return
         }
 
-        if monitorNetwork {
-            connectivity = AnnouncementConnectivityMonitor { [weak self] in
-                Task { @MainActor [weak self] in
-                    // Network restoration retries queued read receipts only.
-                    await self?.synchronisePending()
-                }
-            }
-        }
+        startConnectivityMonitorIfNeeded()
 
         if self.sessionReady { await refresh() }
         hasCompletedStartupCheck = true
+    }
+
+    private func startConnectivityMonitorIfNeeded() {
+        guard monitorNetwork && connectivity == nil && cacheLoaded else { return }
+        connectivity = AnnouncementConnectivityMonitor { [weak self] in
+            Task { @MainActor [weak self] in
+                await self?.synchronisePending()
+            }
+        }
     }
 
     func updateSessionReady(_ ready: Bool) async {
