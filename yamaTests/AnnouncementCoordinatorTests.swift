@@ -135,7 +135,7 @@ struct AnnouncementCoordinatorTests {
             .read(userID: "pagination-user").announcements.map(\.id) == Array(1...23))
     }
 
-    @Test func aLaterForegroundRefreshDiscoversAnnouncementsAfterOfflineLaunch() async throws {
+    @Test func regionsRefreshFindsNewAnnouncementsButForegroundDoesNot() async throws {
         let folder = newFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let remote = AnnouncementRemoteStub()
@@ -151,9 +151,39 @@ struct AnnouncementCoordinatorTests {
         #expect(coordinator.currentAnnouncement == nil)
 
         remote.isOnline = true
-        await coordinator.applicationDidBecomeActive()
+        await coordinator.retryPendingAcknowledgementsOnForeground()
+        #expect(coordinator.currentAnnouncement == nil)
+        #expect(remote.fetchedAfter.isEmpty)
+
+        await coordinator.refreshOnRegionsPull()
         #expect(coordinator.currentAnnouncement?.id == 1)
         #expect(remote.fetchedAfter == [0])
+    }
+
+    @Test func foregroundOnlyRetriesQueuedAcknowledgements() async throws {
+        let folder = newFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = AnnouncementLocalStore(directory: folder)
+        let remote = AnnouncementRemoteStub()
+        remote.isOnline = false
+        let saved = sample(1)
+        try await store.update(userID: "sync-user") { $0.merge([saved]) }
+
+        let coordinator = AnnouncementCoordinator(
+            userID: "sync-user", installedBuild: 19,
+            store: store, remote: remote, monitorNetwork: false
+        )
+        await coordinator.start(sessionReady: true)
+        await coordinator.acknowledgeCurrent()
+        #expect(try await store.read(userID: "sync-user").pendingAcknowledgements == [1])
+
+        // Restored connectivity may upload a receipt, but must not check for
+        // newly published announcements until Regions is refreshed.
+        remote.isOnline = true
+        await coordinator.retryPendingAcknowledgementsOnForeground()
+        #expect(remote.acknowledged == [1])
+        #expect(remote.fetchedAfter.isEmpty)
+        #expect(try await store.read(userID: "sync-user").pendingAcknowledgements.isEmpty)
     }
 
     @Test func queuedAcknowledgementsSynchroniseInOrder() async throws {
