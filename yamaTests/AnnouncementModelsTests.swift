@@ -70,15 +70,30 @@ struct AnnouncementModelsTests {
         #expect(!make(3).isExpired(at: now))
     }
 
+    @Test func missingPublishedAtRemainsCompatibleWithOlderJSON() throws {
+        let legacy = Data("""
+        {"id":5,"title":"Older record","summary":"Existing cache",
+         "content_format":"markdown","body_markdown":"Hello",
+         "expires_at":null,"min_ios_build":null}
+        """.utf8)
+        let item = try JSONDecoder().decode(Announcement.self, from: legacy)
+        #expect(item.publishedAt == nil)
+        #expect(item.publicationDateLabel == nil)
+    }
+
     @Test func postgrestPayloadDecodesSnakeCase() throws {
         let response = Data("""
         {"id":12,"title":"Japan terrain","summary":"Terrain updated",
          "content_format":"markdown","body_markdown":"![Map](https://example.com/map.png)",
+         "published_at":"2026-10-31T02:00:00.123Z",
          "expires_at":null,"min_ios_build":19}
         """.utf8)
         let decoded = try JSONDecoder().decode(Announcement.self, from: response)
         #expect(decoded.id == 12)
         #expect(decoded.minimumIOSBuild == 19)
         #expect(decoded.isSupportedMarkdown)
+        #expect(decoded.publishedAt == "2026-10-31T02:00:00.123Z")
+        #expect(decoded.publishedDate != nil)
+        #expect(decoded.publicationDateLabel?.isEmpty == false)
     }
 }
