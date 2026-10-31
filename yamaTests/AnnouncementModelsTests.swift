@@ -88,7 +88,7 @@ struct AnnouncementModelsTests {
             announcements: [make(1), make(2, format: "html"), make(3)]
         )
         state.reconcileUnread(after: 1, with: [make(3)])
-        #expect(state.announcements.map(\\.id) == [1, 3])
+        #expect(state.announcements.map(\.id) == [1, 3])
         #expect(state.pendingAcknowledgements == [1])
         #expect(state.acknowledgedThrough == 1)
     }
