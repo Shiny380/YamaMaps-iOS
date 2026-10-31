@@ -168,19 +168,21 @@ struct AnnouncementCoordinatorTests {
         remote.isOnline = false
         try await store.update(userID: "write-user") { $0.merge([sample(1)]) }
 
-        // Make the directory unwritable by replacing it with a regular file.
-        try FileManager.default.removeItem(at: folder)
-        try Data("not a directory".utf8).write(to: folder)
-        defer { try? FileManager.default.removeItem(at: folder) }
-
-        // The cache can no longer be loaded, so the coordinator must not claim
-        // that the user acknowledged the message.
         let coordinator = AnnouncementCoordinator(
             userID: "write-user", installedBuild: 19,
             store: store, remote: remote, monitorNetwork: false
         )
         await coordinator.start(sessionReady: false)
-        #expect(coordinator.currentAnnouncement == nil)
+        #expect(coordinator.currentAnnouncement?.id == 1)
+
+        // Make the cache location unwritable after the message has loaded.
+        try FileManager.default.removeItem(at: folder)
+        try Data("not a directory".utf8).write(to: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        await coordinator.acknowledgeCurrent()
+        #expect(coordinator.currentAnnouncement?.id == 1)
+        #expect(coordinator.acknowledgementError != nil)
     }
 
     @Test func incompatibleFirstAnnouncementBlocksSubsequentNotices() async throws {
