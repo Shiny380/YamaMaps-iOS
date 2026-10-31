@@ -89,6 +89,7 @@ final class AnnouncementCoordinator {
     }
 
     func stopMonitoring() {
+        sessionReady = false
         connectivity?.stop()
         connectivity = nil
     }
