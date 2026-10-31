@@ -72,6 +72,7 @@ struct AnnouncementDetailSheetView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(20)
             }
+            .scrollIndicators(.visible, axes: .vertical)
             .scrollIndicatorsFlash(onAppear: true)
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 // Only show the hint when there is content below the viewport.
