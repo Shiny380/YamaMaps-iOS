@@ -13,6 +13,7 @@
 		A10000052FC91DAE009B15DA /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = A10000062FC91DAE009B15DA /* GoogleSignIn */; };
 		A10000072FC91DAE009B15DA /* MapLibre in Frameworks */ = {isa = PBXBuildFile; productRef = A10000082FC91DAE009B15DA /* MapLibre */; };
 		A10000092FC91DAE009B15DA /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = A100000A2FC91DAE009B15DA /* Supabase */; };
+		C10000012FC91DAE009B15DA /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = C10000032FC91DAE009B15DA /* MarkdownUI */; };
 		B20000012FC91DAE009B15DA /* Mantis in Frameworks */ = {isa = PBXBuildFile; productRef = B20000032FC91DAE009B15DA /* Mantis */; };
 		EEB37EE067CB112F4339E88A /* RouteRecordingLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DB2FF734905DBE3431EA43B /* RouteRecordingLiveActivityWidget.swift */; };
 /* End PBXBuildFile section */
@@ -108,6 +109,7 @@
 				A10000052FC91DAE009B15DA /* GoogleSignIn in Frameworks */,
 				A10000072FC91DAE009B15DA /* MapLibre in Frameworks */,
 				A10000092FC91DAE009B15DA /* Supabase in Frameworks */,
+				C10000012FC91DAE009B15DA /* MarkdownUI in Frameworks */,
 				B20000012FC91DAE009B15DA /* Mantis in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -223,6 +225,7 @@
 				A10000082FC91DAE009B15DA /* MapLibre */,
 				A100000A2FC91DAE009B15DA /* Supabase */,
 				B20000032FC91DAE009B15DA /* Mantis */,
+				C10000032FC91DAE009B15DA /* MarkdownUI */,
 			);
 			productName = yama;
 			productReference = 9A7CB2C82FC91DAE009B15DA /* yama.app */;
@@ -324,6 +327,7 @@
 				9AB745C22FCF7FDE00A2A68C /* XCLocalSwiftPackageReference "../maplibre-ios-local" */,
 				9A20728B2FF5F3C10008D8CD /* XCRemoteSwiftPackageReference "supabase-swift" */,
 				B20000022FC91DAE009B15DA /* XCRemoteSwiftPackageReference "Mantis" */,
+				C10000022FC91DAE009B15DA /* XCRemoteSwiftPackageReference "swift-markdown-ui" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 9A7CB2C92FC91DAE009B15DA /* Products */;
@@ -832,6 +836,14 @@
 				version = 3.1.0;
 			};
 		};
+		C10000022FC91DAE009B15DA /* XCRemoteSwiftPackageReference "swift-markdown-ui" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/gonzalezreal/swift-markdown-ui";
+			requirement = {
+				kind = exactVersion;
+				version = 2.4.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -854,6 +866,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = B20000022FC91DAE009B15DA /* XCRemoteSwiftPackageReference "Mantis" */;
 			productName = Mantis;
+		};
+		C10000032FC91DAE009B15DA /* MarkdownUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C10000022FC91DAE009B15DA /* XCRemoteSwiftPackageReference "swift-markdown-ui" */;
+			productName = MarkdownUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
