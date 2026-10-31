@@ -1,66 +1,85 @@
 import MarkdownUI
 import SwiftUI
 
-/// Reused by the automatic popup now and announcement history in slice 2.
+/// Automatic announcements keep their Next/Done acknowledgement behaviour.
 struct AnnouncementSheetView: View {
     @Bindable var coordinator: AnnouncementCoordinator
 
     var body: some View {
+        if let announcement = coordinator.currentAnnouncement {
+            AnnouncementDetailSheetView(
+                announcement: announcement,
+                actionTitle: coordinator.hasNext ? "Next" : "Done",
+                onAction: {
+                    Task { await coordinator.acknowledgeCurrent() }
+                },
+                onDismiss: coordinator.dismiss,
+                isSaving: coordinator.isAcknowledging,
+                errorMessage: coordinator.acknowledgementError
+            )
+        }
+    }
+}
+
+/// The same native Markdown sheet is used by Settings history, in read-only mode.
+struct AnnouncementDetailSheetView: View {
+    let announcement: Announcement
+    let actionTitle: String
+    let onAction: () -> Void
+    let onDismiss: () -> Void
+    var isSaving = false
+    var errorMessage: String?
+
+    var body: some View {
         VStack(spacing: 0) {
-            if let announcement = coordinator.currentAnnouncement {
-                HStack(alignment: .top, spacing: 12) {
-                    Text(announcement.title)
-                        .font(.title2.weight(.semibold))
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(alignment: .top, spacing: 12) {
+                Text(announcement.title)
+                    .font(.title2.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Button {
-                        coordinator.dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.headline)
-                            .frame(width: 32, height: 32)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Dismiss announcement")
-                    .disabled(coordinator.isAcknowledging)
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .font(.headline)
+                        .frame(width: 32, height: 32)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-
-                Divider()
-
-                ScrollView {
-                    Markdown(announcement.bodyMarkdown ?? announcement.summary)
-                        .markdownTheme(.gitHub)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(20)
-                }
-                .id(announcement.id)
-
-                Divider()
-
-                HStack(spacing: 12) {
-                    if let message = coordinator.acknowledgementError {
-                        Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        Spacer()
-                    }
-
-                    Button(coordinator.hasNext ? "Next" : "Done") {
-                        Task { await coordinator.acknowledgeCurrent() }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(coordinator.isAcknowledging)
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss announcement")
+                .disabled(isSaving)
             }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+
+            Divider()
+
+            ScrollView {
+                Markdown(announcement.bodyMarkdown ?? announcement.summary)
+                    .markdownTheme(.gitHub)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(20)
+            }
+            .id(announcement.id)
+
+            Divider()
+
+            HStack(spacing: 12) {
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Spacer()
+                }
+
+                Button(actionTitle, action: onAction)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(isSaving)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(coordinator.isAcknowledging)
+        .interactiveDismissDisabled(isSaving)
     }
 }
