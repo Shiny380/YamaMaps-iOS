@@ -79,8 +79,10 @@ final class AnnouncementCoordinator {
 
     func updateSessionReady(_ ready: Bool) async {
         sessionReady = ready
-        if ready && cacheLoaded {
-            await refresh()
+        // Session recovery may upload queued receipts, but must not discover
+        // new announcements outside launch or a manual Regions refresh.
+        if ready {
+            await synchronisePending()
         }
     }
 
