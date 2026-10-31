@@ -4,6 +4,10 @@ import Foundation
 /// Serialises local read/write operations and writes a complete snapshot atomically.
 /// Data is scoped by the authenticated user, never shared between signed-in accounts.
 actor AnnouncementLocalStore {
+    // Both the popup and Settings history must serialize updates to the same
+    // on-disk snapshot. Separate actor instances could lose acknowledgements.
+    nonisolated static let shared = AnnouncementLocalStore()
+
     private let directory: URL
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
@@ -31,6 +35,7 @@ actor AnnouncementLocalStore {
     ) throws -> AnnouncementCacheState {
         var state = try read(userID: userID)
         change(&state)
+        state.revision = (state.revision ?? 0) + 1
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let data = try encoder.encode(state)
         try data.write(to: fileURL(for: userID), options: .atomic)
