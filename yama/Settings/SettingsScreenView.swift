@@ -390,6 +390,7 @@ struct SettingsScreenView: View {
                         .foregroundStyle(.secondary)
                 }
             )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(state.userID == nil)
