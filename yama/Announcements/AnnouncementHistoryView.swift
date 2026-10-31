@@ -1,0 +1,80 @@
+import SwiftUI
+
+/// Settings -> Previous Announcements. Rows are newest first and load more
+/// as the last visible row appears; cached rows remain readable offline.
+@MainActor
+struct AnnouncementHistoryView: View {
+    @State private var history: AnnouncementHistoryController
+    @State private var selectedAnnouncement: Announcement?
+
+    init(userID: String) {
+        _history = State(initialValue: AnnouncementHistoryController(userID: userID))
+    }
+
+    var body: some View {
+        List {
+            ForEach(history.announcements) { announcement in
+                Button {
+                    selectedAnnouncement = announcement
+                } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(announcement.title)
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                            Text(announcement.summary)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.vertical, 4)
+                }
+                .buttonStyle(.plain)
+                .onAppear {
+                    Task { await history.loadMoreIfNeeded(visibleID: announcement.id) }
+                }
+            }
+
+            if history.isLoading {
+                HStack {
+                    Spacer()
+                    ProgressView()
+                    Spacer()
+                }
+                .listRowSeparator(.hidden)
+            } else if let errorMessage = history.errorMessage {
+                VStack(alignment: .center, spacing: 8) {
+                    Text(errorMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Button("Retry") {
+                        Task { await history.retry() }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .listRowSeparator(.hidden)
+            } else if history.announcements.isEmpty {
+                Text("No previous announcements")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .listRowSeparator(.hidden)
+            }
+        }
+        .navigationTitle("Previous Announcements")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await history.start() }
+        .sheet(item: $selectedAnnouncement) { announcement in
+            AnnouncementDetailSheetView(
+                announcement: announcement,
+                actionTitle: "Close",
+                onAction: { selectedAnnouncement = nil },
+                onDismiss: { selectedAnnouncement = nil }
+            )
+        }
+    }
+}
