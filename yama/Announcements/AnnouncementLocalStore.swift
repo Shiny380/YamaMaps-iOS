@@ -27,7 +27,7 @@ actor AnnouncementLocalStore {
     @discardableResult
     func update(
         userID: String,
-        _ change: (inout AnnouncementCacheState) -> Void
+        _ change: @Sendable (inout AnnouncementCacheState) -> Void
     ) throws -> AnnouncementCacheState {
         var state = try read(userID: userID)
         change(&state)
