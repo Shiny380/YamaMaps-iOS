@@ -37,14 +37,14 @@ final class AnnouncementCoordinator {
         userID: String,
         installedBuild: Int = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0,
         store: AnnouncementLocalStore = AnnouncementLocalStore(),
-        remote: any AnnouncementRemote = SupabaseAnnouncementRemote(),
+        remote: (any AnnouncementRemote)? = nil,
         monitorNetwork: Bool = true,
-        now: @escaping () -> Date = Date.init
+        now: @escaping () -> Date = { Date() }
     ) {
         self.userID = userID
         self.installedBuild = installedBuild
         self.store = store
-        self.remote = remote
+        self.remote = remote ?? SupabaseAnnouncementRemote(userID: userID)
         self.monitorNetwork = monitorNetwork
         self.now = now
     }
