@@ -122,7 +122,6 @@ final class AnnouncementCoordinator {
             acceptCacheSnapshot(try await store.update(userID: userID) {
                 $0.recordAcknowledgement(item.id)
             })
-            publish()
             Task { await synchronisePending() }
         } catch {
             acknowledgementError = "Unable to save this announcement as read. Try again."
@@ -140,7 +139,6 @@ final class AnnouncementCoordinator {
             acceptCacheSnapshot(try await store.update(userID: userID) {
                 $0.confirmServerCursor(serverCursor)
             })
-            publish()
 
             // Re-read after every request: the user may acknowledge another
             // announcement while an earlier RPC is in flight.
@@ -149,7 +147,6 @@ final class AnnouncementCoordinator {
                 acceptCacheSnapshot(try await store.update(userID: userID) {
                     $0.confirmServerCursor(confirmed)
                 })
-                publish()
             }
         } catch {
             // Preserve durable receipts for foreground, sign-in, or
@@ -172,7 +169,6 @@ final class AnnouncementCoordinator {
             acceptCacheSnapshot(try await store.update(userID: userID) {
                 $0.confirmServerCursor(serverCursor)
             })
-            publish()
 
             // This scan cursor is NOT the acknowledgement cursor.
             // It advances by the last fetched ID, including filtered entries.
@@ -188,11 +184,13 @@ final class AnnouncementCoordinator {
                 let consumed = blockedIndex.map { Array(page.prefix($0 + 1)) } ?? page
                 // Persist each page, but present only after the scan finishes
                 // so Next/Done reflects the complete fetched queue.
-                acceptCacheSnapshot(try await store.update(userID: userID) { $0.merge(consumed) }
+                acceptCacheSnapshot(try await store.update(userID: userID) {
+                    $0.merge(consumed)
+                })
                 scanCursor = page[page.count - 1].id
 
                 if blockedIndex != nil || page.count < 20 { break }
-            })
+            }
         } catch {
             // Continue displaying cached announcements when offline.
         }
