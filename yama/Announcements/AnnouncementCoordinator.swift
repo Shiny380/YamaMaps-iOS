@@ -36,7 +36,7 @@ final class AnnouncementCoordinator {
     init(
         userID: String,
         installedBuild: Int = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0,
-        store: AnnouncementLocalStore = AnnouncementLocalStore(),
+        store: AnnouncementLocalStore = .shared,
         remote: (any AnnouncementRemote)? = nil,
         monitorNetwork: Bool = true,
         now: @escaping () -> Date = { Date() }
@@ -55,9 +55,8 @@ final class AnnouncementCoordinator {
         self.sessionReady = sessionReady
 
         do {
-            cached = try await store.read(userID: userID)
+            acceptCacheSnapshot(try await store.read(userID: userID))
             cacheLoaded = true
-            publish()
         } catch {
             // Do not replace inaccessible persisted state with a blank cursor.
             hasCompletedStartupCheck = true
@@ -120,9 +119,9 @@ final class AnnouncementCoordinator {
 
         do {
             // Atomic local persistence is the commit point. Never wait for the RPC.
-            cached = try await store.update(userID: userID) {
+            acceptCacheSnapshot(try await store.update(userID: userID) {
                 $0.recordAcknowledgement(item.id)
-            }
+            })
             publish()
             Task { await synchronisePending() }
         } catch {
@@ -138,18 +137,18 @@ final class AnnouncementCoordinator {
 
         do {
             let serverCursor = try await remote.readCursor()
-            cached = try await store.update(userID: userID) {
+            acceptCacheSnapshot(try await store.update(userID: userID) {
                 $0.confirmServerCursor(serverCursor)
-            }
+            })
             publish()
 
             // Re-read after every request: the user may acknowledge another
             // announcement while an earlier RPC is in flight.
             while let id = cached.pendingAcknowledgements.first {
                 let confirmed = try await remote.acknowledge(id)
-                cached = try await store.update(userID: userID) {
+                acceptCacheSnapshot(try await store.update(userID: userID) {
                     $0.confirmServerCursor(confirmed)
-                }
+                })
                 publish()
             }
         } catch {
@@ -170,9 +169,9 @@ final class AnnouncementCoordinator {
 
         do {
             let serverCursor = try await remote.readCursor()
-            cached = try await store.update(userID: userID) {
+            acceptCacheSnapshot(try await store.update(userID: userID) {
                 $0.confirmServerCursor(serverCursor)
-            }
+            })
             publish()
 
             // This scan cursor is NOT the acknowledgement cursor.
@@ -189,14 +188,22 @@ final class AnnouncementCoordinator {
                 let consumed = blockedIndex.map { Array(page.prefix($0 + 1)) } ?? page
                 // Persist each page, but present only after the scan finishes
                 // so Next/Done reflects the complete fetched queue.
-                cached = try await store.update(userID: userID) { $0.merge(consumed) }
+                acceptCacheSnapshot(try await store.update(userID: userID) { $0.merge(consumed) }
                 scanCursor = page[page.count - 1].id
 
                 if blockedIndex != nil || page.count < 20 { break }
-            }
+            })
         } catch {
             // Continue displaying cached announcements when offline.
         }
+    }
+
+    private func acceptCacheSnapshot(_ updated: AnnouncementCacheState) {
+        // Awaited actor calls can resume out of order on MainActor. Never
+        // regress the UI to a snapshot predating a later local acknowledgement.
+        guard (updated.revision ?? 0) >= (cached.revision ?? 0) else { return }
+        cached = updated
+        publish()
     }
 
     private func publish() {
