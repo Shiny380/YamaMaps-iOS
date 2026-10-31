@@ -317,7 +317,7 @@ private struct MapScreenRouteView: View {
 private struct MainMenuShellView: View {
     let controller: MapShellController
     let canStartTutorials: Bool
-    let onRefreshAnnouncements: () async -> Void
+    let onRefreshAnnouncements: @MainActor () async -> Void
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onSignOut: () async -> Void
 
