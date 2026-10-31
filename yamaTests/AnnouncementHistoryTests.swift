@@ -61,18 +61,18 @@ struct AnnouncementHistoryTests {
         let store = AnnouncementLocalStore(directory: folder)
         let remote = HistoryRemoteStub()
         remote.cursor = 45
-        remote.items = (1...45).map(sample)
+        remote.items = (1...45).map { sample($0) }
 
         let history = AnnouncementHistoryController(
             userID: "history-user", store: store, remote: remote
         )
         await history.start()
-        #expect(history.announcements.map(\.id) == Array(26...45).reversed())
+        #expect(history.announcements.map(\.id) == Array((26...45).reversed()))
         #expect(history.hasMore)
         await history.loadMore()
-        #expect(history.announcements.map(\.id) == Array(6...45).reversed())
+        #expect(history.announcements.map(\.id) == Array((6...45).reversed()))
         await history.loadMore()
-        #expect(history.announcements.map(\.id) == Array(1...45).reversed())
+        #expect(history.announcements.map(\.id) == Array((1...45).reversed()))
         #expect(!history.hasMore)
         #expect(remote.pageRequests == [nil, 26, 6])
         #expect(remote.acknowledgements.isEmpty)
@@ -88,7 +88,7 @@ struct AnnouncementHistoryTests {
             remote: remote
         )
         await offline.start()
-        #expect(offline.announcements.map(\.id) == Array(1...45).reversed())
+        #expect(offline.announcements.map(\.id) == Array((1...45).reversed()))
         #expect(offline.errorMessage != nil)
         #expect(remote.acknowledgements.isEmpty)
     }
@@ -123,7 +123,7 @@ struct AnnouncementHistoryTests {
     }
 
     @Test func nextPageCursorUsesLastFetchedIDOnlyForFullPage() {
-        let page = (1...20).reversed().map(sample)
+        let page = (1...20).reversed().map { sample($0) }
         #expect(historyNextBeforeID(page, limit: 20) == 1)
         #expect(historyNextBeforeID(Array(page.dropLast()), limit: 20) == nil)
         #expect(historyNextBeforeID([], limit: 20) == nil)
