@@ -121,6 +121,27 @@ struct AnnouncementCoordinatorTests {
             .read(userID: "pagination-user").announcements.map(\.id) == Array(1...23))
     }
 
+    @Test func aLaterForegroundRefreshDiscoversAnnouncementsAfterOfflineLaunch() async throws {
+        let folder = newFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let remote = AnnouncementRemoteStub()
+        remote.isOnline = false
+        remote.items = [sample(1)]
+
+        let coordinator = AnnouncementCoordinator(
+            userID: "offline-user", installedBuild: 19,
+            store: AnnouncementLocalStore(directory: folder),
+            remote: remote, monitorNetwork: false
+        )
+        await coordinator.start(sessionReady: true)
+        #expect(coordinator.currentAnnouncement == nil)
+
+        remote.isOnline = true
+        await coordinator.applicationDidBecomeActive()
+        #expect(coordinator.currentAnnouncement?.id == 1)
+        #expect(remote.fetchedAfter == [0])
+    }
+
     @Test func incompatibleFirstAnnouncementBlocksSubsequentNotices() async throws {
         let folder = newFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
