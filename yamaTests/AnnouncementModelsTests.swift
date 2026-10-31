@@ -81,6 +81,18 @@ struct AnnouncementModelsTests {
         #expect(item.publicationDateLabel == nil)
     }
 
+    @Test func authoritativeScanRemovesStaleUnreadWithoutDiscardingAcknowledgedHistory() {
+        var state = AnnouncementCacheState(
+            acknowledgedThrough: 1,
+            pendingAcknowledgements: [1],
+            announcements: [make(1), make(2, format: "html"), make(3)]
+        )
+        state.reconcileUnread(after: 1, with: [make(3)])
+        #expect(state.announcements.map(\\.id) == [1, 3])
+        #expect(state.pendingAcknowledgements == [1])
+        #expect(state.acknowledgedThrough == 1)
+    }
+
     @Test func staleStoreSnapshotsCannotRegressAnnouncementUIState() {
         var current = AnnouncementCacheState()
         current.revision = 3
