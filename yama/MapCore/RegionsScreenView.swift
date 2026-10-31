@@ -3,13 +3,13 @@ import SwiftUI
 @MainActor
 struct RegionsScreenView: View {
     let controller: MapShellController
-    let onRefreshAnnouncements: () async -> Void
+    let onRefreshAnnouncements: @MainActor () async -> Void
 
     @State private var selectedRegionInfo: NavRegion?
 
     init(
         controller: MapShellController,
-        onRefreshAnnouncements: @escaping () async -> Void = {}
+        onRefreshAnnouncements: @MainActor @escaping () async -> Void = {}
     ) {
         self.controller = controller
         self.onRefreshAnnouncements = onRefreshAnnouncements
@@ -99,7 +99,7 @@ private struct RegionsTabPicker: View {
 private struct RegionsOnlineContentView: View {
     let controller: MapShellController
     let onRegionInfoSelected: (NavRegion) -> Void
-    let onRefresh: () async -> Void
+    let onRefresh: @MainActor () async -> Void
     @AppStorage(MapUIPreferencesStore.regionNameModeKey) private var regionNameMode: RegionNameDisplayMode = .nativeEnglish
     @AppStorage(MapUIPreferencesStore.regionShowFlagsKey) private var showRegionFlags = true
     @State private var isReorderingPins = false
