@@ -60,15 +60,13 @@ struct AnnouncementDetailSheetView: View {
 
             ScrollView {
                 Markdown(announcement.bodyMarkdown ?? announcement.summary)
-                    .markdownTheme(.gitHub)
-                    // The GitHub theme hardcodes 16pt at its root.
-                    // Override its base style to 18pt, retaining relative
-                    // heading sizes and Dynamic Type scaling.
-                    .markdownTextStyle(\.text) {
+                    // Use an 18pt base while preserving GitHub block styles,
+                    // relative heading sizes and Dynamic Type scaling.
+                    .markdownTheme(.gitHub.text {
                         FontSize(18)
                         ForegroundColor(.primary)
                         BackgroundColor(.clear)
-                    }
+                    })
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(20)
             }
