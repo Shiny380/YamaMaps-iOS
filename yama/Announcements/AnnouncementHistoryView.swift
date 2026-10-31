@@ -35,8 +35,17 @@ struct AnnouncementHistoryView: View {
                     .padding(.vertical, 4)
                 }
                 .buttonStyle(.plain)
-                .onAppear {
-                    Task { await history.loadMoreIfNeeded(visibleID: announcement.id) }
+            }
+
+            if history.hasMore {
+                HStack {
+                    Spacer()
+                    ProgressView()
+                    Spacer()
+                }
+                .listRowSeparator(.hidden)
+                .task(id: history.nextPageID) {
+                    await history.loadMore()
                 }
             }
 
