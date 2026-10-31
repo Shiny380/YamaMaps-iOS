@@ -57,6 +57,9 @@ nonisolated struct AnnouncementCacheState: Codable, Equatable, Sendable {
     var acknowledgedThrough = 0
     var pendingAcknowledgements: [Int] = []
     var announcements: [Announcement] = []
+    /// Monotonic local revision prevents out-of-order asynchronous UI snapshots.
+    /// Optional so existing cache JSON remains decodable.
+    var revision: Int? = nil
 
     mutating func recordAcknowledgement(_ id: Int) {
         guard id > acknowledgedThrough else { return }
