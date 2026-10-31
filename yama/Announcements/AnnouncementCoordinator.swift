@@ -67,7 +67,8 @@ final class AnnouncementCoordinator {
         if monitorNetwork {
             connectivity = AnnouncementConnectivityMonitor { [weak self] in
                 Task { @MainActor [weak self] in
-                    await self?.refresh()
+                    // Network restoration retries queued read receipts only.
+                    await self?.synchronisePending()
                 }
             }
         }
@@ -83,9 +84,16 @@ final class AnnouncementCoordinator {
         }
     }
 
-    func applicationDidBecomeActive() async {
-        guard cacheLoaded && sessionReady else { return }
+    /// A user-initiated Regions pull-to-refresh is the only post-launch
+    /// trigger for checking whether new announcements have been published.
+    func refreshOnRegionsPull() async {
         await refresh()
+    }
+
+    /// Foregrounding does not check for new announcements; it only uploads
+    /// acknowledgements already committed to the local offline queue.
+    func retryPendingAcknowledgementsOnForeground() async {
+        await synchronisePending()
     }
 
     func stopMonitoring() {
@@ -121,7 +129,8 @@ final class AnnouncementCoordinator {
     }
 
     func synchronisePending() async {
-        guard cacheLoaded && sessionReady && !isSyncing else { return }
+        guard cacheLoaded && sessionReady && !isSyncing,
+              !cached.pendingAcknowledgements.isEmpty else { return }
         isSyncing = true
         defer { isSyncing = false }
 
@@ -142,8 +151,8 @@ final class AnnouncementCoordinator {
                 publish()
             }
         } catch {
-            // Keep the durable queue. Foreground, session recovery or a network
-            // transition will retry without interrupting the user.
+            // Preserve durable receipts for foreground, sign-in, or
+            // connectivity-driven acknowledgement-only retries.
         }
     }
 
@@ -203,9 +212,8 @@ final class AnnouncementCoordinator {
     }
 }
 
-/// NWPathMonitor runs only while the authenticated app shell is alive.
-/// iOS cannot guarantee execution after force-quit; the queue survives and
-/// synchronises at the next launch/foreground.
+/// Only retries unsent acknowledgements; never fetches new announcements.
+/// The queue survives force-quit and syncs at the next eligible opportunity.
 private final class AnnouncementConnectivityMonitor {
     private let monitor = NWPathMonitor()
 
