@@ -77,6 +77,15 @@ nonisolated struct AnnouncementCacheState: Codable, Equatable, Sendable {
         for item in fetched { byID[item.id] = item }
         announcements = byID.values.sorted { $0.id < $1.id }
     }
+
+    /// After a successful complete server scan, forget unpublished/inactive
+    /// unread rows that were previously cached. Never remove acknowledged
+    /// history, including receipts committed during the network request.
+    mutating func reconcileUnread(after scanStartID: Int, with fetched: [Announcement]) {
+        let protectedThrough = max(scanStartID, acknowledgedThrough)
+        announcements.removeAll { $0.id > protectedThrough }
+        merge(fetched)
+    }
 }
 
 /// Actor operations may resume on MainActor in a different order from their
