@@ -182,11 +182,11 @@ final class AnnouncementCoordinator {
                         ((item.minimumIOSBuild ?? 0) > installedBuild || !item.isSupportedMarkdown)
                 }
                 let consumed = blockedIndex.map { Array(page.prefix($0 + 1)) } ?? page
-                // Persist each page, but present only after the scan finishes
-                // so Next/Done reflects the complete fetched queue.
+                // Persist each page for offline recovery, but don't update
+                // the sheet's Next/Done state until the scan completes.
                 acceptCacheSnapshot(try await store.update(userID: userID) {
                     $0.merge(consumed)
-                })
+                }, publishChanges: false)
                 scanCursor = page[page.count - 1].id
 
                 if blockedIndex != nil || page.count < 20 { break }
@@ -196,12 +196,17 @@ final class AnnouncementCoordinator {
         }
     }
 
-    private func acceptCacheSnapshot(_ updated: AnnouncementCacheState) {
+    private func acceptCacheSnapshot(
+        _ updated: AnnouncementCacheState,
+        publishChanges: Bool = true
+    ) {
         // Awaited actor calls can resume out of order on MainActor. Never
         // regress the UI to a snapshot predating a later local acknowledgement.
         guard (updated.revision ?? 0) >= (cached.revision ?? 0) else { return }
         cached = updated
-        publish()
+        if publishChanges {
+            publish()
+        }
     }
 
     private func publish() {
