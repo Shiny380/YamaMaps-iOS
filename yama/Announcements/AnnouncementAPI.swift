@@ -4,6 +4,7 @@ import Supabase
 protocol AnnouncementRemote {
     func readCursor() async throws -> Int
     func fetchAnnouncements(after id: Int, limit: Int) async throws -> [Announcement]
+    func fetchHistory(through id: Int, before: Int?, limit: Int) async throws -> [Announcement]
     func acknowledge(_ id: Int) async throws -> Int
 }
 
@@ -63,6 +64,23 @@ struct SupabaseAnnouncementRemote: AnnouncementRemote {
             .select("id,title,summary,content_format,body_markdown,expires_at,min_ios_build")
             .gt("id", value: id)
             .order("id", ascending: true)
+            .limit(limit)
+            .execute()
+            .value
+    }
+
+    func fetchHistory(through id: Int, before: Int? = nil, limit: Int = 20) async throws -> [Announcement] {
+        let client = try authenticatedClient()
+        var query = client
+            .from("announcements")
+            .select("id,title,summary,content_format,body_markdown,expires_at,min_ios_build")
+            .lte("id", value: id)
+            .eq("content_format", value: "markdown")
+        if let before {
+            query = query.lt("id", value: before)
+        }
+        return try await query
+            .order("id", ascending: false)
             .limit(limit)
             .execute()
             .value
