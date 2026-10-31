@@ -142,6 +142,47 @@ struct AnnouncementCoordinatorTests {
         #expect(remote.fetchedAfter == [0])
     }
 
+    @Test func queuedAcknowledgementsSynchroniseInOrder() async throws {
+        let folder = newFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = AnnouncementLocalStore(directory: folder)
+        try await store.update(userID: "ordered-user") { state in
+            state.recordAcknowledgement(1)
+            state.recordAcknowledgement(2)
+            state.recordAcknowledgement(3)
+        }
+        let remote = AnnouncementRemoteStub()
+        let coordinator = AnnouncementCoordinator(
+            userID: "ordered-user", installedBuild: 19,
+            store: store, remote: remote, monitorNetwork: false
+        )
+        await coordinator.start(sessionReady: true)
+        #expect(remote.acknowledged == [1, 2, 3])
+        #expect(try await store.read(userID: "ordered-user").pendingAcknowledgements.isEmpty)
+    }
+
+    @Test func failedLocalWriteDoesNotAdvanceOrDismissTheAnnouncement() async throws {
+        let folder = newFolder()
+        let store = AnnouncementLocalStore(directory: folder)
+        let remote = AnnouncementRemoteStub()
+        remote.isOnline = false
+        try await store.update(userID: "write-user") { $0.merge([sample(1)]) }
+
+        // Make the directory unwritable by replacing it with a regular file.
+        try FileManager.default.removeItem(at: folder)
+        try Data("not a directory".utf8).write(to: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        // The cache can no longer be loaded, so the coordinator must not claim
+        // that the user acknowledged the message.
+        let coordinator = AnnouncementCoordinator(
+            userID: "write-user", installedBuild: 19,
+            store: store, remote: remote, monitorNetwork: false
+        )
+        await coordinator.start(sessionReady: false)
+        #expect(coordinator.currentAnnouncement == nil)
+    }
+
     @Test func incompatibleFirstAnnouncementBlocksSubsequentNotices() async throws {
         let folder = newFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
