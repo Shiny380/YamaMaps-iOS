@@ -30,6 +30,8 @@ struct AnnouncementDetailSheetView: View {
     var isSaving = false
     var errorMessage: String?
 
+    @State private var hasContentBelow = false
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
@@ -70,7 +72,33 @@ struct AnnouncementDetailSheetView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(20)
             }
+            .scrollIndicatorsFlash(onAppear: true)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                // Only show the hint when there is content below the viewport.
+                // The small tolerance prevents a fade from lingering at the end.
+                geometry.visibleRect.maxY < geometry.contentSize.height - 2
+            } action: { _, canScrollDown in
+                hasContentBelow = canScrollDown
+            }
+            .overlay(alignment: .bottom) {
+                if hasContentBelow {
+                    LinearGradient(
+                        colors: [
+                            Color(uiColor: .systemBackground).opacity(0),
+                            Color(uiColor: .systemBackground)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 28)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
             .id(announcement.id)
+            .onChange(of: announcement.id) { _, _ in
+                hasContentBelow = false
+            }
 
             Divider()
 
