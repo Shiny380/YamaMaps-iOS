@@ -90,7 +90,7 @@ nonisolated struct AnnouncementCacheState: Codable, Equatable, Sendable {
 
 /// Actor operations may resume on MainActor in a different order from their
 /// durable writes. Accept only snapshots at least as recent as the current UI.
-func shouldAcceptCacheSnapshot(
+nonisolated func shouldAcceptCacheSnapshot(
     current: AnnouncementCacheState,
     incoming: AnnouncementCacheState
 ) -> Bool {
@@ -99,7 +99,7 @@ func shouldAcceptCacheSnapshot(
 
 /// Stop at the first incompatible or as-yet-unsupported entry. Expired rows can
 /// be skipped; the server RPC also skips those gaps when acknowledging.
-func pendingMarkdownAnnouncements(
+nonisolated func pendingMarkdownAnnouncements(
     state: AnnouncementCacheState,
     installedBuild: Int,
     now: Date = Date()
