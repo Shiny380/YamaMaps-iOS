@@ -37,7 +37,9 @@ struct AnnouncementHistoryView: View {
                 .buttonStyle(.plain)
             }
 
-            if history.hasMore {
+            if history.hasMore && history.errorMessage == nil {
+                // Keep the footer mounted while loading: removing it would
+                // cancel the pagination task before the request completes.
                 HStack {
                     Spacer()
                     ProgressView()
@@ -47,9 +49,7 @@ struct AnnouncementHistoryView: View {
                 .task(id: history.nextPageID) {
                     await history.loadMore()
                 }
-            }
-
-            if history.isLoading {
+            } else if history.isLoading {
                 HStack {
                     Spacer()
                     ProgressView()
