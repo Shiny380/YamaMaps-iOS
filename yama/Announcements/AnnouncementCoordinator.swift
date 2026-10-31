@@ -150,7 +150,10 @@ final class AnnouncementCoordinator {
     private func refresh() async {
         guard cacheLoaded && sessionReady && !isRefreshing else { return }
         isRefreshing = true
-        defer { isRefreshing = false }
+        defer {
+            isRefreshing = false
+            publish()
+        }
 
         await synchronisePending()
 
@@ -173,8 +176,9 @@ final class AnnouncementCoordinator {
                         ((item.minimumIOSBuild ?? 0) > installedBuild || !item.isSupportedMarkdown)
                 }
                 let consumed = blockedIndex.map { Array(page.prefix($0 + 1)) } ?? page
+                // Persist each page, but present only after the scan finishes
+                // so Next/Done reflects the complete fetched queue.
                 cached = try await store.update(userID: userID) { $0.merge(consumed) }
-                publish()
                 scanCursor = page[page.count - 1].id
 
                 if blockedIndex != nil || page.count < 20 { break }
