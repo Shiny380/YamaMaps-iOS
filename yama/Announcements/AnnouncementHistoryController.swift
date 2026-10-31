@@ -75,7 +75,13 @@ final class AnnouncementHistoryController {
         do {
             if reset {
                 // An offline acknowledgement can exceed the last server cursor.
-                upperBound = max(upperBound, try await remote.readCursor())
+                let serverCursor = try await remote.readCursor()
+                // Persist the server-confirmed cursor for later offline history
+                // without submitting any acknowledgement RPC.
+                let state = try await store.update(userID: userID) {
+                    $0.confirmServerCursor(serverCursor)
+                }
+                upperBound = max(upperBound, state.acknowledgedThrough)
             }
             guard upperBound > 0 else {
                 if reset { announcements = [] }
