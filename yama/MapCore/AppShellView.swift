@@ -82,7 +82,7 @@ struct AppShellView: View {
                 return
             }
             Task {
-                await announcementCoordinator.applicationDidBecomeActive()
+                await announcementCoordinator.retryPendingAcknowledgementsOnForeground()
                 await controller.refreshSubscriptionsOnForeground()
                 await controller.refreshEntitlementsIfNeeded()
                 await controller.reconcileActivityCloud()
@@ -140,6 +140,7 @@ private struct AppShellRouteHostView: View {
             MainMenuShellView(
                 controller: controller,
                 canStartTutorials: announcements.canStartTutorials,
+                onRefreshAnnouncements: { await announcements.refreshOnRegionsPull() },
                 onSubmitFeedback: onSubmitFeedback,
                 onSignOut: onSignOut
             )
@@ -316,6 +317,7 @@ private struct MapScreenRouteView: View {
 private struct MainMenuShellView: View {
     let controller: MapShellController
     let canStartTutorials: Bool
+    let onRefreshAnnouncements: () async -> Void
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
     let onSignOut: () async -> Void
 
@@ -345,7 +347,10 @@ private struct MainMenuShellView: View {
                 value: MainMenuTab.regions
             ) {
                 MainMenuNavigationContainer {
-                    RegionsScreenView(controller: controller)
+                    RegionsScreenView(
+                        controller: controller,
+                        onRefreshAnnouncements: onRefreshAnnouncements
+                    )
                 }
             }
 
