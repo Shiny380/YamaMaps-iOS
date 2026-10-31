@@ -160,6 +160,29 @@ struct AnnouncementCoordinatorTests {
         #expect(remote.fetchedAfter == [0])
     }
 
+    @Test func sessionRecoveryDoesNotFetchNewAnnouncements() async throws {
+        let folder = newFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let remote = AnnouncementRemoteStub()
+        remote.items = [sample(1)]
+
+        let coordinator = AnnouncementCoordinator(
+            userID: "recovery-user", installedBuild: 19,
+            store: AnnouncementLocalStore(directory: folder),
+            remote: remote, monitorNetwork: false
+        )
+        await coordinator.start(sessionReady: false)
+        #expect(remote.fetchedAfter.isEmpty)
+
+        await coordinator.updateSessionReady(true)
+        #expect(remote.fetchedAfter.isEmpty)
+        #expect(coordinator.currentAnnouncement == nil)
+
+        await coordinator.refreshOnRegionsPull()
+        #expect(remote.fetchedAfter == [0])
+        #expect(coordinator.currentAnnouncement?.id == 1)
+    }
+
     @Test func foregroundOnlyRetriesQueuedAcknowledgements() async throws {
         let folder = newFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
