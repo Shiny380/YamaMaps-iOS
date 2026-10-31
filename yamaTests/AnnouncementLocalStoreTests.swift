@@ -16,8 +16,9 @@ struct AnnouncementLocalStoreTests {
         defer { try? FileManager.default.removeItem(at: folder) }
 
         let first = AnnouncementLocalStore(directory: folder)
+        let savedAnnouncement = announcement(12)
         try await first.update(userID: "user-one") { state in
-            state.merge([announcement(12)])
+            state.merge([savedAnnouncement])
             state.recordAcknowledgement(12)
         }
 
