@@ -24,7 +24,7 @@ final class AnnouncementHistoryController {
 
     @ObservationIgnored private var started = false
     @ObservationIgnored private var upperBound = 0
-    @ObservationIgnored private var nextBeforeID: Int?
+    private(set) var nextPageID: Int?
 
     private(set) var announcements: [Announcement] = []
     private(set) var isLoading = false
@@ -58,14 +58,11 @@ final class AnnouncementHistoryController {
 
     func retry() async {
         guard !isLoading else { return }
-        await loadPage(reset: nextBeforeID == nil)
+        await loadPage(reset: nextPageID == nil)
     }
 
-    func loadMoreIfNeeded(visibleID: Int) async {
-        guard announcements.last?.id == visibleID,
-              hasMore, !isLoading, errorMessage == nil else {
-            return
-        }
+    func loadMore() async {
+        guard hasMore, !isLoading, errorMessage == nil else { return }
         await loadPage(reset: false)
     }
 
@@ -82,14 +79,14 @@ final class AnnouncementHistoryController {
             }
             guard upperBound > 0 else {
                 if reset { announcements = [] }
-                nextBeforeID = nil
+                nextPageID = nil
                 hasMore = false
                 return
             }
 
             let page = try await remote.fetchHistory(
                 through: upperBound,
-                before: reset ? nil : nextBeforeID,
+                before: reset ? nil : nextPageID,
                 limit: announcementHistoryPageSize
             )
 
@@ -105,8 +102,8 @@ final class AnnouncementHistoryController {
                 for item in page { itemsByID[item.id] = item }
                 announcements = itemsByID.values.sorted { $0.id > $1.id }
             }
-            nextBeforeID = historyNextBeforeID(page, limit: announcementHistoryPageSize)
-            hasMore = nextBeforeID != nil
+            nextPageID = historyNextBeforeID(page, limit: announcementHistoryPageSize)
+            hasMore = nextPageID != nil
         } catch is CancellationError {
             // Page can be fetched again when the history screen reopens.
         } catch {
