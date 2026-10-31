@@ -6,7 +6,8 @@ struct AnnouncementLocalStoreTests {
     private func announcement(_ id: Int) -> Announcement {
         Announcement(
             id: id, title: "Notice", summary: "Preview", contentFormat: "markdown",
-            bodyMarkdown: "**Hello**", expiresAt: nil, minimumIOSBuild: nil
+            bodyMarkdown: "**Hello**", expiresAt: nil, minimumIOSBuild: nil,
+            publishedAt: "2026-10-31T02:00:00Z"
         )
     }
 
@@ -25,6 +26,7 @@ struct AnnouncementLocalStoreTests {
         #expect(restored.acknowledgedThrough == 12)
         #expect(restored.pendingAcknowledgements == [12])
         #expect(restored.announcements.map(\.id) == [12])
+        #expect(restored.announcements.first?.publishedAt == "2026-10-31T02:00:00Z")
         #expect(try await reopened.read(userID: "user-two") == AnnouncementCacheState())
 
         try await reopened.update(userID: "user-one") { $0.confirmServerCursor(12) }
