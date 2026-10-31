@@ -81,6 +81,18 @@ struct AnnouncementModelsTests {
         #expect(item.publicationDateLabel == nil)
     }
 
+    @Test func staleStoreSnapshotsCannotRegressAnnouncementUIState() {
+        var current = AnnouncementCacheState()
+        current.revision = 3
+        current.recordAcknowledgement(2)
+        var stale = AnnouncementCacheState()
+        stale.revision = 2
+        stale.recordAcknowledgement(1)
+        #expect(!shouldAcceptCacheSnapshot(current: current, incoming: stale))
+        stale.revision = 4
+        #expect(shouldAcceptCacheSnapshot(current: current, incoming: stale))
+    }
+
     @Test func postgrestPayloadDecodesSnakeCase() throws {
         let response = Data("""
         {"id":12,"title":"Japan terrain","summary":"Terrain updated",
