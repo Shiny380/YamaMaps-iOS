@@ -206,8 +206,10 @@ final class AnnouncementCoordinator {
             }
             // A complete scan is authoritative for still-unread notices:
             // stale cached blocked rows may have been deactivated remotely.
+            // Capture an immutable snapshot for the @Sendable store closure.
+            let fetchedSnapshot = fetched
             acceptCacheSnapshot(try await store.update(userID: userID) {
-                $0.reconcileUnread(after: scanStart, with: fetched)
+                $0.reconcileUnread(after: scanStart, with: fetchedSnapshot)
             }, publishChanges: false)
         } catch {
             // Continue displaying cached announcements when offline.
