@@ -369,6 +369,11 @@ final class MapShellController: CommunityMapOpenHandling {
         )
         self.sceneUIState = MapSceneUIState(actionDockSide: initialActionDockSide)
         refreshSavedCanvasesForSelectedRegion()
+        // An offline target contains its style URI and metadata in the saved
+        // snapshot. Restore it immediately without waiting for any I/O.
+        if selectedTarget?.kind == .offline {
+            runSceneOpenEffects()
+        }
         startOfflineRegionObservation()
     }
 
@@ -378,7 +383,7 @@ final class MapShellController: CommunityMapOpenHandling {
         mapSessionStore: (any MapSessionStoring)? = nil,
         communityMapOpenRouter: CommunityMapOpenRouter? = nil
     ) {
-        let resolvedMapSessionStore = mapSessionStore ?? MapSessionStore()
+        let resolvedMapSessionStore = mapSessionStore ?? MapSessionStore(userID: user.id)
         let resolvedCommunityMapOpenRouter = communityMapOpenRouter ?? CommunityMapOpenRouter()
         let runtimeServerEnvironment = RuntimeServerEnvironment.shared
         let serverBaseURL = (try? runtimeServerEnvironment.currentServerBaseURLString()) ?? ""
@@ -775,6 +780,12 @@ final class MapShellController: CommunityMapOpenHandling {
             refreshRemotePlanCacheInferenceIfNeeded()
             syncRegionBrowserState()
             shouldSyncCommunityContext = true
+        }
+        // Online styles can now resolve from local region/style caches.
+        // Offline styles resolve directly from the persisted selected target.
+        // Neither path waits for offline-pack enumeration or server requests.
+        if selectedTarget != nil {
+            runSceneOpenEffects()
         }
         if offlineRegions.isEmpty {
             offlineRegions = await loadOfflineRegions().split.visible
