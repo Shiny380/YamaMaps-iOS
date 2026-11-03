@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct PinnedRegionCard: View {
+    @AppStorage(MapUIPreferencesStore.regionNameModeKey) private var regionNameMode: RegionNameDisplayMode = .nativeEnglish
+    @AppStorage(MapUIPreferencesStore.regionShowFlagsKey) private var showRegionFlags = true
     let region: NavRegion
     let isLocked: Bool
     let onTap: () -> Void
@@ -10,7 +12,9 @@ struct PinnedRegionCard: View {
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 4) {
-                Text(region.name)
+                Text(region.formattedDisplayLabel(
+                    preferences: RegionDisplayPreferences(nameMode: regionNameMode, showFlags: showRegionFlags)
+                ))
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -49,6 +53,8 @@ struct PinnedRegionCard: View {
 
 @MainActor
 struct PinnedRegionReorderSheet: View {
+    @AppStorage(MapUIPreferencesStore.regionNameModeKey) private var regionNameMode: RegionNameDisplayMode = .nativeEnglish
+    @AppStorage(MapUIPreferencesStore.regionShowFlagsKey) private var showRegionFlags = true
     let controller: MapShellController
     @Environment(\.dismiss) private var dismiss
 
@@ -56,7 +62,9 @@ struct PinnedRegionReorderSheet: View {
         NavigationStack {
             List {
                 ForEach(controller.resolvedPinnedOnlineRegions, id: \.pin) { entry in
-                    Text(entry.region.name)
+                    Text(entry.region.formattedDisplayLabel(
+                        preferences: RegionDisplayPreferences(nameMode: regionNameMode, showFlags: showRegionFlags)
+                    ))
                         .font(.body)
                 }
                 .onMove(perform: controller.reorderPinnedOnlineRegions)

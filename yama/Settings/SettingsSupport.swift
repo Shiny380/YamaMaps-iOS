@@ -1,7 +1,6 @@
 import CoreGraphics
 
 let settingsBottomActionButtonHeight: CGFloat = 40
-let settingsDockOptionMinWidth: CGFloat = 84
 let feedbackMinimumCharacterCount = 20
 let feedbackUserUnavailableMessage = "Unable to submit feedback: user not available."
 let feedbackInvalidEmailMessage = "Enter valid email or leave blank."

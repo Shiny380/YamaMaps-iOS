@@ -116,6 +116,8 @@ func activeRecordingLinePoints(from points: [RecordedTrackPoint]) -> [RecordedTr
 
 struct MapSceneRenderSurface: View {
     let state: MapSceneRenderSurfaceState
+    @AppStorage(MapUIPreferencesStore.mapLabelDisplayModeKey)
+    private var mapLabelDisplayMode: MapLabelDisplayMode = .nativeEnglish
     let mapBridge: OfflineRegionMapBridge?
     let drawingBridge: DrawingMapBridge?
     let onStyleLoaded: (String?, String?) -> Void
@@ -189,6 +191,7 @@ struct MapSceneRenderSurface: View {
         #if canImport(MapLibre)
         MapSceneNativeMapView(
             state: state,
+            mapLabelDisplayMode: mapLabelDisplayMode,
             mapBridge: mapBridge,
             drawingBridge: drawingBridge,
             onStyleLoaded: onStyleLoaded,
@@ -257,6 +260,7 @@ private func deferMapStateUpdate(_ update: @escaping @MainActor () -> Void) {
 
 private struct MapSceneNativeMapView: UIViewRepresentable {
     let state: MapSceneRenderSurfaceState
+    let mapLabelDisplayMode: MapLabelDisplayMode
     let mapBridge: OfflineRegionMapBridge?
     let drawingBridge: DrawingMapBridge?
     let onStyleLoaded: (String?, String?) -> Void
@@ -285,7 +289,9 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         deferMapStateUpdate {
             onMapViewReady(mapView)
         }
-        context.coordinator.apply(state, to: mapView, force: true)
+        context.coordinator.apply(
+            state, labelDisplayMode: mapLabelDisplayMode, to: mapView, force: true
+        )
         return mapView
     }
 
@@ -298,7 +304,9 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         context.coordinator.onCameraIdle = onCameraIdle
         context.coordinator.onGeometryCameraApplied = onGeometryCameraApplied
         context.coordinator.onGesturePanBegan = onGesturePanBegan
-        context.coordinator.apply(state, to: mapView, force: false)
+        context.coordinator.apply(
+            state, labelDisplayMode: mapLabelDisplayMode, to: mapView, force: false
+        )
     }
 
     private var resolvedStyleURL: URL? {
@@ -320,6 +328,10 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         private var desiredLayerGroups: [String: LayerGroup] = [:]
         private var lastAppliedStyleURLString: String?
         private var lastAppliedLayerGroups: [String: LayerGroup] = [:]
+        private var desiredLabelDisplayMode: MapLabelDisplayMode = .nativeEnglish
+        private var appliedLabelDisplayMode: MapLabelDisplayMode?
+        private weak var originalLabelStyle: MLNStyle?
+        private var originalLabelStyleJSON: String?
         private var lastAppliedCamera: SavedMapCamera?
         private var lastAppliedOfflineDefinition: MapSceneOfflineRegionDefinition?
         private var lastAppliedRegionOpenToken: String?
@@ -359,13 +371,40 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             self.onGesturePanBegan = onGesturePanBegan
         }
 
-        func apply(_ state: MapSceneRenderSurfaceState, to mapView: MLNMapView, force: Bool) {
+        func apply(
+            _ state: MapSceneRenderSurfaceState,
+            labelDisplayMode: MapLabelDisplayMode,
+            to mapView: MLNMapView,
+            force: Bool
+        ) {
             desiredLayerGroups = state.layerGroups
+            desiredLabelDisplayMode = labelDisplayMode
             applyCameraTargetBounds(state.activeRegionBounds, to: mapView, force: force)
 
             if force || lastAppliedStyleURLString != state.styleURLString {
+                originalLabelStyle = nil
+                originalLabelStyleJSON = nil
+                appliedLabelDisplayMode = nil
                 mapView.styleURL = state.styleURLString.flatMap(URL.init(string:))
                 lastAppliedStyleURLString = state.styleURLString
+            }
+
+            // For an already loaded style, modify text only: no style reload or tile request.
+            if appliedLabelDisplayMode != labelDisplayMode,
+               let originalLabelStyleJSON,
+               let currentStyle = mapView.style,
+               currentStyle === originalLabelStyle {
+                // Restoring the default from a custom mode must put the original
+                // expressions back; a fresh default style needs no changes.
+                let applied = applyMapLabelDisplay(
+                    to: currentStyle,
+                    originalStyleJSON: originalLabelStyleJSON,
+                    mode: labelDisplayMode,
+                    restoringDefault: labelDisplayMode == .nativeEnglish
+                )
+                if applied {
+                    appliedLabelDisplayMode = labelDisplayMode
+                }
             }
 
             if force || lastAppliedLayerGroups != state.layerGroups {
@@ -475,8 +514,23 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         }
 
         func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
+            // Capture unmodified expressions before any customisation. Cached/offline
+            // styles without yama:localizable metadata are left as authored.
+            originalLabelStyle = style
+            let styleJSON = style.styleJSON
+            originalLabelStyleJSON = styleJSON
+            appliedLabelDisplayMode = nil
+
             applyLayerSettings(layerGroups: desiredLayerGroups, mapView: mapView)
             lastAppliedLayerGroups = desiredLayerGroups
+            let applied = applyMapLabelDisplay(
+                to: style,
+                originalStyleJSON: styleJSON,
+                mode: desiredLabelDisplayMode
+            )
+            if applied {
+                appliedLabelDisplayMode = desiredLabelDisplayMode
+            }
             applyActiveRecordingOverlay(
                 desiredActiveRecordingPoints,
                 to: mapView,
@@ -484,7 +538,6 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             )
 
             let styleURI = mapView.styleURL?.absoluteString
-            let styleJSON = style.styleJSON
 
             deferMapStateUpdate {
                 self.onStyleLoaded(styleURI, styleJSON)

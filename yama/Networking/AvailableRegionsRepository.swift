@@ -44,9 +44,36 @@ extension RegionBounds {
     }
 }
 
+enum RegionNameDisplayMode: String, CaseIterable, Sendable {
+    case nativeEnglish, englishOnly, nativeOnly, englishNative
+
+    var title: String {
+        switch self {
+        case .nativeEnglish: "Native + English"
+        case .englishNative: "English + Native"
+        case .englishOnly: "English only"
+        case .nativeOnly: "Native only"
+        }
+    }
+}
+
+struct RegionDisplayPreferences: Equatable, Sendable {
+    let nameMode: RegionNameDisplayMode
+    let showFlags: Bool
+
+    init(nameMode: RegionNameDisplayMode = .nativeEnglish, showFlags: Bool = true) {
+        self.nameMode = nameMode
+        self.showFlags = showFlags
+    }
+}
+
 struct NavRegion: Equatable, Sendable {
+    private static let isoCountryCodes = Set(Locale.Region.isoRegions.map(\.identifier))
+
     let id: String
     let name: String
+    let nameNonLatin: String?
+    let countryCode: String?
     let bounds: RegionBounds?
     let available: Bool
     let subRegions: [NavRegion]
@@ -64,10 +91,14 @@ struct NavRegion: Equatable, Sendable {
         availableStyleIDs: [String],
         defaultStyleID: String?,
         info: NavRegionInfo?,
-        access: EntitlementAccessLevel = .free
+        access: EntitlementAccessLevel = .free,
+        nameNonLatin: String? = nil,
+        countryCode: String? = nil
     ) {
         self.id = id
         self.name = name
+        self.nameNonLatin = nameNonLatin
+        self.countryCode = countryCode
         self.bounds = bounds
         self.available = available
         self.subRegions = subRegions
@@ -75,6 +106,40 @@ struct NavRegion: Equatable, Sendable {
         self.defaultStyleID = defaultStyleID
         self.info = info
         self.access = access
+    }
+
+    var displayName: String {
+        guard let nonLatinName = nameNonLatin?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !nonLatinName.isEmpty else { return name }
+        return "\(nonLatinName)  ·  \(name)"
+    }
+
+    var flagEmoji: String? {
+        guard let code = countryCode?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+              code.utf8.count == 2,
+              Self.isoCountryCodes.contains(code) else { return nil }
+        return code.utf8.map { String(UnicodeScalar(0x1F1E6 + Int($0) - 65)!) }.joined()
+    }
+
+    var displayLabel: String {
+        formattedDisplayLabel(preferences: RegionDisplayPreferences())
+    }
+
+    func formattedDisplayLabel(preferences: RegionDisplayPreferences) -> String {
+        let native = nameNonLatin?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let nativeName = native?.isEmpty == false ? native : nil
+        let names: String
+        switch preferences.nameMode {
+        case .nativeEnglish:
+            names = nativeName.map { "\($0)  ·  \(name)" } ?? name
+        case .englishNative:
+            names = nativeName.map { "\(name)  ·  \($0)" } ?? name
+        case .englishOnly:
+            names = name
+        case .nativeOnly:
+            names = nativeName ?? name
+        }
+        return preferences.showFlags ? (flagEmoji.map { "\($0) \(names)" } ?? names) : names
     }
 }
 
@@ -242,6 +307,8 @@ struct AvailableRegionsRepository {
         let id = ((json["tile_id"] as? String) ?? "")
         let name = ((json["name"] as? String) ?? "")
         guard !name.isEmpty else { return nil }
+        let nonLatinName = (json["name:nonlatin"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let countryCode = (json["country_code"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
 
         let available = (json["available"] as? Bool) ?? true
         var subRegions: [NavRegion] = []
@@ -277,7 +344,9 @@ struct AvailableRegionsRepository {
             availableStyleIDs: availableStyleIDs,
             defaultStyleID: defaultStyleID.isEmpty ? nil : defaultStyleID,
             info: info,
-            access: EntitlementAccessLevel(rawServerValue: json["access"] as? String)
+            access: EntitlementAccessLevel(rawServerValue: json["access"] as? String),
+            nameNonLatin: nonLatinName?.isEmpty == false ? nonLatinName : nil,
+            countryCode: countryCode?.isEmpty == false ? countryCode : nil
         )
     }
 

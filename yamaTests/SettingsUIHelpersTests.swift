@@ -99,7 +99,6 @@ struct SettingsUIHelpersTests {
 
     @Test func settingsParityConstantsMatchAndroidLayoutValues() {
         #expect(settingsBottomActionButtonHeight == 40)
-        #expect(settingsDockOptionMinWidth == 84)
         #expect(feedbackMinimumCharacterCount == 20)
     }
 }
