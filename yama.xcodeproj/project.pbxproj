@@ -13,8 +13,8 @@
 		A10000052FC91DAE009B15DA /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = A10000062FC91DAE009B15DA /* GoogleSignIn */; };
 		A10000072FC91DAE009B15DA /* MapLibre in Frameworks */ = {isa = PBXBuildFile; productRef = A10000082FC91DAE009B15DA /* MapLibre */; };
 		A10000092FC91DAE009B15DA /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = A100000A2FC91DAE009B15DA /* Supabase */; };
-		C10000012FC91DAE009B15DA /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = C10000032FC91DAE009B15DA /* MarkdownUI */; };
 		B20000012FC91DAE009B15DA /* Mantis in Frameworks */ = {isa = PBXBuildFile; productRef = B20000032FC91DAE009B15DA /* Mantis */; };
+		C10000012FC91DAE009B15DA /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = C10000032FC91DAE009B15DA /* MarkdownUI */; };
 		EEB37EE067CB112F4339E88A /* RouteRecordingLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DB2FF734905DBE3431EA43B /* RouteRecordingLiveActivityWidget.swift */; };
 /* End PBXBuildFile section */
 
@@ -430,11 +430,11 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
-				CURRENT_PROJECT_VERSION = 19;
+				CURRENT_PROJECT_VERSION = 20;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = yamaRecordingLiveActivity/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dmcdev.yama.liveactivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -448,11 +448,11 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
-				CURRENT_PROJECT_VERSION = 19;
+				CURRENT_PROJECT_VERSION = 20;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = yamaRecordingLiveActivity/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dmcdev.yama.liveactivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -594,7 +594,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = yama/yama.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 19;
+				CURRENT_PROJECT_VERSION = 20;
 				DEVELOPMENT_TEAM = 6J3W86SU9P;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -612,7 +612,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dmcdev.yama;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -638,7 +638,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = yama/yama.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 19;
+				CURRENT_PROJECT_VERSION = 20;
 				DEVELOPMENT_TEAM = 6J3W86SU9P;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -656,7 +656,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dmcdev.yama;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
