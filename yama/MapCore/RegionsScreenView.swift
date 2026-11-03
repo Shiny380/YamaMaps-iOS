@@ -3,8 +3,22 @@ import SwiftUI
 @MainActor
 struct RegionsScreenView: View {
     let controller: MapShellController
+    let onRefreshAnnouncements: @MainActor () async -> Void
 
     @State private var selectedRegionInfo: NavRegion?
+
+    init(
+        controller: MapShellController,
+        onRefreshAnnouncements: @MainActor @escaping () async -> Void = {}
+    ) {
+        self.controller = controller
+        self.onRefreshAnnouncements = onRefreshAnnouncements
+    }
+
+    private func refreshOnlineRegions() async {
+        await controller.reloadServerData()
+        await onRefreshAnnouncements()
+    }
 
     private var selectedTab: Binding<RegionsTab> {
         Binding(
@@ -46,7 +60,8 @@ struct RegionsScreenView: View {
             case .online:
                 RegionsOnlineContentView(
                     controller: controller,
-                    onRegionInfoSelected: { selectedRegionInfo = $0 }
+                    onRegionInfoSelected: { selectedRegionInfo = $0 },
+                    onRefresh: refreshOnlineRegions
                 )
             case .offline:
                 RegionsOfflineContentView(controller: controller)
@@ -84,6 +99,7 @@ private struct RegionsTabPicker: View {
 private struct RegionsOnlineContentView: View {
     let controller: MapShellController
     let onRegionInfoSelected: (NavRegion) -> Void
+    let onRefresh: @MainActor () async -> Void
     @AppStorage(MapUIPreferencesStore.regionNameModeKey) private var regionNameMode: RegionNameDisplayMode = .nativeEnglish
     @AppStorage(MapUIPreferencesStore.regionShowFlagsKey) private var showRegionFlags = true
     @State private var isReorderingPins = false
@@ -98,9 +114,7 @@ private struct RegionsOnlineContentView: View {
                 RegionsLoadingView()
             } else if controller.rootNavRegion == nil {
                 RegionsErrorView()
-                    .refreshable {
-                        await controller.reloadServerData()
-                    }
+                    .refreshable { await onRefresh() }
             } else if let currentRegion = controller.currentRegion {
                 List {
                     Section {
@@ -127,7 +141,7 @@ private struct RegionsOnlineContentView: View {
                 }
                 .listStyle(.insetGrouped)
                 .tutorialTarget(.mainMenuRegionsList)
-                .refreshable { await controller.reloadServerData() }
+                .refreshable { await onRefresh() }
             } else {
                 rootRegionsScrollView
             }
@@ -186,7 +200,7 @@ private struct RegionsOnlineContentView: View {
             .padding(.bottom, 24)
         }
         .tutorialTarget(.mainMenuRegionsList)
-        .refreshable { await controller.reloadServerData() }
+        .refreshable { await onRefresh() }
     }
 
 }

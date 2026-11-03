@@ -72,21 +72,26 @@ struct MapSessionStore: MapSessionStoring {
     }
 
     private let storage: any MapSessionKeyValueStoring
+    private let snapshotKey: String
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
     init(
+        userID: String,
         storage: any MapSessionKeyValueStoring = UserDefaults.standard,
         encoder: JSONEncoder = JSONEncoder(),
         decoder: JSONDecoder = JSONDecoder()
     ) {
+        // Keep each account's map selection, cameras and overrides isolated.
+        // Legacy unscoped snapshots cannot be assigned to an account safely.
+        self.snapshotKey = "\(Keys.snapshotJSON).\(userID)"
         self.storage = storage
         self.encoder = encoder
         self.decoder = decoder
     }
 
     func loadSnapshot() throws -> MapSessionSnapshot? {
-        guard let rawSnapshot = storage.string(forKey: Keys.snapshotJSON), !rawSnapshot.isEmpty else {
+        guard let rawSnapshot = storage.string(forKey: snapshotKey), !rawSnapshot.isEmpty else {
             return nil
         }
 
@@ -99,12 +104,12 @@ struct MapSessionStore: MapSessionStoring {
 
     func saveSnapshot(_ snapshot: MapSessionSnapshot?) throws {
         guard let snapshot, !snapshot.isEmpty else {
-            storage.set(nil, forKey: Keys.snapshotJSON)
+            storage.set(nil, forKey: snapshotKey)
             return
         }
 
         let data = try encoder.encode(snapshot)
-        storage.set(String(decoding: data, as: UTF8.self), forKey: Keys.snapshotJSON)
+        storage.set(String(decoding: data, as: UTF8.self), forKey: snapshotKey)
     }
 }
 

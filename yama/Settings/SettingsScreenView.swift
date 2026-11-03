@@ -108,6 +108,8 @@ struct SettingsScreenView: View {
                     SettingsRowDivider()
                     tutorialsSection
                     SettingsRowDivider()
+                    previousAnnouncementsSection
+                    SettingsRowDivider()
                     accountSection
                     if state.showsDebugServerOverride {
                         SettingsRowDivider()
@@ -374,6 +376,24 @@ struct SettingsScreenView: View {
                     .disabled(state.userID == nil)
             }
         )
+    }
+
+    private var previousAnnouncementsSection: some View {
+        NavigationLink {
+            AnnouncementHistoryView(userID: state.userID ?? "")
+        } label: {
+            SettingsListRow(
+                title: "Previous Announcements",
+                trailing: {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(state.userID == nil)
     }
 
     private var accountSection: some View {
