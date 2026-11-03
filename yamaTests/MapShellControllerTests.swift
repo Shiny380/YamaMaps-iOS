@@ -3,7 +3,99 @@ import Testing
 @testable import yama
 
 @MainActor
+private final class CachedMapBootstrapProbe {
+    weak var controller: MapShellController?
+    var hadStyleBeforeRemoteRefresh = false
+    var hadStyleBeforeOfflinePackBootstrap = false
+}
+
+@MainActor
 struct MapShellControllerTests {
+    @Test func restoredOfflineMapIsReadyBeforeNetworkRequests() async throws {
+        let styleURI = "https://example.com/offline-style.json"
+        let target = try #require(
+            SelectedOfflineMapTarget(
+                offlineRegionID: "pack-42",
+                sourceRegionID: "region-1",
+                styleURI: styleURI
+            )
+        )
+        let probe = CachedMapBootstrapProbe()
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(
+                snapshot: MapSessionSnapshot(selectedTarget: .offline(target))
+            ),
+            loadCachedRegions: { nil },
+            refreshRegions: { throw URLError(.notConnectedToInternet) },
+            loadCachedStyles: { [] },
+            refreshStyles: {
+                probe.hadStyleBeforeRemoteRefresh =
+                    probe.controller?.offlineRegionOpenEffect?.styleSelection.styleURI == styleURI
+                return []
+            },
+            entitlementsStore: EntitlementsStore(
+                repository: makeEntitlementsRepository(
+                    transport: StubEntitlementsHTTPTransport(
+                        entitlements: EntitlementsResponse(isPro: false, expiresAt: nil, productID: nil)
+                    )
+                )
+            )
+        )
+        probe.controller = controller
+
+        // Offline style selection is ready at construction, without native-pack
+        // enumeration, cached region metadata or a successful server response.
+        #expect(controller.offlineRegionOpenEffect?.styleSelection.styleURI == styleURI)
+        await controller.loadServerDataIfNeeded()
+        #expect(probe.hadStyleBeforeRemoteRefresh)
+        #expect(controller.selectedTarget == .offline(target))
+        #expect(controller.offlineRegionOpenEffect?.styleSelection.styleURI == styleURI)
+    }
+
+    @Test func cachedOnlineMapIsReadyBeforeOfflinePackBootstrap() async throws {
+        let leaf = NavRegion(
+            id: "region-1",
+            name: "Region One",
+            bounds: RegionBounds(north: 1, east: 1, south: 0, west: 0),
+            available: true,
+            subRegions: [],
+            availableStyleIDs: ["terrain"],
+            defaultStyleID: "terrain",
+            info: nil
+        )
+        let provider = MapRegionProvider(id: "provider", name: "Provider", navRegions: [leaf])
+        let target = try #require(SelectedOnlineMapTarget(regionID: leaf.id))
+        let probe = CachedMapBootstrapProbe()
+        let controller = MapShellController(
+            user: User(id: "user-1", displayName: nil, email: nil),
+            mapSessionStore: StubMapSessionStore(
+                snapshot: MapSessionSnapshot(selectedTarget: .online(target))
+            ),
+            loadCachedRegions: { [provider] },
+            refreshRegions: { throw URLError(.notConnectedToInternet) },
+            loadCachedStyles: { [MapStyle(id: "terrain", label: "Terrain")] },
+            refreshStyles: { [] },
+            entitlementsStore: EntitlementsStore(
+                repository: makeEntitlementsRepository(
+                    transport: StubEntitlementsHTTPTransport(
+                        entitlements: EntitlementsResponse(isPro: false, expiresAt: nil, productID: nil)
+                    )
+                )
+            ),
+            loadOfflineRegions: {
+                probe.hadStyleBeforeOfflinePackBootstrap =
+                    probe.controller?.onlineRegionOpenEffect?.styleSelection?.styleID == "terrain"
+                return .empty
+            }
+        )
+        probe.controller = controller
+
+        await controller.loadServerDataIfNeeded()
+        #expect(probe.hadStyleBeforeOfflinePackBootstrap)
+        #expect(controller.selectedTarget == .online(target))
+    }
+
     @Test func shellRouteDefaultsToMainMenuEvenWhenTargetRestores() throws {
         let selectedTarget = try #require(SelectedOnlineMapTarget(regionID: "region-1"))
         let store = StubMapSessionStore(

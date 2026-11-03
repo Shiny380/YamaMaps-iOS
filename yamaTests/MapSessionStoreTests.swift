@@ -5,14 +5,14 @@ import Testing
 @MainActor
 struct MapSessionStoreTests {
     @Test func loadSnapshotReturnsNilWhenUnset() throws {
-        let store = MapSessionStore(storage: InMemoryMapSessionStorage())
+        let store = MapSessionStore(userID: "user-1", storage: InMemoryMapSessionStorage())
 
         #expect(try store.loadSnapshot() == nil)
     }
 
     @Test func saveAndLoadSnapshotRoundTripsSelectedTargetLastOpenKeyAndSavedCameras() throws {
         let storage = InMemoryMapSessionStorage()
-        let store = MapSessionStore(storage: storage)
+        let store = MapSessionStore(userID: "user-1", storage: storage)
         let snapshot = MapSessionSnapshot(
             selectedTarget: .offline(
                 try #require(
@@ -75,7 +75,7 @@ struct MapSessionStoreTests {
 
     @Test func saveAndLoadSnapshotRoundTripsSelectedRegionsTabOnly() throws {
         let storage = InMemoryMapSessionStorage()
-        let store = MapSessionStore(storage: storage)
+        let store = MapSessionStore(userID: "user-1", storage: storage)
         let snapshot = MapSessionSnapshot(selectedRegionsTab: .offline)
 
         try store.saveSnapshot(snapshot)
@@ -88,7 +88,7 @@ struct MapSessionStoreTests {
 
     @Test func saveAndLoadSnapshotRoundTripsMainMenuStateIndividually() throws {
         let storage = InMemoryMapSessionStorage()
-        let store = MapSessionStore(storage: storage)
+        let store = MapSessionStore(userID: "user-1", storage: storage)
         let snapshot = MapSessionSnapshot(
             selectedMainMenuTab: .community,
             mapReturnTab: .profile,
@@ -105,7 +105,7 @@ struct MapSessionStoreTests {
 
     @Test func saveAndLoadSnapshotRoundTripsPreferredOnlineStyleIDs() throws {
         let storage = InMemoryMapSessionStorage()
-        let store = MapSessionStore(storage: storage)
+        let store = MapSessionStore(userID: "user-1", storage: storage)
         let snapshot = MapSessionSnapshot(
             preferredOnlineStyleIDsByRegion: [
                 "region-1": "outdoors",
@@ -121,30 +121,59 @@ struct MapSessionStoreTests {
 
     @Test func saveSnapshotClearsStorageWhenSnapshotIsNil() throws {
         let storage = InMemoryMapSessionStorage()
-        let store = MapSessionStore(storage: storage)
+        let store = MapSessionStore(userID: "user-1", storage: storage)
 
         try store.saveSnapshot(MapSessionSnapshot(lastMapOpenKey: "online:region-1"))
         try store.saveSnapshot(nil)
 
-        #expect(storage.values["map_session_snapshot_json"] == nil)
+        #expect(storage.values["map_session_snapshot_json.user-1"] == nil)
         #expect(try store.loadSnapshot() == nil)
     }
 
     @Test func saveSnapshotClearsStorageWhenSnapshotIsEmpty() throws {
         let storage = InMemoryMapSessionStorage()
-        let store = MapSessionStore(storage: storage)
+        let store = MapSessionStore(userID: "user-1", storage: storage)
 
         try store.saveSnapshot(MapSessionSnapshot())
 
-        #expect(storage.values["map_session_snapshot_json"] == nil)
+        #expect(storage.values["map_session_snapshot_json.user-1"] == nil)
     }
 
     @Test func loadSnapshotReturnsNilForInvalidJSON() throws {
         let storage = InMemoryMapSessionStorage()
-        storage.values["map_session_snapshot_json"] = "{not-json}"
-        let store = MapSessionStore(storage: storage)
+        storage.values["map_session_snapshot_json.user-1"] = "{not-json}"
+        let store = MapSessionStore(userID: "user-1", storage: storage)
 
         #expect(try store.loadSnapshot() == nil)
+    }
+
+    @Test func mapSessionsAreIsolatedAcrossAccounts() throws {
+        let storage = InMemoryMapSessionStorage()
+        let first = MapSessionStore(userID: "user-1", storage: storage)
+        let second = MapSessionStore(userID: "user-2", storage: storage)
+        let firstSnapshot = MapSessionSnapshot(lastMapOpenKey: "offline:first")
+        let secondSnapshot = MapSessionSnapshot(lastMapOpenKey: "offline:second")
+
+        try first.saveSnapshot(firstSnapshot)
+        #expect(try second.loadSnapshot() == nil)
+
+        try second.saveSnapshot(secondSnapshot)
+        #expect(try first.loadSnapshot() == firstSnapshot)
+        #expect(try second.loadSnapshot() == secondSnapshot)
+
+        try second.saveSnapshot(nil)
+        #expect(try first.loadSnapshot() == firstSnapshot)
+        #expect(try second.loadSnapshot() == nil)
+    }
+
+    @Test func unscopedLegacySnapshotIsNeverRestoredForAnotherUser() throws {
+        let storage = InMemoryMapSessionStorage()
+        let legacySnapshot = MapSessionSnapshot(lastMapOpenKey: "offline:previous-account")
+        let legacyData = try JSONEncoder().encode(legacySnapshot)
+        storage.values["map_session_snapshot_json"] = String(decoding: legacyData, as: UTF8.self)
+
+        let newStore = MapSessionStore(userID: "user-2", storage: storage)
+        #expect(try newStore.loadSnapshot() == nil)
     }
 }
 
