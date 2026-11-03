@@ -2,6 +2,21 @@ import Testing
 @testable import yama
 
 struct MapUIPreferencesStoreTests {
+    @Test func labelDisplayModeDefaultsAndPersistence() {
+        let storage = MapUIPreferencesStoreTestStorage()
+        let store = MapUIPreferencesStore(storage: storage)
+        #expect(store.storedMapLabelDisplayMode() == .nativeEnglish)
+
+        for mode in MapLabelDisplayMode.allCases {
+            store.saveMapLabelDisplayMode(mode)
+            #expect(store.storedMapLabelDisplayMode() == mode)
+            #expect(storage.values[MapUIPreferencesStore.mapLabelDisplayModeKey] == mode.rawValue)
+        }
+
+        storage.values[MapUIPreferencesStore.mapLabelDisplayModeKey] = "invalid"
+        #expect(store.storedMapLabelDisplayMode() == .nativeEnglish)
+    }
+
     @Test func missingDockSideDefaultsToNilStoredValue() {
         let store = MapUIPreferencesStore(storage: MapUIPreferencesStoreTestStorage())
 

@@ -99,6 +99,134 @@ struct AvailableRegionsRepositoryTests {
         #expect(providerB.name == "provider-b")
     }
 
+
+    @Test func parseProvidersDisplaysOptionalNonLatinNamesRecursively() throws {
+        let payload = """
+        {
+          "provider-a": {
+            "nav_regions": [
+              {
+                "name": "Japan",
+                "name:nonlatin": " 日本 ",
+                "subRegions": [
+                  { "name": "Hakuba", "name:nonlatin": "白馬", "available": false }
+                ]
+              }
+            ]
+          }
+        }
+        """
+
+        let providers = try #require(AvailableRegionsRepository.parseProviders(from: Data(payload.utf8)))
+        let japan = try #require(providers.first?.navRegions.first)
+        let hakuba = try #require(japan.subRegions.first)
+
+        #expect(japan.name == "Japan")
+        #expect(japan.nameNonLatin == "日本")
+        #expect(japan.displayName == "日本  ·  Japan")
+        #expect(hakuba.name == "Hakuba")
+        #expect(hakuba.nameNonLatin == "白馬")
+        #expect(hakuba.displayName == "白馬  ·  Hakuba")
+    }
+
+    @Test func parseProvidersFallsBackWhenNonLatinNamesAreMissingOrBlank() throws {
+        let payload = """
+        {
+          "provider-a": {
+            "nav_regions": [
+              { "name": "Australia", "available": false },
+              { "name": "Japan", "name:nonlatin": "  ", "available": false },
+              { "name": "Korea", "name:nonlatin": null, "available": false }
+            ]
+          }
+        }
+        """
+
+        let providers = try #require(AvailableRegionsRepository.parseProviders(from: Data(payload.utf8)))
+        let regions = providers[0].navRegions
+        #expect(regions.map(\.displayName) == ["Australia", "Japan", "Korea"])
+        #expect(regions.allSatisfy { $0.nameNonLatin == nil })
+    }
+
+
+    @Test func parseProvidersDisplaysOptionalCountryFlags() throws {
+        let payload = """
+        {
+          "provider-a": {
+            "nav_regions": [
+              {
+                "name": "Japan",
+                "name:nonlatin": "日本",
+                "country_code": " jp ",
+                "subRegions": [
+                  { "name": "Hakuba", "name:nonlatin": "白馬", "available": false }
+                ]
+              },
+              { "name": "Australia", "country_code": "AU", "available": false }
+            ]
+          }
+        }
+        """
+
+        let providers = try #require(AvailableRegionsRepository.parseProviders(from: Data(payload.utf8)))
+        let japan = providers[0].navRegions[0]
+        #expect(japan.name == "Japan")
+        #expect(japan.countryCode == "JP")
+        #expect(japan.flagEmoji == "🇯🇵")
+        #expect(japan.displayName == "日本  ·  Japan")
+        #expect(japan.displayLabel == "🇯🇵 日本  ·  Japan")
+
+        let hakuba = try #require(japan.subRegions.first)
+        #expect(hakuba.flagEmoji == nil)
+        #expect(hakuba.displayLabel == "白馬  ·  Hakuba")
+        #expect(providers[0].navRegions[1].displayLabel == "🇦🇺 Australia")
+    }
+
+    @Test func parseProvidersIgnoresInvalidAndMissingCountryCodes() throws {
+        let payload = """
+        {
+          "provider-a": {
+            "nav_regions": [
+              { "name": "No code", "available": false },
+              { "name": "Blank", "country_code": "  ", "available": false },
+              { "name": "Unknown", "country_code": "ZZ", "available": false },
+              { "name": "Malformed", "country_code": "JPN", "available": false },
+              { "name": "Null", "country_code": null, "available": false }
+            ]
+          }
+        }
+        """
+
+        let providers = try #require(AvailableRegionsRepository.parseProviders(from: Data(payload.utf8)))
+        let regions = providers[0].navRegions
+        #expect(regions.map(\.displayLabel) == ["No code", "Blank", "Unknown", "Malformed", "Null"])
+        #expect(regions.allSatisfy { $0.flagEmoji == nil })
+    }
+
+
+    @Test func regionLabelsSupportAllNameModesAndFlagVisibility() {
+        let region = NavRegion(
+            id: "japan", name: "Japan", bounds: nil, available: false,
+            subRegions: [], availableStyleIDs: [], defaultStyleID: nil, info: nil,
+            nameNonLatin: "日本", countryCode: "JP"
+        )
+        let labels = RegionNameDisplayMode.allCases.map {
+            region.formattedDisplayLabel(preferences: RegionDisplayPreferences(nameMode: $0))
+        }
+        #expect(labels == ["🇯🇵 日本  ·  Japan", "🇯🇵 Japan", "🇯🇵 日本", "🇯🇵 Japan  ·  日本"])
+        #expect(region.formattedDisplayLabel(
+            preferences: RegionDisplayPreferences(nameMode: .englishNative, showFlags: false)
+        ) == "Japan  ·  日本")
+
+        let englishOnly = NavRegion(
+            id: "nz", name: "New Zealand", bounds: nil, available: false,
+            subRegions: [], availableStyleIDs: [], defaultStyleID: nil, info: nil
+        )
+        #expect(englishOnly.formattedDisplayLabel(
+            preferences: RegionDisplayPreferences(nameMode: .nativeOnly, showFlags: false)
+        ) == "New Zealand")
+    }
+
     @Test func parseProvidersPreservesTopLevelJSONOrder() throws {
         let payload = """
         {

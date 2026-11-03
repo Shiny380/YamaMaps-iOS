@@ -84,6 +84,8 @@ private struct RegionsTabPicker: View {
 private struct RegionsOnlineContentView: View {
     let controller: MapShellController
     let onRegionInfoSelected: (NavRegion) -> Void
+    @AppStorage(MapUIPreferencesStore.regionNameModeKey) private var regionNameMode: RegionNameDisplayMode = .nativeEnglish
+    @AppStorage(MapUIPreferencesStore.regionShowFlagsKey) private var showRegionFlags = true
     @State private var isReorderingPins = false
 
     private var canNavigateBack: Bool {
@@ -115,7 +117,9 @@ private struct RegionsOnlineContentView: View {
                         }
                     } header: {
                         RegionNavigationHeader(
-                            title: currentRegion.name,
+                            title: currentRegion.formattedDisplayLabel(
+                                preferences: RegionDisplayPreferences(nameMode: regionNameMode, showFlags: showRegionFlags)
+                            ),
                             canNavigateBack: canNavigateBack,
                             onBackClick: controller.navigateBackFromCurrentRegion
                         )
@@ -290,6 +294,8 @@ private struct RegionNavigationHeader: View {
 
 @MainActor
 private struct RegionRow: View {
+    @AppStorage(MapUIPreferencesStore.regionNameModeKey) private var regionNameMode: RegionNameDisplayMode = .nativeEnglish
+    @AppStorage(MapUIPreferencesStore.regionShowFlagsKey) private var showRegionFlags = true
     let region: NavRegion
     let isAccessPending: Bool
     let isLocked: Bool
@@ -306,7 +312,9 @@ private struct RegionRow: View {
         HStack(spacing: 8) {
             Button(action: onTap) {
                 HStack(spacing: 8) {
-                    Text(region.name)
+                    Text(region.formattedDisplayLabel(
+                        preferences: RegionDisplayPreferences(nameMode: regionNameMode, showFlags: showRegionFlags)
+                    ))
                         .font(.headline)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -391,6 +399,8 @@ private struct RegionsOfflineContentView: View {
 }
 
 private struct RegionInfoSheet: View {
+    @AppStorage(MapUIPreferencesStore.regionNameModeKey) private var regionNameMode: RegionNameDisplayMode = .nativeEnglish
+    @AppStorage(MapUIPreferencesStore.regionShowFlagsKey) private var showRegionFlags = true
     let region: NavRegion
     @Environment(\.dismiss) private var dismiss
 
@@ -424,7 +434,9 @@ private struct RegionInfoSheet: View {
                     }
                 }
             }
-            .navigationTitle(region.name)
+            .navigationTitle(region.formattedDisplayLabel(
+                preferences: RegionDisplayPreferences(nameMode: regionNameMode, showFlags: showRegionFlags)
+            ))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

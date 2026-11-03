@@ -30,6 +30,10 @@ struct SettingsScreenView: View {
     let onSignOut: () async -> Void
     let onDeleteAccount: () async throws -> Void
 
+    @AppStorage(MapUIPreferencesStore.regionNameModeKey) private var regionNameMode: RegionNameDisplayMode = .nativeEnglish
+    @AppStorage(MapUIPreferencesStore.regionShowFlagsKey) private var showRegionFlags = true
+    @AppStorage(MapUIPreferencesStore.mapLabelDisplayModeKey) private var mapLabelDisplayMode: MapLabelDisplayMode = .nativeEnglish
+
     @State private var isFeedbackDialogPresented = false
     @State private var isSigningOut = false
     @State private var isDeleteAccountConfirmationPresented = false
@@ -90,19 +94,23 @@ struct SettingsScreenView: View {
                 LazyVStack(spacing: 0) {
                     if showsSubscription {
                         subscriptionSection
-                        Divider()
+                        SettingsRowDivider()
                     }
                     actionDockSection
-                    Divider()
+                    SettingsRowDivider()
                     activeColorSection
-                    Divider()
+                    SettingsRowDivider()
+                    mapLabelDisplaySection
+                    SettingsRowDivider()
+                    regionDisplaySection
+                    SettingsRowDivider()
                     automaticActivitySyncSection
-                    Divider()
+                    SettingsRowDivider()
                     tutorialsSection
-                    Divider()
+                    SettingsRowDivider()
                     accountSection
                     if state.showsDebugServerOverride {
-                        Divider()
+                        SettingsRowDivider()
                         debugSection
                     }
                     Color.clear
@@ -221,81 +229,132 @@ struct SettingsScreenView: View {
     }
 
     private var actionDockSection: some View {
-        SettingsListRow(
-            title: "Main action button position",
-            titleSpacing: 16,
-            trailing: {
+        SettingsListRow(title: "Map menu position", trailing: {
+            Menu {
+                Button("Left") { onActionDockSideChange(.bottomLeft) }
+                Button("Right") { onActionDockSideChange(.bottomRight) }
+            } label: {
                 HStack(spacing: 8) {
-                    DockSideOptionButton(
-                        label: "Left",
-                        selected: state.actionDockSide == .bottomLeft,
-                        activeColor: state.activeColorPreset.color,
-                        action: { onActionDockSideChange(.bottomLeft) }
-                    )
-                    DockSideOptionButton(
-                        label: "Right",
-                        selected: state.actionDockSide == .bottomRight,
-                        activeColor: state.activeColorPreset.color,
-                        action: { onActionDockSideChange(.bottomRight) }
-                    )
+                    Text(state.actionDockSide == .bottomLeft ? "Left" : "Right")
+                        .foregroundStyle(.primary)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(AppTheme.chromeSecondary, lineWidth: 1)
+                )
             }
-        )
+        })
     }
 
     private var activeColorSection: some View {
-        SettingsListRow(title: "Active Colour", trailing: {
-            VStack(alignment: .leading, spacing: SettingsScreenLayout.sectionSpacing) {
-                Text("Also used as the app primary colour")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-
-                trailingAlignedControls {
-                    Menu {
-                        ForEach(ActiveColorPreset.allCases, id: \.self) { preset in
-                            Button {
-                                onActiveColorPresetChange(preset)
-                            } label: {
-                                Label {
-                                    Text(preset.title)
-                                } icon: {
-                                    ColorPresetSwatchView(color: preset.color, label: preset.title)
-                                }
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 8) {
-                            ColorPresetSwatchView(
-                                color: state.activeColorPreset.color,
-                                label: state.activeColorPreset.title
-                            )
-                            Text(state.activeColorPreset.title)
-                                .font(.body)
-                                .foregroundStyle(.primary)
-                            Image(systemName: "chevron.down")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(AppTheme.chromeSecondary, lineWidth: 1)
-                        )
+        SettingsListRow(title: "Primary Colour", trailing: {
+            Menu {
+                Picker("Primary Colour", selection: Binding(
+                    get: { state.activeColorPreset },
+                    set: onActiveColorPresetChange
+                )) {
+                    ForEach(ActiveColorPreset.allCases, id: \.self) { preset in
+                        Label(preset.title, systemImage: "circle.fill")
+                            .tint(preset.color)
+                            .tag(preset)
                     }
                 }
+                .pickerStyle(.palette)
+            } label: {
+                HStack(spacing: 8) {
+                    ColorPresetSwatchView(
+                        color: state.activeColorPreset.color,
+                        label: state.activeColorPreset.title
+                    )
+                    Text(state.activeColorPreset.title)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(AppTheme.chromeSecondary, lineWidth: 1)
+                )
             }
         })
+    }
+
+    private var mapLabelDisplaySection: some View {
+        SettingsListRow(title: "Map label display", trailing: {
+            Menu {
+                Picker("Map label display", selection: $mapLabelDisplayMode) {
+                    ForEach(MapLabelDisplayMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(mapLabelDisplayMode.title)
+                        .foregroundStyle(.primary)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(AppTheme.chromeSecondary, lineWidth: 1)
+                )
+            }
+        })
+    }
+
+    private var regionDisplaySection: some View {
+        VStack(alignment: .leading, spacing: SettingsScreenLayout.sectionSpacing) {
+            Text("Region display")
+                .font(.headline)
+
+            HStack(spacing: 12) {
+                Text("Region names")
+                Spacer(minLength: 8)
+                Menu {
+                    ForEach(RegionNameDisplayMode.allCases, id: \.self) { mode in
+                        Button(mode.title) { regionNameMode = mode }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(regionNameMode.title)
+                            .foregroundStyle(.primary)
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(AppTheme.chromeSecondary, lineWidth: 1)
+                    )
+                }
+            }
+
+            Divider()
+
+            Toggle("Show country flags", isOn: $showRegionFlags)
+                .tint(state.activeColorPreset.color)
+        }
+        .padding(.horizontal, SettingsScreenLayout.horizontalPadding)
+        .padding(.vertical, SettingsScreenLayout.horizontalPadding)
     }
 
     private var automaticActivitySyncSection: some View {
         SettingsListRow(
             title: "Automatic activity syncing",
-            supporting: {
-                Text("Back up enabled activities when app is active.")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-            },
             trailing: {
                 Toggle("Automatic activity syncing", isOn: Binding(
                     get: { state.automaticActivitySync },
@@ -310,11 +369,6 @@ struct SettingsScreenView: View {
     private var tutorialsSection: some View {
         SettingsListRow(
             title: "Tutorials",
-            supporting: {
-                Text("Show every tutorial again when you next open its screen or mode.")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-            },
             trailing: {
                 Button("Reset all", action: resetTutorials)
                     .disabled(state.userID == nil)
@@ -364,7 +418,7 @@ struct SettingsScreenView: View {
                     }
                 }
             })
-            Divider()
+            SettingsRowDivider()
             SettingsListRow(
                 title: "Open region",
                 supporting: {
@@ -380,7 +434,7 @@ struct SettingsScreenView: View {
                     .disabled(!hasOpenRegion)
                 }
             )
-            Divider()
+            SettingsRowDivider()
             SettingsListRow(
                 title: "Map camera states",
                 supporting: {
@@ -417,6 +471,10 @@ struct SettingsScreenView: View {
         .padding(.top, SettingsScreenLayout.verticalPadding)
         .padding(.bottom, SettingsScreenLayout.verticalPadding)
         .background(Color(uiColor: .systemGroupedBackground))
+        .overlay(alignment: .top) {
+            Divider()
+                .overlay(Color(uiColor: .separator))
+        }
     }
 
     private func beginSignOut() {
@@ -541,6 +599,15 @@ private struct SettingsListRow<Supporting: View, Trailing: View>: View {
     }
 }
 
+private struct SettingsRowDivider: View {
+    var body: some View {
+        Divider()
+            .overlay(Color(uiColor: .separator))
+            .padding(.horizontal, SettingsScreenLayout.horizontalPadding)
+            .padding(.vertical, 4)
+    }
+}
+
 private struct SettingsBottomActionButtonStyle: ButtonStyle {
     let backgroundColor: Color
 
@@ -574,29 +641,6 @@ private struct SettingsBottomActionButtonBody: View {
             .opacity(configuration.isPressed ? 0.85 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(RoundedRectangle(cornerRadius: settingsBottomActionButtonHeight / 2, style: .continuous))
-    }
-}
-
-private struct DockSideOptionButton: View {
-    let label: String
-    let selected: Bool
-    let activeColor: Color
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 2) {
-                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                    .font(.body)
-                    .foregroundStyle(selected ? activeColor : .secondary)
-                Text(label)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-            }
-            .frame(minWidth: settingsDockOptionMinWidth, minHeight: settingsBottomActionButtonHeight, alignment: .leading)
-            .padding(.horizontal, 4)
-        }
-        .buttonStyle(.plain)
     }
 }
 
