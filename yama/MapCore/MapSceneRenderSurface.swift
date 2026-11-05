@@ -391,6 +391,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         private var styleRecoveryGeneration = 0
         private var styleRecoveryAttempts = 0
         private var styleRecoveryTask: Task<Void, Never>?
+        private var pendingFailureCheck = false
         private var lastAppliedLayerGroups: [String: LayerGroup] = [:]
         private var desiredLabelDisplayMode: MapLabelDisplayMode = .nativeEnglish
         private var appliedLabelDisplayMode: MapLabelDisplayMode?
@@ -623,11 +624,21 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         func stopStyleRecovery() {
             styleRecoveryTask?.cancel()
             styleRecoveryTask = nil
+            pendingFailureCheck = false
         }
 
-        private func scheduleStyleCheck(on mapView: MLNMapView, after delay: Duration) {
+        private func scheduleStyleCheck(
+            on mapView: MLNMapView,
+            after delay: Duration,
+            causedByFailure: Bool = false
+        ) {
+            // A burst of MapLibre resource errors must not postpone the same retry indefinitely.
+            if causedByFailure && pendingFailureCheck {
+                return
+            }
             stopStyleRecovery()
             guard isForeground, lastAppliedStyleURLString != nil else { return }
+            pendingFailureCheck = causedByFailure
             let generation = styleRecoveryGeneration
             let requestedStyleURL = lastAppliedStyleURLString
             styleRecoveryTask = Task { @MainActor [weak self, weak mapView] in
@@ -643,6 +654,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                       self.lastAppliedStyleURLString == requestedStyleURL else {
                     return
                 }
+                self.pendingFailureCheck = false
                 if self.lastAcceptedStyleURLString == requestedStyleURL,
                    mapView.style != nil {
                     return
@@ -677,7 +689,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                   lastAcceptedStyleURLString != lastAppliedStyleURLString else {
                 return
             }
-            scheduleStyleCheck(on: mapView, after: failureBackoff)
+            scheduleStyleCheck(on: mapView, after: failureBackoff, causedByFailure: true)
         }
 
         private var failureBackoff: Duration {
@@ -695,7 +707,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             if currentMode == .online && !isUsableOnlineStyleJSON(styleJSON) {
                 NSLog("Yama MapLibre: online style metadata missing or invalid; scheduling recovery")
                 lastAcceptedStyleURLString = nil
-                scheduleStyleCheck(on: mapView, after: failureBackoff)
+                scheduleStyleCheck(on: mapView, after: failureBackoff, causedByFailure: true)
                 return
             }
             lastAcceptedStyleURLString = styleURI
