@@ -151,6 +151,7 @@ private struct AppShellRouteHostView: View {
         TutorialOverlayHost(coordinator: controller.tutorialCoordinator) {
             MainMenuShellView(
                 controller: controller,
+                sessionHealth: sessionHealth,
                 canStartTutorials: announcements.canStartTutorials,
                 onRefreshAnnouncements: { await announcements.refreshOnRegionsPull() },
                 onSubmitFeedback: onSubmitFeedback,
@@ -332,6 +333,7 @@ private struct MapScreenRouteView: View {
 @MainActor
 private struct MainMenuShellView: View {
     let controller: MapShellController
+    let sessionHealth: AuthSessionHealth
     let canStartTutorials: Bool
     let onRefreshAnnouncements: @MainActor () async -> Void
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
