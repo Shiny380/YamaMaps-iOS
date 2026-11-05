@@ -30,6 +30,32 @@ struct MapStyleLoadCallbackTests {
         )
     }
 
+    @Test func invalidOnlineStylesNeverMarkTheStyleAsLoaded() {
+        let uri = "https://example.com/v1/tiles/styles/terrain/style.json"
+        let bucket = StyleStateBucket(selectedStyleID: "terrain", requestedStyleURI: uri)
+        for json in [nil, "", "{bad-json}", "{\"sources\":{},\"layers\":[]}", "{\"sources\":{},\"layers\":[],\"layer-groups\":{}}"] as [String?] {
+            #expect(!isUsableOnlineStyleJSON(json))
+            #expect(applyStyleLoadedCallback(
+                currentBucket: bucket,
+                loadedStyleURI: uri,
+                loadedStyleJSON: json,
+                resolvedStyleID: "terrain",
+                activeMode: .online
+            ) == nil)
+        }
+    }
+
+    @Test func offlineStylesRetainPermissiveMetadataHandling() {
+        let bucket = StyleStateBucket(selectedStyleID: "terrain", requestedStyleURI: "file:///style.json")
+        #expect(applyStyleLoadedCallback(
+            currentBucket: bucket,
+            loadedStyleURI: "file:///style.json",
+            loadedStyleJSON: nil,
+            resolvedStyleID: "terrain",
+            activeMode: .offline
+        )?.loadedStyleURI == "file:///style.json")
+    }
+
     @Test func staleLoadedStyleCallbackIsIgnoredWhenURIsDoNotMatch() {
         let bucket = StyleStateBucket(
             selectedStyleID: "terrain",

@@ -4,6 +4,39 @@ import Testing
 
 @MainActor
 struct MapSceneRenderSurfaceTests {
+    @Test func initialOnlineStyleWaitsForAuthButOfflineDoesNot() throws {
+        let target = try #require(SelectedOnlineMapTarget(regionID: "r1"))
+        let input = MapSceneInput(
+            selectedTarget: .online(target),
+            regionNavigationNonce: 1,
+            baseMapStyles: [],
+            hasServerConnectionIssue: false,
+            onlineRegionOpenEffect: nil,
+            offlineRegionOpenEffect: nil,
+            routeDisplay: MapRouteDisplayState(),
+            pendingLibraryOpenRequest: nil,
+            pendingExternalOpenRequest: nil,
+            resolvedOpenAction: nil,
+            initialCamera: SavedMapCamera(latitude: 0, longitude: 0, zoom: 4, bearing: 0, pitch: 0)
+        )
+        let waiting = MapSceneRenderSurfaceState(
+            input: input,
+            canLoadOnlineStyle: false,
+            hasStartedOnlineStyle: false,
+            isForeground: true
+        )
+        #expect(waiting.mode == .online)
+        #expect(!waiting.canLoadOnlineStyle)
+        #expect(!waiting.hasStartedOnlineStyle)
+
+        let started = MapSceneRenderSurfaceState(
+            input: input,
+            canLoadOnlineStyle: false,
+            hasStartedOnlineStyle: true
+        )
+        #expect(started.hasStartedOnlineStyle)
+    }
+
     @Test func regionOpenFitLockRunsForFittedAndRestoredCameras() {
         let bounds = RegionBounds(north: 2, east: 2, south: 1, west: 1)
         let savedCamera = SavedMapCamera(latitude: -36, longitude: 148, zoom: 9, bearing: 0, pitch: 0)

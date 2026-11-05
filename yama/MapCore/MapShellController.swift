@@ -2102,7 +2102,8 @@ final class MapShellController: CommunityMapOpenHandling {
                         selectedStyleID: onlineStyleBucket.selectedStyleID
                     )
                 } ?? onlineStyleBucket.selectedStyleID,
-                layerOverrides: layerOverrides(for: currentLayerOverrideKey)
+                layerOverrides: layerOverrides(for: currentLayerOverrideKey),
+                activeMode: .online
             ) {
                 onlineStyleBucket = updatedBucket
             }
@@ -2118,7 +2119,8 @@ final class MapShellController: CommunityMapOpenHandling {
                         selectedStyleID: offlineStyleBucket.selectedStyleID
                     )
                 } ?? offlineStyleBucket.selectedStyleID,
-                layerOverrides: layerOverrides(for: currentLayerOverrideKey)
+                layerOverrides: layerOverrides(for: currentLayerOverrideKey),
+                activeMode: .offline
             ) {
                 offlineStyleBucket = updatedBucket
             }
