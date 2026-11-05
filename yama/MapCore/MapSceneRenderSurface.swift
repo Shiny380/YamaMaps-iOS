@@ -670,6 +670,9 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                 requestedStyleURL: lastAppliedStyleURLString,
                 attempts: styleRecoveryAttempts
             ) else {
+                if styleRecoveryAttempts >= 3 {
+                    NSLog("Yama MapLibre: style recovery exhausted for %@", lastAppliedStyleURLString ?? "unknown")
+                }
                 return
             }
 
