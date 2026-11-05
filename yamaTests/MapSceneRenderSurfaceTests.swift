@@ -4,6 +4,65 @@ import Testing
 
 @MainActor
 struct MapSceneRenderSurfaceTests {
+
+    @Test func sessionGatesOnlyInitialOnlineStyle() {
+        #expect(shouldWaitForOnlineMapAuthentication(
+            mode: .online, isSessionHealthy: false, hasStartedOnlineStyle: false
+        ))
+        #expect(!shouldWaitForOnlineMapAuthentication(
+            mode: .online, isSessionHealthy: true, hasStartedOnlineStyle: false
+        ))
+        #expect(!shouldWaitForOnlineMapAuthentication(
+            mode: .online, isSessionHealthy: false, hasStartedOnlineStyle: true
+        ))
+        #expect(!shouldWaitForOnlineMapAuthentication(
+            mode: .offline, isSessionHealthy: false, hasStartedOnlineStyle: false
+        ))
+    }
+
+    @Test func resumingOrRecoveringAuthReloadsTheExistingStyle() {
+        let uri = "https://example.com/v1/tiles/styles/terrain/style.json"
+        #expect(shouldReloadMapStyleAfterRecovery(
+            requestedStyleURL: uri, canRequestStyle: true, isForeground: true,
+            requestedNewStyle: false, resumed: true, authRecovered: false
+        ))
+        #expect(shouldReloadMapStyleAfterRecovery(
+            requestedStyleURL: uri, canRequestStyle: true, isForeground: true,
+            requestedNewStyle: false, resumed: false, authRecovered: true
+        ))
+        #expect(!shouldReloadMapStyleAfterRecovery(
+            requestedStyleURL: uri, canRequestStyle: false, isForeground: true,
+            requestedNewStyle: false, resumed: true, authRecovered: true
+        ))
+        #expect(!shouldReloadMapStyleAfterRecovery(
+            requestedStyleURL: uri, canRequestStyle: true, isForeground: true,
+            requestedNewStyle: true, resumed: true, authRecovered: true
+        ))
+        #expect(!shouldReloadMapStyleAfterRecovery(
+            requestedStyleURL: uri, canRequestStyle: true, isForeground: false,
+            requestedNewStyle: false, resumed: true, authRecovered: true
+        ))
+    }
+
+    @Test func retriesAreBoundedAndRequireAnActiveStyle() {
+        let uri = "https://example.com/style.json"
+        #expect(mayRetryMapStyle(
+            isForeground: true, canRequestStyle: true, requestedStyleURL: uri, attempts: 2
+        ))
+        #expect(!mayRetryMapStyle(
+            isForeground: true, canRequestStyle: true, requestedStyleURL: uri, attempts: 3
+        ))
+        #expect(!mayRetryMapStyle(
+            isForeground: false, canRequestStyle: true, requestedStyleURL: uri, attempts: 0
+        ))
+        #expect(!mayRetryMapStyle(
+            isForeground: true, canRequestStyle: false, requestedStyleURL: uri, attempts: 0
+        ))
+        #expect(!mayRetryMapStyle(
+            isForeground: true, canRequestStyle: true, requestedStyleURL: nil, attempts: 0
+        ))
+    }
+
     @Test func initialOnlineStyleWaitsForAuthButOfflineDoesNot() throws {
         let target = try #require(SelectedOnlineMapTarget(regionID: "r1"))
         let input = MapSceneInput(

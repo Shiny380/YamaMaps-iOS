@@ -4,6 +4,36 @@ import CoreLocation
 import MapLibre
 #endif
 
+
+func shouldWaitForOnlineMapAuthentication(
+    mode: MapSceneMode,
+    isSessionHealthy: Bool,
+    hasStartedOnlineStyle: Bool
+) -> Bool {
+    mode == .online && !isSessionHealthy && !hasStartedOnlineStyle
+}
+
+func shouldReloadMapStyleAfterRecovery(
+    requestedStyleURL: String?,
+    canRequestStyle: Bool,
+    isForeground: Bool,
+    requestedNewStyle: Bool,
+    resumed: Bool,
+    authRecovered: Bool
+) -> Bool {
+    canRequestStyle && isForeground && !requestedNewStyle &&
+        requestedStyleURL != nil && (resumed || authRecovered)
+}
+
+func mayRetryMapStyle(
+    isForeground: Bool,
+    canRequestStyle: Bool,
+    requestedStyleURL: String?,
+    attempts: Int
+) -> Bool {
+    isForeground && canRequestStyle && requestedStyleURL != nil && attempts < 3
+}
+
 struct MapSceneRenderSurfaceState: Equatable, Sendable {
     let mode: MapSceneMode
     let styleURLString: String?
@@ -198,22 +228,26 @@ struct MapSceneRenderSurface: View {
     @ViewBuilder
     private var mapBody: some View {
         #if canImport(MapLibre)
-        if state.mode == .online && !state.canLoadOnlineStyle && !state.hasStartedOnlineStyle {
+        if shouldWaitForOnlineMapAuthentication(
+            mode: state.mode,
+            isSessionHealthy: state.canLoadOnlineStyle,
+            hasStartedOnlineStyle: state.hasStartedOnlineStyle
+        ) {
             ProgressView("Restoring map…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-        MapSceneNativeMapView(
-            state: state,
-            mapLabelDisplayMode: mapLabelDisplayMode,
-            mapBridge: mapBridge,
-            drawingBridge: drawingBridge,
-            onStyleLoaded: onStyleLoaded,
-            onMapViewReady: onMapViewReady,
-            onCameraChanged: onCameraChanged,
-            onCameraIdle: onCameraIdle,
-            onGeometryCameraApplied: onGeometryCameraApplied,
-            onGesturePanBegan: onGesturePanBegan
-        )
+            MapSceneNativeMapView(
+                state: state,
+                mapLabelDisplayMode: mapLabelDisplayMode,
+                mapBridge: mapBridge,
+                drawingBridge: drawingBridge,
+                onStyleLoaded: onStyleLoaded,
+                onMapViewReady: onMapViewReady,
+                onCameraChanged: onCameraChanged,
+                onCameraIdle: onCameraIdle,
+                onGeometryCameraApplied: onGeometryCameraApplied,
+                onGesturePanBegan: onGesturePanBegan
+            )
         }
         #else
         Rectangle()
@@ -424,6 +458,9 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             let mayRequestStyle = state.mode == .offline || state.canLoadOnlineStyle
             let styleChanged = lastAppliedStyleURLString != state.styleURLString
             let requestedNewStyle = mayRequestStyle && (force || styleChanged)
+            if !state.isForeground {
+                stopStyleRecovery()
+            }
             if requestedNewStyle {
                 stopStyleRecovery()
                 styleRecoveryGeneration &+= 1
@@ -444,8 +481,14 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             // the MLNMapView, camera and ambient tile cache.
             let resumed = wasConfigured && !wasForeground && state.isForeground
             let authRecovered = !wasAuthHealthy && state.canLoadOnlineStyle && state.mode == .online
-            if !requestedNewStyle && mayRequestStyle && state.isForeground &&
-                state.styleURLString != nil && (resumed || authRecovered) {
+            if shouldReloadMapStyleAfterRecovery(
+                requestedStyleURL: state.styleURLString,
+                canRequestStyle: mayRequestStyle,
+                isForeground: state.isForeground,
+                requestedNewStyle: requestedNewStyle,
+                resumed: resumed,
+                authRecovered: authRecovered
+            ) {
                 styleRecoveryAttempts = 0
                 lastAcceptedStyleURLString = nil
                 mapView.reloadStyle(nil)
@@ -609,16 +652,18 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
         }
 
         private func retryStyle(on mapView: MLNMapView) {
-            guard isForeground,
-                  currentMode == .offline || canLoadOnlineStyle,
-                  lastAppliedStyleURLString != nil,
-                  styleRecoveryAttempts < 3 else {
+            guard mayRetryMapStyle(
+                isForeground: isForeground,
+                canRequestStyle: currentMode == .offline || canLoadOnlineStyle,
+                requestedStyleURL: lastAppliedStyleURLString,
+                attempts: styleRecoveryAttempts
+            ) else {
                 return
             }
 
             styleRecoveryAttempts += 1
             lastAcceptedStyleURLString = nil
-            NSLog("Yama MapLibre: retrying style load (%d/3)", styleRecoveryAttempts)
+            NSLog("Yama MapLibre: retrying style load (%ld/3)", styleRecoveryAttempts)
             mapView.reloadStyle(nil)
             let backoff: Duration = styleRecoveryAttempts == 1 ? .seconds(10) :
                 styleRecoveryAttempts == 2 ? .seconds(12) : .seconds(15)
@@ -632,7 +677,15 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
                   lastAcceptedStyleURLString != lastAppliedStyleURLString else {
                 return
             }
-            scheduleStyleCheck(on: mapView, after: .milliseconds(750))
+            scheduleStyleCheck(on: mapView, after: failureBackoff)
+        }
+
+        private var failureBackoff: Duration {
+            switch styleRecoveryAttempts {
+            case 0: .milliseconds(750)
+            case 1: .seconds(2)
+            default: .seconds(4)
+            }
         }
 
         func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
@@ -642,7 +695,7 @@ private struct MapSceneNativeMapView: UIViewRepresentable {
             if currentMode == .online && !isUsableOnlineStyleJSON(styleJSON) {
                 NSLog("Yama MapLibre: online style metadata missing or invalid; scheduling recovery")
                 lastAcceptedStyleURLString = nil
-                scheduleStyleCheck(on: mapView, after: .milliseconds(750))
+                scheduleStyleCheck(on: mapView, after: failureBackoff)
                 return
             }
             lastAcceptedStyleURLString = styleURI

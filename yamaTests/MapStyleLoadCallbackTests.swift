@@ -45,6 +45,31 @@ struct MapStyleLoadCallbackTests {
         }
     }
 
+
+    @Test func validOnlineStyleKeepsLayerGroupsAndOverrides() {
+        let uri = "https://example.com/v1/tiles/styles/terrain/style.json"
+        let bucket = StyleStateBucket(selectedStyleID: "terrain", requestedStyleURI: uri)
+        let json = #"""
+        {
+          "sources": {"base": {"type": "vector"}},
+          "layers": [{"id": "base-fill", "source": "base"}],
+          "layer-groups": {
+            "base": {"label": "Base", "layers": ["base-fill"]}
+          }
+        }
+        """#
+        #expect(isUsableOnlineStyleJSON(json))
+        let updated = applyStyleLoadedCallback(
+            currentBucket: bucket,
+            loadedStyleURI: uri,
+            loadedStyleJSON: json,
+            resolvedStyleID: "terrain",
+            activeMode: .online
+        )
+        #expect(updated?.loadedStyleURI == uri)
+        #expect(updated?.layerGroups["base"] != nil)
+    }
+
     @Test func offlineStylesRetainPermissiveMetadataHandling() {
         let bucket = StyleStateBucket(selectedStyleID: "terrain", requestedStyleURI: "file:///style.json")
         #expect(applyStyleLoadedCallback(
