@@ -178,8 +178,9 @@ enum NativeTabTargetGeometry {
                     $0.accessibilityLabel == title
                 )
             }
-            if controls.count == 1 {
-                return valid(controls[0].convert(controls[0].bounds, to: reader), relativeTo: reader)
+            if controls.count == 1,
+               let frame = valid(controls[0].convert(controls[0].bounds, to: reader), relativeTo: reader) {
+                return frame
             }
         }
 
