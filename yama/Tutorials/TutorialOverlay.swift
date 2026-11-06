@@ -660,24 +660,40 @@ enum NativeTabTargetGeometry {
         in root: UIView,
         relativeTo reader: UIView
     ) -> CGRect? {
-        if let accessible = accessibleFrame(
-            in: root, identifier: identifier, title: tabTitle, relativeTo: reader
-        ) {
-            return accessible
+        // Walk the hierarchy once. An accessible match takes precedence over
+        // the UIKit tab-bar fallback, even if encountered later in the tree.
+        var pending = [root]
+        var nativeFallback: CGRect?
+
+        while let view = pending.popLast() {
+            guard isVisible(view) else { continue }
+
+            if let accessible = accessibleFrame(
+                on: view, identifier: identifier, title: tabTitle, relativeTo: reader
+            ) {
+                return accessible
+            }
+
+            if nativeFallback == nil, let tabBar = view as? UITabBar {
+                nativeFallback = nativeTabBarFrame(
+                    in: tabBar, identifier: identifier, title: tabTitle, relativeTo: reader
+                )
+            }
+
+            // Last-in-first-out gives the same depth-first order as the old
+            // recursive search, while skipping hidden view subtrees.
+            pending.append(contentsOf: view.subviews.reversed())
         }
-        return nativeTabBarFrame(
-            in: root, identifier: identifier, title: tabTitle, relativeTo: reader
-        )
+
+        return nativeFallback
     }
 
     private static func accessibleFrame(
-        in view: UIView,
+        on view: UIView,
         identifier: String,
         title: String,
         relativeTo reader: UIView
     ) -> CGRect? {
-        guard isVisible(view) else { return nil }
-
         // SwiftUI's accessibilityIdentifier on a Tab sometimes reaches a
         // toolbar control (iPad) but not a UITabBar button (iPhone / iOS 26).
         if view.accessibilityIdentifier == identifier ||
@@ -707,88 +723,72 @@ enum NativeTabTargetGeometry {
             }
         }
 
-        for child in view.subviews {
-            if let frame = accessibleFrame(
-                in: child, identifier: identifier, title: title, relativeTo: reader
-            ) {
-                return frame
-            }
-        }
         return nil
     }
 
     private static func nativeTabBarFrame(
-        in view: UIView,
+        in bar: UITabBar,
         identifier: String,
         title: String,
         relativeTo reader: UIView
     ) -> CGRect? {
-        guard isVisible(view) else { return nil }
-
-        if let bar = view as? UITabBar,
-           let items = bar.items, !items.isEmpty,
-           let index = items.firstIndex(where: {
-               $0.accessibilityIdentifier == identifier || $0.title == title
-           }) {
-            let controls = visibleDescendants(of: bar)
-                .filter { $0 is UIControl }
-                .filter {
-                    let rect = $0.convert($0.bounds, to: bar)
-                    return rect.width > 20 && rect.height > 20 &&
-                        rect.width < bar.bounds.width * 0.75 &&
-                        rect.intersects(bar.bounds)
-                }
-
-            // A title/identifier match is best, but cannot be relied on in
-            // current iOS tab bars: use the item's position in the system's
-            // own items array and the corresponding measured control instead.
-            let named = controls.filter {
-                $0.accessibilityIdentifier == identifier || $0.accessibilityLabel == title
-            }
-            if named.count == 1,
-               let frame = valid(named[0].convert(named[0].bounds, to: reader), relativeTo: reader) {
-                return frame
-            }
-            let directControls = bar.subviews.filter { control in
-                control is UIControl && controls.contains(where: { $0 === control })
-            }
-            let ordered = (directControls.count == items.count ? directControls : controls)
-                .sorted { $0.convert($0.bounds, to: bar).midX < $1.convert($1.bounds, to: bar).midX }
-            if ordered.count == items.count,
-               let frame = valid(
-                   ordered[index].convert(ordered[index].bounds, to: reader),
-                   relativeTo: reader
-               ) {
-                return frame
-            }
-
-            // Some system versions do not expose per-item UIControls at all.
-            // Only derive a frame for the documented fill-style tab layout;
-            // never assume equal-width tabs in a centered iPad layout.
-            if bar.itemPositioning == .fill ||
-                (bar.itemPositioning == .automatic &&
-                 bar.traitCollection.horizontalSizeClass == .compact) {
-                let slot = bar.bounds.width / CGFloat(items.count)
-                let height = min(56, bar.bounds.height)
-                let bottomInset = bar.safeAreaInsets.bottom
-                let y = max(0, bar.bounds.height - bottomInset - height)
-                let rect = CGRect(
-                    x: CGFloat(index) * slot, y: y,
-                    width: slot, height: height
-                )
-                if let frame = valid(bar.convert(rect, to: reader), relativeTo: reader) {
-                    return frame
-                }
-            }
+        guard let items = bar.items, !items.isEmpty,
+              let index = items.firstIndex(where: {
+                  $0.accessibilityIdentifier == identifier || $0.title == title
+              }) else {
+            return nil
         }
 
-        for child in view.subviews {
-            if let frame = nativeTabBarFrame(
-                in: child, identifier: identifier, title: title, relativeTo: reader
-            ) {
-                return frame
+        let controls = visibleDescendants(of: bar)
+            .filter { $0 is UIControl }
+            .filter {
+                let rect = $0.convert($0.bounds, to: bar)
+                return rect.width > 20 && rect.height > 20 &&
+                    rect.width < bar.bounds.width * 0.75 &&
+                    rect.intersects(bar.bounds)
             }
+
+        // A title/identifier match is best, but cannot be relied on in
+        // current iOS tab bars: use the item's position in the system's
+        // own items array and the corresponding measured control instead.
+        let named = controls.filter {
+            $0.accessibilityIdentifier == identifier || $0.accessibilityLabel == title
         }
+        if named.count == 1,
+           let frame = valid(named[0].convert(named[0].bounds, to: reader), relativeTo: reader) {
+            return frame
+        }
+
+        let directControls = bar.subviews.filter { control in
+            control is UIControl && controls.contains(where: { $0 === control })
+        }
+        let ordered = (directControls.count == items.count ? directControls : controls)
+            .sorted { $0.convert($0.bounds, to: bar).midX < $1.convert($1.bounds, to: bar).midX }
+        if ordered.count == items.count,
+           let frame = valid(
+               ordered[index].convert(ordered[index].bounds, to: reader),
+               relativeTo: reader
+           ) {
+            return frame
+        }
+
+        // Some system versions do not expose per-item UIControls at all.
+        // Only derive a frame for the documented fill-style tab layout;
+        // never assume equal-width tabs in a centered iPad layout.
+        if bar.itemPositioning == .fill ||
+            (bar.itemPositioning == .automatic &&
+             bar.traitCollection.horizontalSizeClass == .compact) {
+            let slot = bar.bounds.width / CGFloat(items.count)
+            let height = min(56, bar.bounds.height)
+            let bottomInset = bar.safeAreaInsets.bottom
+            let y = max(0, bar.bounds.height - bottomInset - height)
+            let rect = CGRect(
+                x: CGFloat(index) * slot, y: y,
+                width: slot, height: height
+            )
+            return valid(bar.convert(rect, to: reader), relativeTo: reader)
+        }
+
         return nil
     }
 
