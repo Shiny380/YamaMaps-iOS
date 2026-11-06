@@ -34,6 +34,32 @@ struct NativeTabTargetGeometryTests {
         #expect(movedFrame?.minX == 165)
     }
 
+    @Test func findsCommunityFromNativeTabItemsWithoutAccessibleControlLabels() {
+        let root = UIView(frame: CGRect(x: 0, y: 0, width: 500, height: 900))
+        let reader = UIView(frame: root.bounds)
+        root.addSubview(reader)
+
+        let tabBar = UITabBar(frame: CGRect(x: 25, y: 800, width: 450, height: 76))
+        tabBar.itemPositioning = .fill
+        tabBar.items = ["Regions", "Library", "Map", "Community", "Profile"].map {
+            UITabBarItem(title: $0, image: nil, tag: 0)
+        }
+        root.addSubview(tabBar)
+        tabBar.layoutIfNeeded()
+
+        let frame = NativeTabTargetGeometry.frame(
+            for: id, tabTitle: "Community", in: root, relativeTo: reader
+        )
+        #expect(frame != nil)
+        #expect(frame.map { $0.midX > tabBar.frame.midX } == true)
+        #expect(frame.map { $0.midX < tabBar.frame.maxX } == true)
+        #expect(frame.map { $0.intersects(tabBar.frame) } == true)
+
+        #expect(NativeTabTargetGeometry.frame(
+            for: id, tabTitle: "Nonexistent Tab", in: root, relativeTo: reader
+        ) == nil)
+    }
+
     @Test func ignoresHiddenTargetsAndNeverInventsFallbackCoordinates() {
         let root = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
         let reader = UIView(frame: root.bounds)
