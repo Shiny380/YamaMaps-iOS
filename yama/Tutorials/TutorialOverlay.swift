@@ -641,7 +641,9 @@ struct NativeTabTargetReader: UIViewRepresentable {
     }
 }
 
-/// Uses public accessibility and UIView APIs only; never inspects private view classes.
+/// Measures the actual native tab control where possible. On compact UIKit
+/// tab bars the documented fill layout provides a deterministic last resort.
+/// Neither path hard-codes the tab index or the screen's dimensions.
 @MainActor
 enum NativeTabTargetGeometry {
     static func frame(
@@ -650,52 +652,57 @@ enum NativeTabTargetGeometry {
         in root: UIView,
         relativeTo reader: UIView
     ) -> CGRect? {
-        if let identified = identifiedFrame(in: root, identifier: identifier, relativeTo: reader) {
-            return identified
+        if let accessible = accessibleFrame(
+            in: root, identifier: identifier, title: tabTitle, relativeTo: reader
+        ) {
+            return accessible
         }
-
-        // Some tab-bar implementations expose the identifier on UITabBarItem rather
-        // than the visible control. Resolve the model by title/identifier, then
-        // measure its accessible UIControl, without relying on item position.
         return nativeTabBarFrame(
-            in: root,
-            identifier: identifier,
-            title: tabTitle,
-            relativeTo: reader
+            in: root, identifier: identifier, title: tabTitle, relativeTo: reader
         )
     }
 
-    private static func identifiedFrame(
+    private static func accessibleFrame(
         in view: UIView,
         identifier: String,
+        title: String,
         relativeTo reader: UIView
     ) -> CGRect? {
         guard isVisible(view) else { return nil }
 
-        if view.accessibilityIdentifier == identifier,
-           let frame = valid(view.convert(view.bounds, to: reader), relativeTo: reader) {
-            return frame
+        // SwiftUI's accessibilityIdentifier on a Tab sometimes reaches a
+        // toolbar control (iPad) but not a UITabBar button (iPhone / iOS 26).
+        if view.accessibilityIdentifier == identifier ||
+            ((view is UIControl || view.isAccessibilityElement) &&
+             view.accessibilityLabel == title) {
+            if let frame = valid(view.convert(view.bounds, to: reader), relativeTo: reader) {
+                return frame
+            }
         }
 
-        for element in view.accessibilityElements ?? [] {
-            if let elementView = element as? UIView,
-               isVisible(elementView),
-               elementView.accessibilityIdentifier == identifier,
+        for candidate in view.accessibilityElements ?? [] {
+            if let elementView = candidate as? UIView, isVisible(elementView),
+               (elementView.accessibilityIdentifier == identifier ||
+                elementView.accessibilityLabel == title),
                let frame = valid(elementView.convert(elementView.bounds, to: reader), relativeTo: reader) {
                 return frame
             }
-            if let element = element as? UIAccessibilityElement,
-               element.accessibilityIdentifier == identifier,
+            if let element = candidate as? UIAccessibilityElement,
+               (element.accessibilityIdentifier == identifier || element.accessibilityLabel == title),
                let window = reader.window {
-                let inWindow = window.convert(element.accessibilityFrame, from: window.screen.coordinateSpace)
-                if let frame = valid(reader.convert(inWindow, from: window), relativeTo: reader) {
+                let windowFrame = window.convert(
+                    element.accessibilityFrame, from: window.screen.coordinateSpace
+                )
+                if let frame = valid(reader.convert(windowFrame, from: window), relativeTo: reader) {
                     return frame
                 }
             }
         }
 
         for child in view.subviews {
-            if let frame = identifiedFrame(in: child, identifier: identifier, relativeTo: reader) {
+            if let frame = accessibleFrame(
+                in: child, identifier: identifier, title: title, relativeTo: reader
+            ) {
                 return frame
             }
         }
@@ -710,24 +717,67 @@ enum NativeTabTargetGeometry {
     ) -> CGRect? {
         guard isVisible(view) else { return nil }
 
-        if let tabBar = view as? UITabBar,
-           tabBar.items?.contains(where: {
+        if let bar = view as? UITabBar,
+           let items = bar.items, !items.isEmpty,
+           let index = items.firstIndex(where: {
                $0.accessibilityIdentifier == identifier || $0.title == title
-           }) == true {
-            let controls = visibleDescendants(of: tabBar).filter {
-                $0 is UIControl && (
-                    $0.accessibilityIdentifier == identifier ||
-                    $0.accessibilityLabel == title
-                )
+           }) {
+            let controls = visibleDescendants(of: bar)
+                .filter { $0 is UIControl }
+                .filter {
+                    let rect = $0.convert($0.bounds, to: bar)
+                    return rect.width > 20 && rect.height > 20 &&
+                        rect.width < bar.bounds.width * 0.75 &&
+                        rect.intersects(bar.bounds)
+                }
+
+            // A title/identifier match is best, but cannot be relied on in
+            // current iOS tab bars: use the item's position in the system's
+            // own items array and the corresponding measured control instead.
+            let named = controls.filter {
+                $0.accessibilityIdentifier == identifier || $0.accessibilityLabel == title
             }
-            if controls.count == 1,
-               let frame = valid(controls[0].convert(controls[0].bounds, to: reader), relativeTo: reader) {
+            if named.count == 1,
+               let frame = valid(named[0].convert(named[0].bounds, to: reader), relativeTo: reader) {
                 return frame
+            }
+            let directControls = bar.subviews.filter { control in
+                control is UIControl && controls.contains(where: { $0 === control })
+            }
+            let ordered = (directControls.count == items.count ? directControls : controls)
+                .sorted { $0.convert($0.bounds, to: bar).midX < $1.convert($1.bounds, to: bar).midX }
+            if ordered.count == items.count,
+               let frame = valid(
+                   ordered[index].convert(ordered[index].bounds, to: reader),
+                   relativeTo: reader
+               ) {
+                return frame
+            }
+
+            // Some system versions do not expose per-item UIControls at all.
+            // Only derive a frame for the documented fill-style tab layout;
+            // never assume equal-width tabs in a centered iPad layout.
+            if bar.itemPositioning == .fill ||
+                (bar.itemPositioning == .automatic &&
+                 bar.traitCollection.horizontalSizeClass == .compact) {
+                let slot = bar.bounds.width / CGFloat(items.count)
+                let height = min(56, bar.bounds.height)
+                let bottomInset = bar.safeAreaInsets.bottom
+                let y = max(0, bar.bounds.height - bottomInset - height)
+                let rect = CGRect(
+                    x: CGFloat(index) * slot, y: y,
+                    width: slot, height: height
+                )
+                if let frame = valid(bar.convert(rect, to: reader), relativeTo: reader) {
+                    return frame
+                }
             }
         }
 
         for child in view.subviews {
-            if let frame = nativeTabBarFrame(in: child, identifier: identifier, title: title, relativeTo: reader) {
+            if let frame = nativeTabBarFrame(
+                in: child, identifier: identifier, title: title, relativeTo: reader
+            ) {
                 return frame
             }
         }
