@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 private struct TutorialTargetTapHandlerKey: EnvironmentKey {
     static let defaultValue: ((TutorialTargetID) -> Void)? = nil
@@ -75,36 +76,6 @@ private struct TutorialVisualStyle {
     }
 }
 
-private enum TutorialTargetFrameResolver {
-    private static let mainMenuTabCount: CGFloat = 5
-    private static let communityTabIndex: CGFloat = 2
-    private static let tabItemHeight: CGFloat = 56
-    private static let standardTabItemHeight: CGFloat = 49
-
-    static func resolve(
-        _ targetID: TutorialTargetID,
-        anchors: [TutorialTargetID: Anchor<CGRect>],
-        proxy: GeometryProxy
-    ) -> CGRect? {
-        if let anchor = anchors[targetID] {
-            return proxy[anchor]
-        }
-
-        guard targetID == .mainMenuCommunityTab else {
-            return nil
-        }
-
-        let tabWidth = proxy.size.width / mainMenuTabCount
-        let tabBarTop = proxy.size.height - proxy.safeAreaInsets.bottom
-        return CGRect(
-            x: tabWidth * communityTabIndex,
-            y: tabBarTop - (tabItemHeight - standardTabItemHeight) / 2,
-            width: tabWidth,
-            height: tabItemHeight
-        )
-    }
-}
-
 private struct TutorialTargetModifier: ViewModifier {
     let id: TutorialTargetID
     @Environment(\.tutorialTargetTapHandler) private var onTargetTap
@@ -139,18 +110,28 @@ struct TutorialOverlayHost<Content: View>: View {
     let coordinator: TutorialCoordinator
     @ViewBuilder let content: () -> Content
 
+    @State private var communityTabFrame: CGRect?
+
     var body: some View {
         content()
             .environment(\.tutorialTargetTapHandler, handleTargetTap)
+            .background {
+                NativeTabTargetReader(
+                    accessibilityIdentifier: NativeTabTargetReader.communityAccessibilityID,
+                    tabTitle: MainMenuTab.community.presentation.title,
+                    isActive: coordinator.currentStep?.target == .mainMenuCommunityTab
+                ) { frame in
+                    communityTabFrame = frame
+                }
+            }
             .overlayPreferenceValue(TutorialTargetPreferenceKey.self) { anchors in
                 GeometryReader { proxy in
                     if let step = coordinator.currentStep {
-                        let targetFrame = step.target.flatMap {
-                            TutorialTargetFrameResolver.resolve(
-                                $0,
-                                anchors: anchors,
-                                proxy: proxy
-                            )
+                        let targetFrame = step.target.flatMap { target -> CGRect? in
+                            if target == .mainMenuCommunityTab {
+                                return communityTabFrame
+                            }
+                            return anchors[target].map { proxy[$0] }
                         }
                         let hostFrame = proxy.frame(in: .global)
                         TutorialOverlay(
@@ -558,5 +539,289 @@ private struct TutorialCard: View {
         }
         .shadow(color: .black.opacity(visualStyle.cardShadowOpacity), radius: visualStyle.cardShadowRadius, y: 8)
         .accessibilityElement(children: .contain)
+    }
+}
+
+
+/// Reports the frame of a native tab item in the tutorial host's coordinates.
+/// No assumptions about tab order, tab widths, or whether the bar is at the top or bottom.
+@MainActor
+struct NativeTabTargetReader: UIViewRepresentable {
+    static let communityAccessibilityID = "mainMenu.community.tab"
+
+    let accessibilityIdentifier: String
+    let tabTitle: String
+    let isActive: Bool
+    let onFrameChange: @MainActor (CGRect?) -> Void
+
+    func makeUIView(context: Context) -> TrackingView {
+        let view = TrackingView()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        return view
+    }
+
+    func updateUIView(_ view: TrackingView, context: Context) {
+        view.configure(
+            accessibilityIdentifier: accessibilityIdentifier,
+            tabTitle: tabTitle,
+            isActive: isActive,
+            onFrameChange: onFrameChange
+        )
+    }
+
+    @MainActor
+    final class TrackingView: UIView {
+        private var targetIdentifier = ""
+        private var tabTitle = ""
+        private var isActive = false
+        private var onFrameChange: (@MainActor (CGRect?) -> Void)?
+        private var lastFrame: CGRect?
+        private var refreshScheduled = false
+        private var frameNotificationScheduled = false
+
+        func configure(
+            accessibilityIdentifier: String,
+            tabTitle: String,
+            isActive: Bool,
+            onFrameChange: @MainActor @escaping (CGRect?) -> Void
+        ) {
+            self.onFrameChange = onFrameChange
+            if targetIdentifier != accessibilityIdentifier || self.tabTitle != tabTitle {
+                lastFrame = nil
+            }
+            targetIdentifier = accessibilityIdentifier
+            self.tabTitle = tabTitle
+            let becameActive = isActive && !self.isActive
+            self.isActive = isActive
+
+            if isActive {
+                scheduleRefresh()
+                if becameActive {
+                    // The native tab bar can still be finishing its layout
+                    // when the tutorial moves to the Community step.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                        self?.scheduleRefresh()
+                    }
+                }
+            } else {
+                publish(nil)
+            }
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            scheduleRefresh()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            scheduleRefresh()
+        }
+
+        private func scheduleRefresh() {
+            guard isActive, !refreshScheduled else { return }
+            refreshScheduled = true
+
+            // Query after UIKit has committed its tab-bar layout, not during layoutSubviews.
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.refreshScheduled = false
+                guard self.isActive else { return }
+                self.publish(
+                    self.window.flatMap {
+                        NativeTabTargetGeometry.frame(
+                            for: self.targetIdentifier,
+                            tabTitle: self.tabTitle,
+                            in: $0,
+                            relativeTo: self
+                        )
+                    }
+                )
+            }
+        }
+
+        private func publish(_ frame: CGRect?) {
+            guard frame != lastFrame else { return }
+            lastFrame = frame
+            guard !frameNotificationScheduled else { return }
+            frameNotificationScheduled = true
+
+            // configure() also runs during SwiftUI's updateUIView pass. Always
+            // notify on the next main-queue turn, and coalesce rapid changes.
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.frameNotificationScheduled = false
+                self.onFrameChange?(self.lastFrame)
+            }
+        }
+    }
+}
+
+/// Measures the actual native tab control where possible. On compact UIKit
+/// tab bars the documented fill layout provides a deterministic last resort.
+/// Neither path hard-codes the tab index or the screen's dimensions.
+@MainActor
+enum NativeTabTargetGeometry {
+    static func frame(
+        for identifier: String,
+        tabTitle: String,
+        in root: UIView,
+        relativeTo reader: UIView
+    ) -> CGRect? {
+        // Walk the hierarchy once. An accessible match takes precedence over
+        // the UIKit tab-bar fallback, even if encountered later in the tree.
+        var pending = [root]
+        var nativeFallback: CGRect?
+
+        while let view = pending.popLast() {
+            guard isVisible(view) else { continue }
+
+            if let accessible = accessibleFrame(
+                on: view, identifier: identifier, title: tabTitle, relativeTo: reader
+            ) {
+                return accessible
+            }
+
+            if nativeFallback == nil, let tabBar = view as? UITabBar {
+                nativeFallback = nativeTabBarFrame(
+                    in: tabBar, identifier: identifier, title: tabTitle, relativeTo: reader
+                )
+            }
+
+            // Last-in-first-out gives the same depth-first order as the old
+            // recursive search, while skipping hidden view subtrees.
+            pending.append(contentsOf: view.subviews.reversed())
+        }
+
+        return nativeFallback
+    }
+
+    private static func accessibleFrame(
+        on view: UIView,
+        identifier: String,
+        title: String,
+        relativeTo reader: UIView
+    ) -> CGRect? {
+        // SwiftUI's accessibilityIdentifier on a Tab sometimes reaches a
+        // toolbar control (iPad) but not a UITabBar button (iPhone / iOS 26).
+        if view.accessibilityIdentifier == identifier ||
+            ((view is UIControl || view.isAccessibilityElement) &&
+             view.accessibilityLabel == title) {
+            if let frame = valid(view.convert(view.bounds, to: reader), relativeTo: reader) {
+                return frame
+            }
+        }
+
+        for candidate in view.accessibilityElements ?? [] {
+            if let elementView = candidate as? UIView, isVisible(elementView),
+               (elementView.accessibilityIdentifier == identifier ||
+                elementView.accessibilityLabel == title),
+               let frame = valid(elementView.convert(elementView.bounds, to: reader), relativeTo: reader) {
+                return frame
+            }
+            if let element = candidate as? UIAccessibilityElement,
+               (element.accessibilityIdentifier == identifier || element.accessibilityLabel == title),
+               let window = reader.window {
+                let windowFrame = window.convert(
+                    element.accessibilityFrame, from: window.screen.coordinateSpace
+                )
+                if let frame = valid(reader.convert(windowFrame, from: window), relativeTo: reader) {
+                    return frame
+                }
+            }
+        }
+
+        return nil
+    }
+
+    private static func nativeTabBarFrame(
+        in bar: UITabBar,
+        identifier: String,
+        title: String,
+        relativeTo reader: UIView
+    ) -> CGRect? {
+        guard let items = bar.items, !items.isEmpty,
+              let index = items.firstIndex(where: {
+                  $0.accessibilityIdentifier == identifier || $0.title == title
+              }) else {
+            return nil
+        }
+
+        let controls = visibleDescendants(of: bar)
+            .filter { $0 is UIControl }
+            .filter {
+                let rect = $0.convert($0.bounds, to: bar)
+                return rect.width > 20 && rect.height > 20 &&
+                    rect.width < bar.bounds.width * 0.75 &&
+                    rect.intersects(bar.bounds)
+            }
+
+        // A title/identifier match is best, but cannot be relied on in
+        // current iOS tab bars: use the item's position in the system's
+        // own items array and the corresponding measured control instead.
+        let named = controls.filter {
+            $0.accessibilityIdentifier == identifier || $0.accessibilityLabel == title
+        }
+        if named.count == 1,
+           let frame = valid(named[0].convert(named[0].bounds, to: reader), relativeTo: reader) {
+            return frame
+        }
+
+        let directControls = bar.subviews.filter { control in
+            control is UIControl && controls.contains(where: { $0 === control })
+        }
+        let ordered = (directControls.count == items.count ? directControls : controls)
+            .sorted { $0.convert($0.bounds, to: bar).midX < $1.convert($1.bounds, to: bar).midX }
+        if ordered.count == items.count,
+           let frame = valid(
+               ordered[index].convert(ordered[index].bounds, to: reader),
+               relativeTo: reader
+           ) {
+            return frame
+        }
+
+        // Some system versions do not expose per-item UIControls at all.
+        // Only derive a frame for the documented fill-style tab layout;
+        // never assume equal-width tabs in a centered iPad layout.
+        if bar.itemPositioning == .fill ||
+            (bar.itemPositioning == .automatic &&
+             bar.traitCollection.horizontalSizeClass == .compact) {
+            let slot = bar.bounds.width / CGFloat(items.count)
+            let height = min(56, bar.bounds.height)
+            let bottomInset = bar.safeAreaInsets.bottom
+            let y = max(0, bar.bounds.height - bottomInset - height)
+            let rect = CGRect(
+                x: CGFloat(index) * slot, y: y,
+                width: slot, height: height
+            )
+            return valid(bar.convert(rect, to: reader), relativeTo: reader)
+        }
+
+        return nil
+    }
+
+    private static func visibleDescendants(of view: UIView) -> [UIView] {
+        view.subviews.flatMap { child -> [UIView] in
+            guard isVisible(child) else { return [] }
+            return [child] + visibleDescendants(of: child)
+        }
+    }
+
+    private static func isVisible(_ view: UIView) -> Bool {
+        !view.isHidden && view.alpha > 0.01 && !view.accessibilityElementsHidden
+    }
+
+    private static func valid(_ frame: CGRect, relativeTo reader: UIView) -> CGRect? {
+        guard frame.width.isFinite, frame.height.isFinite,
+              frame.minX.isFinite, frame.minY.isFinite,
+              frame.width > 1, frame.height > 1,
+              frame.width <= max(reader.bounds.width * 0.6, 200),
+              frame.height <= 150,
+              frame.intersects(reader.bounds.insetBy(dx: -80, dy: -80)) else {
+            return nil
+        }
+        return frame
     }
 }
