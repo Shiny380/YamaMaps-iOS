@@ -579,6 +579,7 @@ struct NativeTabTargetReader: UIViewRepresentable {
         private var onFrameChange: (@MainActor (CGRect?) -> Void)?
         private var lastFrame: CGRect?
         private var refreshScheduled = false
+        private var frameNotificationScheduled = false
 
         func configure(
             accessibilityIdentifier: String,
@@ -644,7 +645,16 @@ struct NativeTabTargetReader: UIViewRepresentable {
         private func publish(_ frame: CGRect?) {
             guard frame != lastFrame else { return }
             lastFrame = frame
-            onFrameChange?(frame)
+            guard !frameNotificationScheduled else { return }
+            frameNotificationScheduled = true
+
+            // configure() also runs during SwiftUI's updateUIView pass. Always
+            // notify on the next main-queue turn, and coalesce rapid changes.
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.frameNotificationScheduled = false
+                self.onFrameChange?(self.lastFrame)
+            }
         }
     }
 }
