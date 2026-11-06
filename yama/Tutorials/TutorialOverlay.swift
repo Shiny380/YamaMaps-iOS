@@ -75,36 +75,6 @@ private struct TutorialVisualStyle {
     }
 }
 
-private enum TutorialTargetFrameResolver {
-    private static let mainMenuTabCount: CGFloat = 5
-    private static let communityTabIndex: CGFloat = 2
-    private static let tabItemHeight: CGFloat = 56
-    private static let standardTabItemHeight: CGFloat = 49
-
-    static func resolve(
-        _ targetID: TutorialTargetID,
-        anchors: [TutorialTargetID: Anchor<CGRect>],
-        proxy: GeometryProxy
-    ) -> CGRect? {
-        if let anchor = anchors[targetID] {
-            return proxy[anchor]
-        }
-
-        guard targetID == .mainMenuCommunityTab else {
-            return nil
-        }
-
-        let tabWidth = proxy.size.width / mainMenuTabCount
-        let tabBarTop = proxy.size.height - proxy.safeAreaInsets.bottom
-        return CGRect(
-            x: tabWidth * communityTabIndex,
-            y: tabBarTop - (tabItemHeight - standardTabItemHeight) / 2,
-            width: tabWidth,
-            height: tabItemHeight
-        )
-    }
-}
-
 private struct TutorialTargetModifier: ViewModifier {
     let id: TutorialTargetID
     @Environment(\.tutorialTargetTapHandler) private var onTargetTap
@@ -139,18 +109,28 @@ struct TutorialOverlayHost<Content: View>: View {
     let coordinator: TutorialCoordinator
     @ViewBuilder let content: () -> Content
 
+    @State private var communityTabFrame: CGRect?
+
     var body: some View {
         content()
             .environment(\.tutorialTargetTapHandler, handleTargetTap)
+            .background {
+                NativeTabTargetReader(
+                    accessibilityIdentifier: NativeTabTargetReader.communityAccessibilityID,
+                    tabTitle: MainMenuTab.community.presentation.title,
+                    isActive: coordinator.currentStep?.target == .mainMenuCommunityTab
+                ) { frame in
+                    communityTabFrame = frame
+                }
+            }
             .overlayPreferenceValue(TutorialTargetPreferenceKey.self) { anchors in
                 GeometryReader { proxy in
                     if let step = coordinator.currentStep {
-                        let targetFrame = step.target.flatMap {
-                            TutorialTargetFrameResolver.resolve(
-                                $0,
-                                anchors: anchors,
-                                proxy: proxy
-                            )
+                        let targetFrame = step.target.flatMap { target -> CGRect? in
+                            if target == .mainMenuCommunityTab {
+                                return communityTabFrame
+                            }
+                            return anchors[target].map { proxy[$0] }
                         }
                         let hostFrame = proxy.frame(in: .global)
                         TutorialOverlay(
