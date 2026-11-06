@@ -206,6 +206,8 @@ enum NativeTabTargetGeometry {
         guard frame.width.isFinite, frame.height.isFinite,
               frame.minX.isFinite, frame.minY.isFinite,
               frame.width > 1, frame.height > 1,
+              frame.width <= max(reader.bounds.width * 0.6, 200),
+              frame.height <= 150,
               frame.intersects(reader.bounds.insetBy(dx: -80, dy: -80)) else {
             return nil
         }
