@@ -14,16 +14,33 @@ func resolveLoadedStyleID(
     }
 }
 
+func isUsableOnlineStyleJSON(_ styleJSON: String?) -> Bool {
+    guard let styleJSON, let data = styleJSON.data(using: .utf8),
+          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          root["sources"] is [String: Any],
+          root["layers"] is [[String: Any]],
+          let groups = root["layer-groups"] as? [String: Any],
+          !groups.isEmpty,
+          let parsed = try? parseStyleRuntime(styleJSON: styleJSON) else {
+        return false
+    }
+    return !parsed.layerGroups.isEmpty
+}
+
 func applyStyleLoadedCallback(
     currentBucket: StyleStateBucket,
     loadedStyleURI: String?,
     loadedStyleJSON: String?,
     resolvedStyleID: String?,
-    layerOverrides: [String: LayerGroupOverride]? = nil
+    layerOverrides: [String: LayerGroupOverride]? = nil,
+    activeMode: MapSceneMode = .offline
 ) -> StyleStateBucket? {
     guard let loadedStyleURI = loadedStyleURI?.trimmingCharacters(in: .whitespacesAndNewlines),
           !loadedStyleURI.isEmpty,
           loadedStyleURI == currentBucket.requestedStyleURI else {
+        return nil
+    }
+    if activeMode == .online && !isUsableOnlineStyleJSON(loadedStyleJSON) {
         return nil
     }
 

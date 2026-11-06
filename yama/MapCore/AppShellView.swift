@@ -49,6 +49,7 @@ struct AppShellView: View {
         AppShellRouteHostView(
             controller: controller,
             announcements: announcementCoordinator,
+            sessionHealth: sessionHealth,
             pendingExternalOpenURL: pendingExternalOpenURL,
             onConsumePendingExternalOpenURL: onConsumePendingExternalOpenURL,
             pendingGeoJSONShareLink: pendingGeoJSONShareLink,
@@ -106,6 +107,7 @@ struct AppShellView: View {
 private struct AppShellRouteHostView: View {
     let controller: MapShellController
     @Bindable var announcements: AnnouncementCoordinator
+    let sessionHealth: AuthSessionHealth
     let pendingExternalOpenURL: URL?
     let onConsumePendingExternalOpenURL: () -> Void
     let pendingGeoJSONShareLink: PendingGeoJSONShareLink?
@@ -149,6 +151,7 @@ private struct AppShellRouteHostView: View {
         TutorialOverlayHost(coordinator: controller.tutorialCoordinator) {
             MainMenuShellView(
                 controller: controller,
+                sessionHealth: sessionHealth,
                 canStartTutorials: announcements.canStartTutorials,
                 onRefreshAnnouncements: { await announcements.refreshOnRegionsPull() },
                 onSubmitFeedback: onSubmitFeedback,
@@ -242,11 +245,15 @@ private struct AppShellRouteHostView: View {
 @MainActor
 private struct MapScreenRouteView: View {
     let controller: MapShellController
+    let sessionHealth: AuthSessionHealth
+    let isMapVisible: Bool
 
     var body: some View {
         let _ = controller.activityContentRevision
         MapScreenView(
             input: controller.sceneInput,
+            sessionHealth: sessionHealth,
+            isMapVisible: isMapVisible,
             drawingCanvasSession: controller.drawingCanvasSession,
             savedCanvases: controller.savedCanvases,
             cloudOnlyPlanRows: controller.cloudOnlyPlans(),
@@ -326,6 +333,7 @@ private struct MapScreenRouteView: View {
 @MainActor
 private struct MainMenuShellView: View {
     let controller: MapShellController
+    let sessionHealth: AuthSessionHealth
     let canStartTutorials: Bool
     let onRefreshAnnouncements: @MainActor () async -> Void
     let onSubmitFeedback: (String?, String?, String) async throws -> Void
@@ -381,7 +389,11 @@ private struct MainMenuShellView: View {
             ) {
                 NavigationStack {
                     if controller.selectedTarget != nil {
-                        MapScreenRouteView(controller: controller)
+                        MapScreenRouteView(
+                            controller: controller,
+                            sessionHealth: sessionHealth,
+                            isMapVisible: controller.selectedMainMenuTab == .map
+                        )
                     } else {
                         Color.clear
                     }
