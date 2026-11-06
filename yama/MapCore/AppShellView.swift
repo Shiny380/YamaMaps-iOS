@@ -409,8 +409,8 @@ private struct MainMenuShellView: View {
                     MainMenuTab.community.presentation.title,
                     systemImage: MainMenuTab.community.presentation.systemImage
                 )
-                .tutorialTarget(.mainMenuCommunityTab)
             }
+            .accessibilityIdentifier(NativeTabTargetReader.communityAccessibilityID)
 
             Tab(
                 MainMenuTab.profile.presentation.title,
