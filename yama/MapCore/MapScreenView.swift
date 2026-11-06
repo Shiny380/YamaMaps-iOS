@@ -29,6 +29,8 @@ func makeSavedCanvasContextKey(_ savedCanvases: [SavedCanvas]) -> String {
 
 struct MapScreenView: View {
     let input: MapSceneInput
+    let sessionHealth: AuthSessionHealth
+    let isMapVisible: Bool
     let drawingCanvasSession: DrawingCanvasSessionState
     let savedCanvases: [SavedCanvas]
     let cloudOnlyPlanRows: [CloudOnlyPlanRow]
@@ -150,9 +152,12 @@ struct MapScreenView: View {
     @State private var loadedDEMMapViewGeneration: Int?
     @State private var loadedDEMStyleURLString: String?
     @State private var demStyleLoadGeneration = 0
+    @State private var hasStartedOnlineStyle = false
 
     init(
         input: MapSceneInput,
+        sessionHealth: AuthSessionHealth = .healthy,
+        isMapVisible: Bool = true,
         drawingCanvasSession: DrawingCanvasSessionState,
         savedCanvases: [SavedCanvas],
         cloudOnlyPlanRows: [CloudOnlyPlanRow],
@@ -221,6 +226,8 @@ struct MapScreenView: View {
         onSaveCamera: @escaping (SavedMapCamera, MapOpenKey) -> Void
     ) {
         self.input = input
+        self.sessionHealth = sessionHealth
+        self.isMapVisible = isMapVisible
         self.drawingCanvasSession = drawingCanvasSession
         self.savedCanvases = savedCanvases
         self.cloudOnlyPlanRows = cloudOnlyPlanRows
@@ -689,6 +696,9 @@ struct MapScreenView: View {
         ZStack {
             MapScreenSurfaceView(
                 input: liveInput,
+                canLoadOnlineStyle: sessionHealth == .healthy,
+                hasStartedOnlineStyle: hasStartedOnlineStyle,
+                isForeground: scenePhase == .active && isMapVisible,
                 containerState: containerState,
                 mapBridge: offlineRegionMapBridge,
                 drawingBridge: drawingMapBridge,
@@ -1000,6 +1010,11 @@ struct MapScreenView: View {
         }
         .task(id: liveInput.activeStyleURLString) {
             handleDEMStyleRequestChange()
+        }
+        .task(id: sessionHealth) {
+            if sessionHealth == .healthy {
+                hasStartedOnlineStyle = true
+            }
         }
         .task(id: passiveLocationFeedKey) {
             await refreshPassiveLocationFeed()
@@ -2489,6 +2504,9 @@ private struct OfflineRegionSelectionControlsView: View {
 
 private struct MapScreenSurfaceView: View {
     let input: MapSceneInput
+    let canLoadOnlineStyle: Bool
+    let hasStartedOnlineStyle: Bool
+    let isForeground: Bool
     let containerState: MapSceneContainerState
     let mapBridge: OfflineRegionMapBridge
     let drawingBridge: DrawingMapBridge
@@ -2515,7 +2533,10 @@ private struct MapScreenSurfaceView: View {
                     displayedRoutePoints: displayedRoutePoints,
                     isTrackingDisplayedRoute: isTrackingDisplayedRoute,
                     activeRecordingPoints: activeRecordingPoints,
-                    geometryCameraRequest: geometryCameraRequest
+                    geometryCameraRequest: geometryCameraRequest,
+                    canLoadOnlineStyle: canLoadOnlineStyle,
+                    hasStartedOnlineStyle: hasStartedOnlineStyle,
+                    isForeground: isForeground
                 ),
                 mapBridge: mapBridge,
                 drawingBridge: drawingBridge,
