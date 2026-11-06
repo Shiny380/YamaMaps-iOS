@@ -592,10 +592,18 @@ struct NativeTabTargetReader: UIViewRepresentable {
             }
             targetIdentifier = accessibilityIdentifier
             self.tabTitle = tabTitle
+            let becameActive = isActive && !self.isActive
             self.isActive = isActive
 
             if isActive {
                 scheduleRefresh()
+                if becameActive {
+                    // The native tab bar can still be finishing its layout
+                    // when the tutorial moves to the Community step.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                        self?.scheduleRefresh()
+                    }
+                }
             } else {
                 publish(nil)
             }
