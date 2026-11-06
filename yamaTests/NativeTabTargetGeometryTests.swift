@@ -80,6 +80,27 @@ struct NativeTabTargetGeometryTests {
         ) == nil)
     }
 
+    @Test func excludesTargetsInsideHiddenContainers() {
+        let root = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        let reader = UIView(frame: root.bounds)
+        root.addSubview(reader)
+
+        let hiddenContainer = UIView(frame: CGRect(x: 0, y: 650, width: 400, height: 70))
+        hiddenContainer.isHidden = true
+        let hiddenCommunity = UIControl(frame: CGRect(x: 200, y: 5, width: 80, height: 50))
+        hiddenCommunity.accessibilityIdentifier = id
+        hiddenContainer.addSubview(hiddenCommunity)
+        root.addSubview(hiddenContainer)
+
+        let visibleCommunity = UIControl(frame: CGRect(x: 225, y: 735, width: 85, height: 50))
+        visibleCommunity.accessibilityLabel = "Community"
+        root.addSubview(visibleCommunity)
+
+        #expect(NativeTabTargetGeometry.frame(
+            for: id, tabTitle: "Community", in: root, relativeTo: reader
+        ) == CGRect(x: 225, y: 735, width: 85, height: 50))
+    }
+
     @Test func excludesOffscreenOrInvalidTargets() {
         let root = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
         let reader = UIView(frame: root.bounds)
