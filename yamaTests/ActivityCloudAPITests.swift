@@ -53,7 +53,7 @@ struct ActivityCloudAPITests {
     private func makeAPI(transport: any HTTPTransporting) -> ActivityCloudAPI {
         ActivityCloudAPI(
             endpoints: ServerEndpointBuilder(environmentProvider: RuntimeServerEnvironment(configProvider: StubServerBaseURLProvider(serverURL: "https://example.com"), allowsRuntimeOverride: true)),
-            client: SharedAuthenticatedHTTPClient(transport: transport, authRepository: StubSupabaseSessionAuthRepository(), connectionMonitor: nil)
+            client: SharedAuthenticatedHTTPClient(transport: transport, authRepository: StubSupabaseSessionAuthRepository(), connectionMonitor: nil, serverBaseURL: { "https://example.com" })
         )
     }
 }

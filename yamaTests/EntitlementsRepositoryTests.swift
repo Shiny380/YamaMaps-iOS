@@ -84,7 +84,8 @@ struct EntitlementsRepositoryTests {
             client: SharedAuthenticatedHTTPClient(
                 transport: transport,
                 authRepository: StubSupabaseSessionAuthRepository(currentAccessTokenValue: accessToken),
-                connectionMonitor: nil
+                connectionMonitor: nil,
+                serverBaseURL: { "https://example.com" }
             ),
             endpoints: ServerEndpointBuilder(environmentProvider: RuntimeServerEnvironment(
                 configProvider: StubServerBaseURLProvider(serverURL: "https://example.com"),

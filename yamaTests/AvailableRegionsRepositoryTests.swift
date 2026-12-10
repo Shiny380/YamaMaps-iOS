@@ -30,7 +30,8 @@ struct AvailableRegionsRepositoryTests {
             client: SharedAuthenticatedHTTPClient(
                 transport: StubAvailableRegionsHTTPTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data())),
                 authRepository: StubSupabaseSessionAuthRepository(),
-                connectionMonitor: nil
+                connectionMonitor: nil,
+                serverBaseURL: { "https://example.com" }
             )
         )
 
@@ -326,7 +327,8 @@ struct AvailableRegionsRepositoryTests {
             client: SharedAuthenticatedHTTPClient(
                 transport: transport,
                 authRepository: StubSupabaseSessionAuthRepository(),
-                connectionMonitor: nil
+                connectionMonitor: nil,
+                serverBaseURL: { "https://example.com" }
             ),
             endpoints: ServerEndpointBuilder(
                 environmentProvider: RuntimeServerEnvironment(
