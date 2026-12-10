@@ -13,7 +13,8 @@ struct AccountDeletionRepositoryTests {
             client: SharedAuthenticatedHTTPClient(
                 transport: transport,
                 authRepository: StubSupabaseSessionAuthRepository(currentAccessTokenValue: "token"),
-                connectionMonitor: nil
+                connectionMonitor: nil,
+                serverBaseURL: { "https://example.com" }
             ),
             endpoints: testEndpoints(),
             authorizer: authorizer
@@ -40,7 +41,8 @@ struct AccountDeletionRepositoryTests {
             client: SharedAuthenticatedHTTPClient(
                 transport: transport,
                 authRepository: StubSupabaseSessionAuthRepository(),
-                connectionMonitor: nil
+                connectionMonitor: nil,
+                serverBaseURL: { "https://example.com" }
             ),
             endpoints: testEndpoints(),
             authorizer: authorizer
@@ -61,7 +63,8 @@ struct AccountDeletionRepositoryTests {
                     response: HTTPResponse(statusCode: 500, headers: [:], body: Data())
                 ),
                 authRepository: StubSupabaseSessionAuthRepository(),
-                connectionMonitor: nil
+                connectionMonitor: nil,
+                serverBaseURL: { "https://example.com" }
             ),
             endpoints: testEndpoints(),
             authorizer: AccountDeletionTestAuthorizer()

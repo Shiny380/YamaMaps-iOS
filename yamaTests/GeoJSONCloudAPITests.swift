@@ -400,7 +400,8 @@ struct GeoJSONCloudAPITests {
             client: SharedAuthenticatedHTTPClient(
                 transport: transport,
                 authRepository: StubSupabaseSessionAuthRepository(),
-                connectionMonitor: nil
+                connectionMonitor: nil,
+                serverBaseURL: { "https://example.com" }
             )
         )
     }

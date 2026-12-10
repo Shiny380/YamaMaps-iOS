@@ -28,16 +28,11 @@ struct BundleDebugBuildFlagProvider: DebugBuildFlagProviding {
     }
 
     var isDebugBuild: Bool {
-        let rawValue = (bundle.object(forInfoDictionaryKey: "DEBUG_BUILD") as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-
-        switch rawValue {
-        case "1", "yes", "true":
-            return true
-        default:
-            return false
-        }
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
     }
 }
 

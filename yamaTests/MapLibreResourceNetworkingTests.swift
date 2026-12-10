@@ -19,7 +19,8 @@ struct MapLibreResourceNetworkingTests {
             client: SharedAuthenticatedHTTPClient(
                 transport: transport,
                 authRepository: StubSupabaseSessionAuthRepository(currentAccessTokenValue: "map-access"),
-                connectionMonitor: nil
+                connectionMonitor: nil,
+                serverBaseURL: { "https://example.com" }
             )
         )
         var request = URLRequest(url: URL(string: "https://example.com/v1/tiles/styles.json")!)
@@ -43,7 +44,8 @@ struct MapLibreResourceNetworkingTests {
                         response: HTTPResponse(statusCode: 200, headers: [:], body: Data())
                     ),
                     authRepository: StubSupabaseSessionAuthRepository(),
-                    connectionMonitor: nil
+                    connectionMonitor: nil,
+                serverBaseURL: { "https://example.com" }
                 )
             )
         )

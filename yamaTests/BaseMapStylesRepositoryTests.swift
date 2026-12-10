@@ -16,7 +16,8 @@ struct BaseMapStylesRepositoryTests {
             client: SharedAuthenticatedHTTPClient(
                 transport: StubBaseMapStylesHTTPTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data())),
                 authRepository: StubSupabaseSessionAuthRepository(),
-                connectionMonitor: nil
+                connectionMonitor: nil,
+                serverBaseURL: { "https://example.com" }
             )
         )
 
@@ -37,7 +38,8 @@ struct BaseMapStylesRepositoryTests {
             client: SharedAuthenticatedHTTPClient(
                 transport: transport,
                 authRepository: StubSupabaseSessionAuthRepository(),
-                connectionMonitor: nil
+                connectionMonitor: nil,
+                serverBaseURL: { "https://example.com" }
             ),
             endpoints: ServerEndpointBuilder(
                 environmentProvider: RuntimeServerEnvironment(
@@ -77,7 +79,8 @@ struct BaseMapStylesRepositoryTests {
             client: SharedAuthenticatedHTTPClient(
                 transport: transport,
                 authRepository: StubSupabaseSessionAuthRepository(),
-                connectionMonitor: nil
+                connectionMonitor: nil,
+                serverBaseURL: { "https://example.com" }
             )
         )
 
@@ -92,7 +95,8 @@ struct BaseMapStylesRepositoryTests {
             client: SharedAuthenticatedHTTPClient(
                 transport: StubBaseMapStylesHTTPTransport(response: HTTPResponse(statusCode: 500, headers: [:], body: Data())),
                 authRepository: StubSupabaseSessionAuthRepository(),
-                connectionMonitor: nil
+                connectionMonitor: nil,
+                serverBaseURL: { "https://example.com" }
             ),
             endpoints: ServerEndpointBuilder(
                 environmentProvider: RuntimeServerEnvironment(
@@ -117,7 +121,8 @@ struct BaseMapStylesRepositoryTests {
                     body: Data(#"[{"id":"satellite"}]"#.utf8)
                 )),
                 authRepository: StubSupabaseSessionAuthRepository(),
-                connectionMonitor: nil
+                connectionMonitor: nil,
+                serverBaseURL: { "https://example.com" }
             ),
             endpoints: ServerEndpointBuilder(
                 environmentProvider: RuntimeServerEnvironment(
