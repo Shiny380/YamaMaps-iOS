@@ -66,6 +66,38 @@ struct HTTPResponse: Equatable, Sendable {
     let statusCode: Int
     let headers: [String: String]
     let body: Data
+    var finalURL: URL? = nil
+}
+
+private func sameHTTPOrigin(_ lhs: URL, _ rhs: URL) -> Bool {
+    guard let lhsScheme = lhs.scheme?.lowercased(),
+          let rhsScheme = rhs.scheme?.lowercased(),
+          ["http", "https"].contains(lhsScheme),
+          lhsScheme == rhsScheme,
+          let lhsHost = lhs.host?.lowercased(),
+          let rhsHost = rhs.host?.lowercased(),
+          lhsHost == rhsHost else { return false }
+    let defaultPort = lhsScheme == "https" ? 443 : 80
+    return (lhs.port ?? defaultPort) == (rhs.port ?? defaultPort)
+}
+
+// Never forward Authorization across origins during a redirect.
+private final class OriginScopedRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        var redirected = request
+        if let from = response.url, let to = request.url, sameHTTPOrigin(from, to) {
+            completionHandler(redirected)
+        } else {
+            redirected.setValue(nil, forHTTPHeaderField: "Authorization")
+            completionHandler(redirected)
+        }
+    }
 }
 
 protocol HTTPTransporting {
@@ -90,7 +122,7 @@ struct URLSessionHTTPTransport: HTTPTransporting {
         urlRequest.httpBody = request.body
         request.headers.forEach { urlRequest.setValue($1, forHTTPHeaderField: $0) }
 
-        let (data, response) = try await session.data(for: urlRequest)
+        let (data, response) = try await session.data(for: urlRequest, delegate: OriginScopedRedirectDelegate())
         guard let httpResponse = response as? HTTPURLResponse else {
             throw HTTPTransportError.invalidHTTPResponse
         }
@@ -100,7 +132,7 @@ struct URLSessionHTTPTransport: HTTPTransporting {
             partialResult[key] = String(describing: item.value)
         }
 
-        return HTTPResponse(statusCode: httpResponse.statusCode, headers: responseHeaders, body: data)
+        return HTTPResponse(statusCode: httpResponse.statusCode, headers: responseHeaders, body: data, finalURL: httpResponse.url)
     }
 }
 
@@ -157,20 +189,24 @@ struct SharedAuthenticatedHTTPClient {
     private let connectionMonitor: ServerConnectionMonitor?
     private let refreshCoordinator: SessionRefreshCoordinator
     private let authRepository: any SupabaseAuthing
+    private let serverBaseURL: () -> String?
 
     init(
         transport: any HTTPTransporting = URLSessionHTTPTransport(),
         authRepository: any SupabaseAuthing,
-        connectionMonitor: ServerConnectionMonitor? = nil
+        connectionMonitor: ServerConnectionMonitor? = nil,
+        serverBaseURL: @escaping () -> String? = { try? RuntimeServerEnvironment.shared.currentServerBaseURLString() }
     ) {
         self.transport = transport
+        self.serverBaseURL = serverBaseURL
         self.authRepository = authRepository
         self.connectionMonitor = connectionMonitor
         self.refreshCoordinator = SessionRefreshCoordinator(authRepository: authRepository)
     }
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
-        var authenticatedRequest = await decorate(request)
+        let isTrusted = isTrustedOrigin(request.url)
+        var authenticatedRequest = isTrusted ? await decorate(request) : request
         var hasRetriedAfterRefresh = false
 
         while true {
@@ -183,7 +219,9 @@ struct SharedAuthenticatedHTTPClient {
                 throw error
             }
 
-            guard isUnauthorized(response), !hasRetriedAfterRefresh else {
+            guard isTrusted, isTrustedOrigin(authenticatedRequest.url),
+                  response.finalURL.map({ isTrustedOrigin($0) }) ?? true,
+                  isUnauthorized(response), !hasRetriedAfterRefresh else {
                 return response
             }
 
@@ -191,6 +229,7 @@ struct SharedAuthenticatedHTTPClient {
                 requestAuthorizationHeader: authenticatedRequest.headers["Authorization"]
             ) {
             case .retryWithAccessToken(let accessToken):
+                guard isTrustedOrigin(authenticatedRequest.url) else { return response }
                 authenticatedRequest.headers["Authorization"] = "Bearer \(accessToken)"
                 hasRetriedAfterRefresh = true
             case .doNotRetry:
@@ -199,9 +238,15 @@ struct SharedAuthenticatedHTTPClient {
         }
     }
 
+    private func isTrustedOrigin(_ url: URL) -> Bool {
+        guard let base = serverBaseURL(), let server = URL(string: base) else { return false }
+        return sameHTTPOrigin(url, server)
+    }
+
     private func decorate(_ request: HTTPRequest) async -> HTTPRequest {
         var request = request
-        if let accessToken = await authRepository.currentAccessToken(), !accessToken.isEmpty {
+        if let accessToken = await authRepository.currentAccessToken(), !accessToken.isEmpty,
+           isTrustedOrigin(request.url) {
             request.headers["Authorization"] = "Bearer \(accessToken)"
         }
         return request

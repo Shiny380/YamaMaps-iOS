@@ -16,7 +16,8 @@ struct SharedAuthenticatedHTTPClientTests {
         let client = SharedAuthenticatedHTTPClient(
             transport: transport,
             authRepository: repository,
-            connectionMonitor: nil
+            connectionMonitor: nil,
+            serverBaseURL: { "https://example.com" }
         )
         let request = HTTPRequest(
             url: URL(string: "https://example.com/v1/available_regions")!,
@@ -38,7 +39,8 @@ struct SharedAuthenticatedHTTPClientTests {
         let client = SharedAuthenticatedHTTPClient(
             transport: transport,
             authRepository: StubSupabaseSessionAuthRepository(),
-            connectionMonitor: nil
+            connectionMonitor: nil,
+            serverBaseURL: { "https://example.com" }
         )
 
         _ = try await client.send(HTTPRequest(url: URL(string: "https://example.com/v1/available_regions")!))
@@ -59,7 +61,8 @@ struct SharedAuthenticatedHTTPClientTests {
         let client = SharedAuthenticatedHTTPClient(
             transport: transport,
             authRepository: repository,
-            connectionMonitor: nil
+            connectionMonitor: nil,
+            serverBaseURL: { "https://example.com" }
         )
 
         let response = try await client.send(HTTPRequest(url: URL(string: "https://example.com/v1/available_regions")!))
@@ -86,7 +89,8 @@ struct SharedAuthenticatedHTTPClientTests {
         let client = SharedAuthenticatedHTTPClient(
             transport: transport,
             authRepository: repository,
-            connectionMonitor: nil
+            connectionMonitor: nil,
+            serverBaseURL: { "https://example.com" }
         )
 
         let response = try await client.send(HTTPRequest(url: URL(string: "https://example.com/v1/available_regions")!))
@@ -107,7 +111,8 @@ struct SharedAuthenticatedHTTPClientTests {
         let client = SharedAuthenticatedHTTPClient(
             transport: transport,
             authRepository: repository,
-            connectionMonitor: nil
+            connectionMonitor: nil,
+            serverBaseURL: { "https://example.com" }
         )
 
         let response = try await client.send(HTTPRequest(url: URL(string: "https://example.com/v1/available_regions")!))
@@ -126,7 +131,8 @@ struct SharedAuthenticatedHTTPClientTests {
         let client = SharedAuthenticatedHTTPClient(
             transport: transport,
             authRepository: repository,
-            connectionMonitor: nil
+            connectionMonitor: nil,
+            serverBaseURL: { "https://example.com" }
         )
 
         let response = try await client.send(HTTPRequest(url: URL(string: "https://example.com/v1/available_regions")!))
@@ -146,7 +152,8 @@ struct SharedAuthenticatedHTTPClientTests {
         let client = SharedAuthenticatedHTTPClient(
             transport: transport,
             authRepository: repository,
-            connectionMonitor: nil
+            connectionMonitor: nil,
+            serverBaseURL: { "https://example.com" }
         )
 
         let response = try await client.send(HTTPRequest(url: URL(string: "https://example.com/v1/available_regions")!))
@@ -162,7 +169,8 @@ struct SharedAuthenticatedHTTPClientTests {
         let client = SharedAuthenticatedHTTPClient(
             transport: StubHTTPTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data())),
             authRepository: StubSupabaseSessionAuthRepository(),
-            connectionMonitor: monitor
+            connectionMonitor: monitor,
+            serverBaseURL: { "https://example.com" }
         )
 
         _ = try await client.send(HTTPRequest(url: URL(string: "https://example.com/v1/available_regions")!))
@@ -175,7 +183,8 @@ struct SharedAuthenticatedHTTPClientTests {
         let client = SharedAuthenticatedHTTPClient(
             transport: ThrowingHTTPTransport(error: URLError(.notConnectedToInternet)),
             authRepository: StubSupabaseSessionAuthRepository(),
-            connectionMonitor: monitor
+            connectionMonitor: monitor,
+            serverBaseURL: { "https://example.com" }
         )
 
         await #expect(throws: URLError.self) {
@@ -190,7 +199,8 @@ struct SharedAuthenticatedHTTPClientTests {
         let client = SharedAuthenticatedHTTPClient(
             transport: ThrowingHTTPTransport(error: URLError(.cancelled)),
             authRepository: StubSupabaseSessionAuthRepository(),
-            connectionMonitor: monitor
+            connectionMonitor: monitor,
+            serverBaseURL: { "https://example.com" }
         )
 
         await #expect(throws: URLError.self) {
@@ -205,7 +215,8 @@ struct SharedAuthenticatedHTTPClientTests {
         let client = SharedAuthenticatedHTTPClient(
             transport: ThrowingHTTPTransport(error: URLError(.timedOut)),
             authRepository: StubSupabaseSessionAuthRepository(),
-            connectionMonitor: monitor
+            connectionMonitor: monitor,
+            serverBaseURL: { "https://example.com" }
         )
 
         await #expect(throws: URLError.self) {
@@ -213,6 +224,37 @@ struct SharedAuthenticatedHTTPClientTests {
         }
 
         #expect(!monitor.hasConnectionIssue)
+    }
+
+    @Test func externalTilesKeepURLAndDoNotReceiveSessionTokenOrTriggerRefresh() async throws {
+        let transport = StubHTTPTransport(response: HTTPResponse(statusCode: 401, headers: [:], body: Data()))
+        let repository = StubSupabaseSessionAuthRepository(currentAccessTokenValue: "yama-token")
+        let client = SharedAuthenticatedHTTPClient(
+            transport: transport,
+            authRepository: repository,
+            serverBaseURL: { "https://api.yamamaps.com" }
+        )
+        let url = URL(string: "https://api.mapbox.com/tiles?access_token=mapbox-token")!
+        let response = try await client.send(HTTPRequest(url: url))
+        #expect(response.statusCode == 401)
+        #expect(transport.requests.count == 1)
+        #expect(transport.requests.first?.url == url)
+        #expect(transport.requests.first?.headers["Authorization"] == nil)
+        #expect(repository.refreshCalls == 0)
+    }
+
+    @Test func localServerUsesConfiguredSchemeHostAndPort() async throws {
+        let transport = StubHTTPTransport(response: HTTPResponse(statusCode: 200, headers: [:], body: Data()))
+        let repository = StubSupabaseSessionAuthRepository(currentAccessTokenValue: "yama-token")
+        let client = SharedAuthenticatedHTTPClient(
+            transport: transport,
+            authRepository: repository,
+            serverBaseURL: { "http://192.168.1.10:8080" }
+        )
+        _ = try await client.send(HTTPRequest(url: URL(string: "http://192.168.1.10:8080/v1/tiles")!))
+        _ = try await client.send(HTTPRequest(url: URL(string: "http://192.168.1.10:8081/v1/tiles")!))
+        #expect(transport.requests[0].headers["Authorization"] == "Bearer yama-token")
+        #expect(transport.requests[1].headers["Authorization"] == nil)
     }
 
     @Test func refreshCoordinatorUsesSingleFlightForConcurrentRefreshes() async {
